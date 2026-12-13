@@ -1,0 +1,30 @@
+# Local test lab: guacd + an SSH target + a RustDesk OSS server with WebSocket ports.
+# Everything binds to 127.0.0.1 only.
+#   docker compose -f dev/docker-compose.yml up -d
+# Upstreams to add in the UI:
+#   SSH host:        host "sshd", port 2222, user "demo", password "demo-password-123"
+#   RustDesk server: ID host 127.0.0.1, ports 21118/21119, key = output of
+#                    docker compose -f dev/docker-compose.yml exec hbbs cat /root/id_ed25519.pub
+name: webremote-lab
+services:
+  guacd:
+    image: guacamole/guacd:1.6.0
+    ports: ["127.0.0.1:4822:4822"]
+  sshd:
+    image: linuxserver/openssh-server:latest
+    environment:
+      USER_NAME: demo
+      USER_PASSWORD: demo-password-123
+      PASSWORD_ACCESS: "true"
+  hbbs:
+    image: rustdesk/rustdesk-server:latest
+    command: hbbs
+    volumes: ["rustdesk:/root"]
+    ports: ["127.0.0.1:21116:21116", "127.0.0.1:21116:21116/udp", "127.0.0.1:21118:21118"]
+  hbbr:
+    image: rustdesk/rustdesk-server:latest
+    command: hbbr
+    volumes: ["rustdesk:/root"]
+    ports: ["127.0.0.1:21117:21117", "127.0.0.1:21119:21119"]
+volumes:
+  rustdesk: {}

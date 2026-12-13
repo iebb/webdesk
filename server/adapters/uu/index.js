@@ -1,0 +1,328 @@
+// Port of VallierDev/uu-remote-linux src/viewer/session.rs + src/viewer_main.rs + src/login.rs (GPL-3.0)
+//
+// UU Remote (网易UU远程) adapter. One upstream = one UU account, signed in by QR code.
+// Signaling runs here (the browser cannot set X-NRD-AUTH, and account tokens never leave the
+// gateway); media flows browser <-> UU host directly over the browser's RTCPeerConnection.
+//
+// Browser <-> gateway messages on /ws/session/<upstreamId>/<deviceId> (JSON text frames)
+// -----------------------------------------------------------------------------------------
+// gateway -> browser
+//   {t:'state', phase, message?}   phase: 'joining' | 'retrying' | 'signaling' | 'negotiating'
+//                                  | 'answered' | 'closed'  (progress only; never ids/tokens)
+//   {t:'ice-config', iceServers, iceTransportPolicy, keyboard, platform, channels, h264Only}
+//       iceServers/iceTransportPolicy: RTCConfiguration from the control ack (TURN credentials
+//       are session-scoped and must reach the browser for relayed media).
+//       keyboard: 'windows' | 'mac' | null (null = unknown platform -> view only).
+//       channels: data-channel labels to create, in order (rtc.rs CHANNELS).
+//   {t:'answer', sdp}              host answer (gzip_sdp already decoded, UU-only extmaps removed)
+//   {t:'candidate', candidate, sdpMid, sdpMLineIndex, usernameFragment?}   host ICE candidate
+//   {t:'error', message, code?}    fatal; the gateway closes the socket afterwards
+// browser -> gateway
+//   {t:'offer', sdp}               local offer; munged (a=x-uuremote-quic, max-message-size,
+//                                  UU header extensions) and sent as a `soac` offer
+//   {t:'candidate', candidate, sdpMid, sdpMLineIndex, usernameFragment?}   (null candidate ignored)
+//   {t:'bye'}                      browser is closing
+//
+// Query: ?force=1 sends force_join=true (take over the host from another controller);
+//        ?relay=1 prefers the cloud's TURN relay when one is listed (UU_VIEWER_FORCE_RELAY).
+//        ?framing=raw sends the control attachment without the legacy 0x04 prefix.
+import { randomBytes } from 'node:crypto';
+import * as api from './api.js';
+import { UUError, userMessage } from './api.js';
+import { Signal } from './signal.js';
+import { BROWSER_SHAPE, CHANNELS, connectOptions, controlHeader, uuid } from './wire.js';
+import * as sdp from './sdp.js';
+import { redact, tokenLifetime, DEFAULT_SIGN_KEY } from './sign.js';
+
+const CONTROL_TIMEOUT_MS = 12000;
+const OFFER_TIMEOUT_MS = 30000;
+const LOGIN_IDLE_MS = 3 * 60 * 1000;
+const LOGIN_MAX_MS = 10 * 60 * 1000;
+const MAX_BROWSER_MESSAGE = 512 * 1024;
+
+/** Identity keys kept across logins so the account keeps one gateway device per upstream. */
+const IDENTITY_KEYS = ['client_id', 'system_id', 'machine_guid', 'device_id', 'base_url'];
+
+function credsFrom(ctx) {
+  const s = ctx.secrets || {};
+  return {
+    user_id: s.user_id || '', device_id: s.device_id || '', client_id: s.client_id || '', system_id: s.system_id || '',
+    token: s.token || '', csrf: s.csrf || '', sign_key: s.sign_key || DEFAULT_SIGN_KEY, base_url: s.base_url || undefined,
+  };
+}
+
+function requireLogin(ctx) {
+  const creds = credsFrom(ctx);
+  if (!creds.token || !creds.csrf || !creds.user_id || !creds.device_id) {
+    throw new UUError('auth_expired', 'Not signed in to UU; scan the QR code first');
+  }
+  return creds;
+}
+
+/**
+ * The reference has no token refresh: an expired token (code 1120) requires a new QR login (main.rs
+ * "Like the official client: an expired token needs a new QR login, not retries"). Drop the dead
+ * token, keep the device identity, and surface a clear message.
+ */
+async function onAuthError(ctx, err) {
+  if (err instanceof UUError && err.kind === 'auth_expired' && (ctx.secrets || {}).token) {
+    try { await ctx.saveSecrets({ token: '', csrf: '' }); } catch { /* ignore */ }
+  }
+}
+
+function friendly(err) {
+  if (err instanceof UUError) return userMessage(err) || err.message;
+  return err && err.message ? err.message : 'Unexpected error';
+}
+
+// ---- QR login ------------------------------------------------------------------------------
+// Login tickets stay on the gateway: `state` only carries an opaque id.
+const logins = new Map();
+
+function startLoginLoop(entry, log) {
+  const run = async () => {
+    let loginStatus = 1;
+    while (!entry.stopped) {
+      if (Date.now() - entry.lastPoll > LOGIN_IDLE_MS || Date.now() - entry.started > LOGIN_MAX_MS) {
+        entry.result = { status: 'expired', message: 'QR login abandoned; start again' }; return;
+      }
+      let res;
+      try {
+        res = await api.qrStatus(entry.creds, entry.ticket, entry.url, loginStatus, { signal: entry.abort.signal });
+      } catch (e) {
+        if (entry.stopped) return;
+        log(`UU QR status query failed: ${e.message}; last_status=${loginStatus}`);
+        entry.result = { status: 'error', message: 'QR status check failed (the QR code may still be valid); start again' };
+        return;
+      }
+      const action = api.qrPollAction(loginStatus, res.status, res.json);
+      switch (action.action) {
+        case 'wait': loginStatus = action.status; entry.status = loginStatus === 2 ? 'scanned' : 'pending'; break;
+        case 'scanned': loginStatus = 2; entry.status = 'scanned'; break;
+        case 'refresh':
+          // The official client regenerates the QR here; the gateway UI shows a fixed QR, so ask for a new one.
+          entry.result = { status: 'expired', message: 'QR code expired; generate a new one' }; return;
+        case 'failed':
+          log(`UU QR status stopped: http_status=${res.status} api_code=${res.json && res.json.code} last_status=${loginStatus}`);
+          entry.result = { status: action.reason === 'QR code expired' ? 'expired' : 'error', message: action.reason }; return;
+        case 'confirmed': {
+          try {
+            const r = await api.qrLogin(entry.creds, entry.ticket, entry.url);
+            const secrets = { ...entry.identity, token: r.token, csrf: r.csrf, user_id: r.user_id, account_name: r.account_name };
+            entry.result = { status: 'done', secrets, message: r.account_name ? `Signed in as ${r.account_name}` : 'Signed in' };
+            log(`UU QR login complete: user=${redact(r.user_id)} token_lifetime_s=${tokenLifetime(r.token)}`);
+          } catch (e) {
+            log(`UU QR login exchange failed: ${e.message}`);
+            entry.result = { status: 'error', message: 'Sign-in failed' };
+          }
+          return;
+        }
+        default: return;
+      }
+    }
+  };
+  run().catch(() => { entry.result = { status: 'error', message: 'Sign-in failed' }; });
+}
+
+const login = {
+  async start(ctx) {
+    const s = ctx.secrets || {};
+    const identity = {};
+    for (const k of IDENTITY_KEYS) if (s[k]) identity[k] = s[k];
+    let prepared;
+    try {
+      prepared = await api.prepareDevice(identity, { name: `WebRemote ${ctx.upstream && ctx.upstream.name ? ctx.upstream.name : ''}`.trim() });
+    } catch (e) {
+      ctx.log(`UU device init failed: ${e.message}`);
+      throw new Error(`UU device registration failed: ${friendly(e)}`);
+    }
+    // Keep the device even if the QR step is abandoned (login.rs prepare_device).
+    if (prepared.created) { try { await ctx.saveSecrets(prepared.identity); } catch { /* upstream may not be persisted yet */ } }
+    const creds = { ...prepared.identity, token: '', csrf: '', user_id: '' };
+    let gen;
+    try { gen = await api.qrGenerate(creds); } catch (e) {
+      ctx.log(`UU QR generation failed: ${e.message}`);
+      throw new Error('QR code failed to load; try again');
+    }
+    const id = randomBytes(16).toString('hex');
+    const entry = {
+      id, upstreamId: ctx.upstream && ctx.upstream.id, identity: prepared.identity, creds, url: gen.url, ticket: gen.ticket,
+      status: 'pending', result: null, started: Date.now(), lastPoll: Date.now(), stopped: false, abort: new AbortController(),
+    };
+    // One login at a time per upstream (login.rs single_instance).
+    for (const [k, other] of logins) if (other.upstreamId === entry.upstreamId) { other.stopped = true; other.abort.abort(); logins.delete(k); }
+    logins.set(id, entry);
+    startLoginLoop(entry, (...a) => ctx.log(...a));
+    return { qr: gen.url, state: { id }, hint: 'Scan with the 网易UU远程 (UU Remote) phone app and confirm on the phone' };
+  },
+
+  async poll(ctx, state) {
+    const entry = state && logins.get(state.id);
+    if (!entry || entry.upstreamId !== (ctx.upstream && ctx.upstream.id)) return { status: 'expired', message: 'QR login session not found; start again' };
+    entry.lastPoll = Date.now();
+    if (entry.result) {
+      logins.delete(entry.id); entry.stopped = true;
+      return entry.result;
+    }
+    return { status: entry.status, message: entry.status === 'scanned' ? 'Scanned; confirm the sign-in on your phone' : 'Waiting for scan…' };
+  },
+
+  /** Local sign-out like the reference UI: drop token/csrf, keep the device identity. No cloud logout call exists there. */
+  async logout(ctx) {
+    for (const [k, e] of logins) if (e.upstreamId === (ctx.upstream && ctx.upstream.id)) { e.stopped = true; e.abort.abort(); logins.delete(k); }
+    await ctx.saveSecrets({ token: '', csrf: '', user_id: '', account_name: '' });
+  },
+};
+
+// ---- devices -------------------------------------------------------------------------------
+
+async function listDevices(ctx) {
+  const creds = requireLogin(ctx);
+  try {
+    const data = await api.deviceList(creds);
+    return api.mapDevices(data, creds.device_id);
+  } catch (e) {
+    await onAuthError(ctx, e);
+    throw new Error(friendly(e));
+  }
+}
+
+// ---- session -------------------------------------------------------------------------------
+
+async function wsSession(ctx, ws, { deviceId, query = {} }) {
+  const log = (...a) => ctx.log(`[uu ${redact(deviceId)}]`, ...a);
+  let signal = null; let closed = false; let offerTimer = null;
+  const send = (msg) => { if (!closed && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+  const close = (reason) => {
+    if (closed) return;
+    send({ t: 'state', phase: 'closed', message: reason });
+    closed = true;
+    clearTimeout(offerTimer);
+    if (signal) signal.close('session closed');
+    try { ws.close(1000, 'closed'); } catch { /* ignore */ }
+    log(`session closed: ${reason}`);
+  };
+  const fail = (err) => {
+    const message = friendly(err);
+    send({ t: 'error', message, code: err && err.code });
+    close(message);
+  };
+  const abort = new AbortController();
+  ws.on('close', () => { abort.abort(); if (!closed) { closed = true; clearTimeout(offerTimer); if (signal) signal.close('browser closed'); log('browser closed'); } });
+  ws.on('error', () => { abort.abort(); close('browser socket error'); });
+
+  // Browser messages that arrive before the route exists are queued.
+  const early = [];
+  let onBrowser = (m) => { if (early.length < 64) early.push(m); };
+  ws.on('message', (data, isBinary) => {
+    if (closed || isBinary || data.length > MAX_BROWSER_MESSAGE) return;
+    let m; try { m = JSON.parse(data.toString('utf8')); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'bye') { close('browser closed'); return; }
+    try { onBrowser(m); } catch (e) { fail(e); }
+  });
+
+  try {
+    const creds = requireLogin(ctx);
+    send({ t: 'state', phase: 'joining' });
+    let room;
+    try {
+      room = await api.join(creds, deviceId, {
+        force: query.force === '1' || query.force === 'true', retry: true, signal: abort.signal,
+        onRetry: (n, e) => { log(`join retry ${n}: code=${e.code}`); send({ t: 'state', phase: 'retrying', message: `Retrying (${n}/5)…` }); },
+      });
+    } catch (e) { await onAuthError(ctx, e); throw e; }
+    if (closed) return;
+
+    // api.rs target_is_mac: room metadata first, device list as fallback.
+    let platform = room.publisher_platform;
+    if (platform == null) {
+      try { platform = api.devicePlatform(await api.deviceList(creds), deviceId); } catch (e) { await onAuthError(ctx, e); log(`device platform lookup failed: ${e.message}`); }
+    }
+    const keyboard = api.keyboardForPlatform(platform);
+
+    send({ t: 'state', phase: 'signaling' });
+    const timeoutMs = room.ws_connect_timeout_ms > 0 ? room.ws_connect_timeout_ms : CONTROL_TIMEOUT_MS;
+    signal = await Signal.connect(room.signaling_list, room.token, { timeoutMs, legacyPrefix: query.framing !== 'raw', log });
+    if (closed) { signal.close('session closed'); return; }
+    signal.on('close', (reason) => { if (!closed) fail(new UUError('transport', reason)); });
+
+    const app = uuid();
+    const route = { app, ice: randomBytes(16).toString('hex'), remote: null, offered: false };
+    let answered = false;
+    const pendingEvents = [];
+    const handleEvent = (event) => {
+      if (!Array.isArray(event)) return;
+      const name = event[0]; const body = event[1];
+      if (!route.remote) { if (pendingEvents.length < 64) pendingEvents.push(event); return; }
+      if (name === 'soac' && body && typeof body === 'object') {
+        if (!sdp.matchesRoute(body, route)) return;
+        const inner = body.data || body;
+        if (inner.type === 'answer') {
+          if (answered) return;
+          answered = true;
+          const answer = sdp.stripUuExtensions(sdp.answerSdp(inner));
+          log(`answer received (${answer.length} bytes)`);
+          send({ t: 'state', phase: 'answered' });
+          send({ t: 'answer', sdp: answer });
+        } else if (inner.type === 'candidate') {
+          send({ t: 'candidate', ...sdp.remoteCandidate(inner) });
+        }
+      } else if (name === 'released' || name === 'left' || name === 'leave') {
+        if (sdp.matchesRoute(body || {}, route)) fail(new UUError('transport', 'Remote session released'));
+      }
+    };
+    signal.on('event', (ev) => { try { handleEvent(ev); } catch (e) { fail(e); } });
+
+    const shape = BROWSER_SHAPE;
+    const result = await signal.control(controlHeader(shape, app), connectOptions(shape, creds.device_id, false), CONTROL_TIMEOUT_MS);
+    if (closed) return;
+    if (result.app_control_id !== undefined && result.app_control_id !== app) throw new UUError('api', 'Control acknowledgement belongs to another session', -1);
+    // Observed live (session.rs): the cloud assigns the session ice_id in this ack.
+    if (typeof result.ice_id === 'string' && result.ice_id && result.ice_id.length <= 128) route.ice = result.ice_id;
+    if (typeof result.client_id !== 'string' || !result.client_id) throw new UUError('api', 'Control acknowledgement missing peer route', -1);
+    route.remote = result.client_id;
+    const ice = sdp.iceConfig(result, { preferRelay: query.relay === '1' || process.env.UU_VIEWER_FORCE_RELAY === '1' });
+    log(`control ok: ice_servers=${ice.iceServers.length} policy=${ice.iceTransportPolicy} keyboard=${keyboard || 'unknown'}`);
+
+    let mid = null;
+    onBrowser = (m) => {
+      if (m.t === 'offer' && typeof m.sdp === 'string') {
+        if (route.offered) return;
+        route.offered = true; clearTimeout(offerTimer);
+        mid = sdp.firstMid(m.sdp);
+        const munged = sdp.mungeOffer(m.sdp);
+        signal.soac(sdp.offerEnvelope(route, munged));
+        log(`offer sent (${munged.length} bytes)`);
+        send({ t: 'state', phase: 'negotiating' });
+      } else if (m.t === 'candidate') {
+        if (!route.offered || typeof m.candidate !== 'string' || !m.candidate) return; // end-of-candidates: ignored like rtc.rs
+        signal.soac(sdp.candidateEnvelope(route, m, mid));
+      }
+    };
+    send({
+      t: 'ice-config', iceServers: ice.iceServers, iceTransportPolicy: ice.iceTransportPolicy,
+      keyboard, platform: api.platformName(platform), channels: CHANNELS, h264Only: true,
+    });
+    offerTimer = setTimeout(() => { if (!route.offered) fail(new UUError('transport', 'Browser did not send an offer in time')); }, OFFER_TIMEOUT_MS);
+    for (const m of early.splice(0)) onBrowser(m);
+    for (const ev of pendingEvents.splice(0)) handleEvent(ev);
+  } catch (e) {
+    log(`session failed: ${e && e.message ? e.message : e}`);
+    fail(e);
+  }
+}
+
+export default {
+  kind: 'uu',
+  label: 'UU Remote account (网易UU远程)',
+  viewer: 'uu',
+  fields: [{ key: 'name', label: 'Name', type: 'text', required: true, default: 'UU account' }],
+  login,
+  listDevices,
+  async viewerConfig() { return { protocol: 'uu-webrtc-1' }; },
+  wsSession,
+};
+
+// Exported for tests.
+export const _internal = { logins, credsFrom };

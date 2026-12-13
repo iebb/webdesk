@@ -1,0 +1,102 @@
+// Persistent state: users and upstreams (one JSON file each, written atomically).
+// Upstream secrets are sealed with AES-256-GCM under the master key; the key comes
+// from WEBREMOTE_MASTER_KEY (base64, 32 bytes) or data/master.key (created 0600).
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DATA_DIR = process.env.WEBREMOTE_DATA_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
+fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+
+function loadMasterKey() {
+  if (process.env.WEBREMOTE_MASTER_KEY) {
+    const k = Buffer.from(process.env.WEBREMOTE_MASTER_KEY, 'base64');
+    if (k.length !== 32) throw new Error('WEBREMOTE_MASTER_KEY must be 32 bytes, base64');
+    return k;
+  }
+  const file = path.join(DATA_DIR, 'master.key');
+  if (!fs.existsSync(file)) {
+    fs.writeFileSync(file, crypto.randomBytes(32).toString('base64'), { mode: 0o600 });
+    console.warn(`[store] generated ${file}; set WEBREMOTE_MASTER_KEY from a KMS in production`);
+  }
+  return Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'base64');
+}
+const MASTER = loadMasterKey();
+
+export function seal(obj, aad) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', MASTER, iv);
+  c.setAAD(Buffer.from(aad));
+  const ct = Buffer.concat([c.update(JSON.stringify(obj ?? {}), 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
+}
+export function unseal(blob, aad) {
+  if (!blob) return {};
+  const b = Buffer.from(blob, 'base64');
+  const d = crypto.createDecipheriv('aes-256-gcm', MASTER, b.subarray(0, 12));
+  d.setAAD(Buffer.from(aad));
+  d.setAuthTag(b.subarray(12, 28));
+  return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'));
+}
+
+export class JsonFile {
+  constructor(name, init) { this.file = path.join(DATA_DIR, name); this.data = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : init; }
+  save() { const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 }); fs.renameSync(tmp, this.file); }
+}
+
+const users = new JsonFile('users.json', {});
+const upstreams = new JsonFile('upstreams.json', {});
+
+export const Users = {
+  get: (name) => users.data[name],
+  set(name, rec) { users.data[name] = rec; users.save(); },
+  list: () => Object.keys(users.data),
+  all: () => Object.entries(users.data).map(([name, r]) => ({ name, ...r })),
+  update(name, fn) { const r = users.data[name]; if (!r) return; fn(r); users.save(); return r; },
+  // Each user can sign in with: password+TOTP, passkeys, linked Google accounts.
+  methods: (r) => ({ password: !!(r?.password && r?.totp), passkeys: (r?.passkeys || []).length, google: (r?.google || []).length }),
+  hasMethod(r) { const m = Users.methods(r); return m.password || m.passkeys > 0 || m.google > 0; },
+  findBy(pred) { for (const [name, r] of Object.entries(users.data)) if (pred(r)) return { name, rec: r }; return null; },
+};
+
+// Upstream record: { id, owner, kind, name, config, sealed, createdAt, updatedAt }
+// The AAD binds each secret blob to its upstream id and owner, so blobs cannot be swapped.
+const aadOf = (u) => `upstream:${u.id}:${u.owner}`;
+export const Upstreams = {
+  listFor: (owner) => Object.values(upstreams.data).filter((u) => u.owner === owner),
+  get(id, owner) { const u = upstreams.data[id]; return u && u.owner === owner ? u : undefined; },
+  create(owner, kind, name, config, secrets) {
+    const id = crypto.randomBytes(9).toString('base64url');
+    const u = { id, owner, kind, name, config: config || {}, createdAt: Date.now(), updatedAt: Date.now() };
+    u.sealed = seal(secrets || {}, aadOf(u));
+    upstreams.data[id] = u; upstreams.save(); return u;
+  },
+  update(u, { name, config, secrets, replaceSecrets = false } = {}) {
+    if (name !== undefined) u.name = name;
+    if (config) u.config = { ...u.config, ...config };
+    if (secrets) {
+      const cur = replaceSecrets ? {} : unseal(u.sealed, aadOf(u));
+      u.sealed = seal({ ...cur, ...secrets }, aadOf(u));
+    }
+    u.updatedAt = Date.now(); upstreams.save(); return u;
+  },
+  secrets: (u) => unseal(u.sealed, aadOf(u)),
+  remove(u) { delete upstreams.data[u.id]; upstreams.save(); },
+};
+
+// Gateway settings editable by admins in the UI (Google client, etc). Secret values are sealed.
+const settings = new JsonFile('settings.json', { config: {}, sealed: '' });
+export const Settings = {
+  get: () => ({ ...settings.data.config }),
+  secrets: () => (settings.data.sealed ? unseal(settings.data.sealed, 'settings') : {}),
+  update({ config, secrets } = {}) {
+    if (config) settings.data.config = { ...settings.data.config, ...config };
+    if (secrets) settings.data.sealed = seal({ ...Settings.secrets(), ...secrets }, 'settings');
+    settings.save();
+  },
+};
+
+export const UsersAdmin = {
+  remove(name) { delete users.data[name]; users.save(); for (const u of Upstreams.listFor(name)) Upstreams.remove(u); },
+};

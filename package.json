@@ -1,0 +1,25 @@
+{
+  "name": "webdesk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Self-hosted web remote desktop for shared PCs: UU Remote, RustDesk, RDP, VNC and SSH in one browser tab",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test server/"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^9.0.3",
+    "otplib": "^12.0.1",
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.2"
+  },
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/iebb/webdesk"
+  }
+}

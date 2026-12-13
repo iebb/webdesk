@@ -1,0 +1,102 @@
+// Sign-in (password + TOTP), in-memory sessions with idle/absolute timeouts,
+// CSRF and Origin checks, and login throttling. Built for shared/untrusted PCs:
+// no "remember me", session cookie only, and a "public computer" flag that
+// viewers use to disable clipboard/file transfer.
+import crypto from 'node:crypto';
+import otplib from 'otplib';
+import { Users } from './store.js';
+
+const { authenticator } = otplib;
+authenticator.options = { window: 1 };
+
+export const IDLE_MS = Number(process.env.WEBREMOTE_IDLE_MIN || 15) * 60_000;
+export const ABSOLUTE_MS = Number(process.env.WEBREMOTE_ABSOLUTE_HOURS || 8) * 3_600_000;
+const SECURE = process.env.WEBREMOTE_INSECURE_COOKIE !== '1';
+const COOKIE = SECURE ? '__Host-wr' : 'wr';
+
+export function hashPassword(pw) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(pw, salt, 32, { N: 1 << 15, r: 8, p: 1, maxmem: 64 << 20 });
+  return `scrypt$${salt.toString('base64')}$${hash.toString('base64')}`;
+}
+function verifyPassword(pw, stored) {
+  const [, s, h] = String(stored || 'scrypt$$').split('$');
+  const want = Buffer.from(h || '', 'base64');
+  const got = crypto.scryptSync(String(pw), Buffer.from(s || '', 'base64'), 32, { N: 1 << 15, r: 8, p: 1, maxmem: 64 << 20 });
+  return want.length === 32 && crypto.timingSafeEqual(want, got);
+}
+export const checkTotp = (code, secret) => authenticator.check(String(code || ''), secret);
+export const newTotpSecret = () => authenticator.generateSecret();
+export const totpUri = (user, secret) => authenticator.keyuri(user, 'webremote', secret);
+
+// ---- throttling: 5 failures per user or 20 per IP within 15 minutes -> locked for the rest of the window
+const fails = new Map();
+function throttled(key, limit) { const f = fails.get(key); return f && f.until > Date.now() && f.n >= limit; }
+function fail(key) { const f = fails.get(key); if (!f || f.until < Date.now()) fails.set(key, { n: 1, until: Date.now() + 15 * 60_000 }); else f.n++; }
+
+// ---- sessions
+const sessions = new Map(); // sid -> { user, csrf, created, seen, publicMode, ip, ua }
+setInterval(() => { for (const [k, s] of sessions) if (expired(s)) sessions.delete(k); }, 60_000).unref();
+const expired = (s) => Date.now() - s.seen > IDLE_MS || Date.now() - s.created > ABSOLUTE_MS;
+
+export function login({ user, password, totp, publicMode }, ip, ua) {
+  if (throttled('u:' + user, 5) || throttled('ip:' + ip, 20)) return { error: 'Too many attempts. Try again later.' };
+  const rec = Users.get(String(user));
+  const usable = rec?.password && rec?.totp;
+  const ok = usable ? verifyPassword(password, rec.password) : (verifyPassword(password, DUMMY), false);
+  const totpOk = ok && authenticator.check(String(totp || ''), rec.totp);
+  if (!ok || !totpOk) { fail('u:' + user); fail('ip:' + ip); return { error: 'Invalid user, password or code.' }; }
+  return createSession(String(user), { publicMode, ip, ua, method: 'password' });
+}
+const DUMMY = hashPassword('timing-equalizer');
+export const isThrottled = (ip) => throttled('ip:' + ip, 20);
+export const noteFailure = (ip) => fail('ip:' + ip);
+
+// Every sign-in method (password+TOTP, passkey, Google, invite) ends here.
+export function createSession(user, { publicMode = true, ip, ua, method }) {
+  const sid = crypto.randomBytes(32).toString('base64url');
+  const s = { user, csrf: crypto.randomBytes(24).toString('base64url'), created: Date.now(), seen: Date.now(), publicMode: publicMode !== false, ip, ua: String(ua || '').slice(0, 200), method };
+  sessions.set(sid, s);
+  console.log(`[auth] login user=${user} method=${method} ip=${ip} public=${s.publicMode}`);
+  return { sid, session: s };
+}
+// Changing sign-in methods needs a recent sign-in (or an enrollment session with no method yet).
+export const FRESH_MS = 10 * 60_000;
+export const isFresh = (s) => Date.now() - s.created < FRESH_MS;
+
+export function cookieFor(sid) {
+  return `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Strict${SECURE ? '; Secure' : ''}`;
+}
+export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${SECURE ? '; Secure' : ''}`;
+
+function sidFrom(req) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const [k, v] = part.trim().split('=');
+    if (k === COOKIE) return v;
+  }
+  return null;
+}
+
+// touch=false for background polling, so it cannot keep an idle session alive.
+export function sessionOf(req, touch = true) {
+  const sid = sidFrom(req);
+  const s = sid && sessions.get(sid);
+  if (!s) return null;
+  if (expired(s)) { sessions.delete(sid); return null; }
+  if (touch) s.seen = Date.now();
+  return { sid, ...s, ref: s };
+}
+export function logout(req) { const sid = sidFrom(req); if (sid) sessions.delete(sid); }
+export function logoutAllFor(user) { for (const [k, s] of sessions) if (s.user === user) sessions.delete(k); }
+
+// Same-origin check for state-changing requests and WebSocket upgrades.
+export function originOk(req) {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  try { return new URL(origin).host === host; } catch { return false; }
+}
+export function csrfOk(req, s) {
+  const t = req.headers['x-csrf-token'];
+  return typeof t === 'string' && t.length === s.csrf.length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(s.csrf));
+}

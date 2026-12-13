@@ -1,0 +1,25 @@
+# Production: webdesk + Caddy (automatic HTTPS from Let's Encrypt).
+#   1. Point a DNS A/AAAA record for your domain at this server; open ports 80 and 443.
+#   2. echo "DOMAIN=desk.example.com" > .env
+#   3. docker compose up -d && docker compose logs webdesk   # prints the first-run setup link
+services:
+  webdesk:
+    image: ghcr.io/iebb/webdesk:latest
+    restart: unless-stopped
+    environment:
+      WEBREMOTE_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
+      WEBREMOTE_TRUST_PROXY: "1"
+      # WEBREMOTE_MASTER_KEY: ""        # 32 random bytes, base64; else generated into the volume
+      # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET can also be set in the Admin page
+    volumes: ["webdesk-data:/data"]
+    expose: ["8080"]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { DOMAIN: "${DOMAIN}" }
+    command: caddy reverse-proxy --from ${DOMAIN} --to webdesk:8080
+    volumes: ["caddy-data:/data"]
+volumes:
+  webdesk-data: {}
+  caddy-data: {}

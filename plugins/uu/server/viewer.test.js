@@ -88,3 +88,23 @@ test('codec preference puts H.264 packetization-mode=1 42e01f first and drops ot
   assert.ok(!out.some((c) => /VP8|AV1/.test(c.mimeType)));
   assert.equal(preferH264([{ mimeType: 'video/VP8' }]), null);
 });
+
+test('a key whose key-up was lost (macOS + ⌘) is released, not swallowed', () => {
+  const s = new InputState(true);
+  assert.equal(s.key('MetaLeft', true).action, 'kbd_press');
+  assert.equal(s.key('KeyC', true).action, 'kbd_press');
+  // browser never sends KeyC up; ⌘ goes up:
+  assert.equal(s.key('MetaLeft', false).action, 'kbd_release');
+  assert.deepEqual(s.releaseNonModifiers().map((m) => m.action), ['kbd_release']);
+  assert.equal(s.key('KeyC', true).action, 'kbd_press', 'next C press goes through');
+  // and if a key-up is lost without ⌘, the next press first releases it
+  assert.equal(s.unstick('KeyC').action, 'kbd_release');
+  assert.equal(s.key('KeyC', true).action, 'kbd_press');
+});
+
+test('lost mouse-ups are released', () => {
+  const s = new InputState(false);
+  s.button(0, true);
+  assert.deepEqual(s.releaseButtons(), [{ action: 'mouse_release', button: 1 }]);
+  assert.equal(s.button(0, true).action, 'mouse_press');
+});

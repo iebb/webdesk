@@ -118,10 +118,9 @@ webdesk 需要一个常驻的容器、长连接 WebSocket、一个小容量的�
 
 | 方案 | 结论 |
 |---|---|
-| **Vultr / Linode 东京，约 $5/月的 VPS** | 最合适。到日本和中国的延迟低，没有 WebSocket 限制。在主机上安装 Tailscale，即可访问私有网络中的机器。 |
-| **Fly.io（东京）** | 不错的托管选择。出站流量按 GB 计费，重新部署时会话会重连。 |
-| **Oracle Cloud 免费 ARM（东京/大阪）** | 有空闲容量时免费。镜像支持 arm64。 |
-| Sakura / ConoHa VPS | 不错，可用日本本地方式付费。 |
+| **任意服务商的小型 VPS** | 最合适。选离使用者近的地区。1 vCPU / 1 GB 足以运行远程桌面和 SSH；如需无头浏览器或智能体工作区，建议 2 vCPU / 4 GB。没有 WebSocket 限制；在主机上安装 Tailscale 即可访问私有网络中的机器。 |
+| **支持数据卷的托管容器平台**（如 Fly.io） | 不错。出站流量通常按 GB 计费，重新部署时会话会重连。 |
+| **免费 ARM 方案**（如 Oracle Cloud） | 有空闲容量时免费。镜像支持 arm64。 |
 | 家用服务器 + Cloudflare Tunnel | 可用，但 Cloudflare 免费套餐条款限制类似视频的流量。 |
 | Cloud Run、Render 免费版、Tailscale Funnel | 不建议。Cloud Run 会在 60 分钟时断开连接，Render 免费版会休眠，Funnel 无法使用你自己的域名（通行密钥需要自有域名）。 |
 

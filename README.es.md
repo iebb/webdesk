@@ -133,10 +133,9 @@ El tráfico de RDP/VNC/SSH y de RustDesk sí pasa por el gateway.
 
 | Opción | Veredicto |
 |---|---|
-| **Vultr / Linode Tokio, VPS de ~5 USD/mes** | La mejor opción. Baja latencia hacia Japón y China, sin límites de WebSocket. Instala Tailscale en el equipo para llegar a máquinas en redes privadas. |
-| **Fly.io (Tokio)** | Buena opción administrada. El tráfico saliente se cobra por GB, y las sesiones se reconectan al volver a desplegar. |
-| **Oracle Cloud ARM gratuito (Tokio/Osaka)** | Gratis cuando hay capacidad. La imagen funciona en arm64. |
-| Sakura / ConoHa VPS | Buena, con facturación japonesa. |
+| **Un VPS pequeño de cualquier proveedor** | La mejor opción. Elige una región cercana a quienes lo usen. 1 vCPU / 1 GB basta para escritorios remotos y SSH; usa 2 vCPU / 4 GB para navegadores sin interfaz o espacios de trabajo de agentes. Sin límites de WebSocket; instala Tailscale en el equipo para llegar a máquinas en redes privadas. |
+| **Un servicio de contenedores administrado con volúmenes** (p. ej. Fly.io) | Buena opción. El tráfico saliente suele cobrarse por GB y las sesiones se reconectan al volver a desplegar. |
+| **Un nivel ARM gratuito** (p. ej. Oracle Cloud) | Gratis cuando hay capacidad. La imagen funciona en arm64. |
 | Servidor en casa + Cloudflare Tunnel | Funciona, pero los términos del plan gratuito de Cloudflare restringen el tráfico similar a video. |
 | Cloud Run, Render gratuito, Tailscale Funnel | Evítalos. Cloud Run corta las conexiones a los 60 minutos, Render gratuito se suspende y Funnel no puede usar tu propio dominio (las llaves de acceso lo necesitan). |
 

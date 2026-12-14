@@ -161,6 +161,8 @@ export class InputState {
     if (vk == null) return null;
     let changed;
     if (down) {
+      // Already "held": its key-up was lost (macOS browsers drop key-ups while ⌘ is down).
+      // Treat the new press as real instead of swallowing it; onKey sends a release first.
       if (this.keys.has(scan)) return null;
       const already = [...this.keys.values()].includes(vk);
       this.keys.set(scan, vk); changed = !already;
@@ -177,6 +179,25 @@ export class InputState {
     const changed = down ? !this.buttons.has(b) && !!this.buttons.add(b) : this.buttons.delete(b);
     return changed ? { action: down ? 'mouse_press' : 'mouse_release', button: b } : null;
   }
+  /** Forget a key whose key-up never arrived; returns the release to send (or null). */
+  unstick(code) {
+    const scan = HID[code];
+    if (scan === undefined || !this.keys.has(scan)) return null;
+    const vk = this.keys.get(scan); this.keys.delete(scan);
+    return [...this.keys.values()].includes(vk) ? null : { action: 'kbd_release', key: vk };
+  }
+  /** Release every held non-modifier key (used when ⌘/Meta goes up: their key-ups never came). */
+  releaseNonModifiers() {
+    const MODS = new Set([224, 225, 226, 227, 228, 229, 230, 231]);
+    const out = [];
+    for (const [scan, vk] of [...this.keys]) {
+      if (MODS.has(scan)) continue;
+      this.keys.delete(scan);
+      if (![...this.keys.values()].includes(vk)) out.push({ action: 'kbd_release', key: vk });
+    }
+    return out;
+  }
+  releaseButtons() { const out = [...this.buttons].map((b) => ({ action: 'mouse_release', button: b })); this.buttons.clear(); return out; }
   releaseAll() {
     const out = [];
     for (const k of [...new Set(this.keys.values())].sort((a, b) => a - b)) out.push({ action: 'kbd_release', key: k });
@@ -256,6 +277,7 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
 
   let ws = null; let pc = null; let channels = []; let control = null;
   let input = null; let ready = false; let disposed = false;
+  let stallTimer = null; let onVisibility = null;
   let heartbeatTimer = null; let echoTimer = null; let moveFrame = 0; let pendingMove = null;
   let remoteSet = false; const earlyCandidates = [];
   const setStatus = (text) => { status.textContent = text; status.style.display = text ? '' : 'none'; };
@@ -402,7 +424,10 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
     if (!input) return;
     ev.preventDefault(); ev.stopPropagation();
     if (ev.repeat && down) return; // input.rs ignores repeats of held keys
+    if (down) { const r = input.unstick(ev.code); if (r) sendInput(r); }
     const m = input.key(ev.code, down); if (m) sendInput(m);
+    // macOS: keys pressed with ⌘ never get a key-up, so release them when ⌘ itself goes up.
+    if (!down && (ev.code === 'MetaLeft' || ev.code === 'MetaRight' || ev.key === 'Meta')) for (const x of input.releaseNonModifiers()) sendInput(x);
   };
   const onKeyDown = onKey(true); const onKeyUp = onKey(false);
   const releaseAll = () => { if (input) for (const m of input.releaseAll()) sendInput(m); };
@@ -410,6 +435,23 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
   video.addEventListener('pointermove', onPointerMove);
   video.addEventListener('pointerdown', onPointerDown);
   video.addEventListener('pointerup', onPointerUp);
+  // A lost mouse-up (capture cancelled, window switched) would leave the remote button held down.
+  const releaseButtons = () => { if (input) for (const m of input.releaseButtons()) sendInput(m); };
+  video.addEventListener('pointercancel', releaseButtons);
+  video.addEventListener('lostpointercapture', releaseButtons);
+  onVisibility = () => { if (document.hidden) releaseAll(); };
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', onVisibility);
+  // Stall watch: if no new frames arrive for 4 s, say so and ask the host for the video again.
+  let lastFrames = -1, stalledFor = 0;
+  stallTimer = setInterval(() => {
+    if (!ready || document.hidden || !video.getVideoPlaybackQuality) return;
+    const f = video.getVideoPlaybackQuality().totalVideoFrames;
+    if (f === lastFrames) { stalledFor += 2; if (stalledFor === 4) { setStatus(tr('uu.stalled')); sendBin(requestVideoTrack()); } if (stalledFor === 12) sendBin(requestVideoTrack()); }
+    else { if (stalledFor >= 4) setStatus(''); stalledFor = 0; }
+    lastFrames = f;
+    if (video.paused && video.srcObject) video.play().catch(() => {});
+  }, 2000);
   video.addEventListener('wheel', onWheel, { passive: false });
   video.addEventListener('contextmenu', onContext);
   root.addEventListener('keydown', onKeyDown);
@@ -420,7 +462,8 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
   // clipboard_protocol.rs); not ported. FeatureFlag 8 is therefore not advertised.
 
   function cleanup(full) {
-    stopHeartbeat(); clearTimeout(echoTimer);
+    stopHeartbeat(); clearTimeout(echoTimer); clearInterval(stallTimer);
+    window.removeEventListener('blur', releaseAll); if (onVisibility) document.removeEventListener('visibilitychange', onVisibility);
     if (moveFrame) cancelAnimationFrame(moveFrame); moveFrame = 0;
     if (input && ready) releaseAll();
     ready = false; cad.disabled = true;

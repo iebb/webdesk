@@ -149,10 +149,9 @@ gateway.
 
 | Option | Verdict |
 |---|---|
-| **Vultr / Linode Tokyo, ~$5/month VPS** | Best fit. Low latency to Japan and China, no WebSocket limits. Install Tailscale on the host to reach machines on private networks. |
-| **Fly.io (Tokyo)** | Good managed option. Outbound traffic is billed per GB, and sessions reconnect on redeploy. |
-| **Oracle Cloud free ARM (Tokyo/Osaka)** | Free when capacity exists. The image runs on arm64. |
-| Sakura / ConoHa VPS | Good, with Japanese billing. |
+| **A small VPS from any provider** | Best fit. Pick a region close to the people using it. 1 vCPU / 1 GB runs remote desktops and SSH; give it 2 vCPU / 4 GB for headless browsers or agent workspaces. No WebSocket limits; install Tailscale on the host to reach machines on private networks. |
+| **A managed container host with volumes** (e.g. Fly.io) | Good. Outbound traffic is usually billed per GB, and sessions reconnect on redeploy. |
+| **A free ARM tier** (e.g. Oracle Cloud) | Free when capacity exists. The image runs on arm64. |
 | Home server + Cloudflare Tunnel | Works, but Cloudflare's free-plan terms restrict video-like traffic. |
 | Cloud Run, Render free, Tailscale Funnel | Avoid. Cloud Run cuts connections at 60 minutes, Render free sleeps, and Funnel can't use your own domain (passkeys need one). |
 

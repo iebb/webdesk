@@ -591,3 +591,16 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   .shell.with-chat > .chat { grid-column: 2; grid-row: 1; }
   .shell.with-chat > .main { grid-column: 3; grid-row: 1; }
 }
+
+/* resource cards: text gets the whole width; only ⋯ reserves space, other actions overlay on hover */
+.fgrid, .rgrid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.rcard, .rcard:has(.rbadge.thumb) { position: relative; grid-template-columns: 60px minmax(0, 1fr) 28px; gap: 10px; }
+.fcard { grid-template-columns: 44px minmax(0, 1fr) 28px; }
+.rmeta span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rmeta span svg { display: inline-block; vertical-align: -2px; margin-right: 3px; }
+.rcard .racts { position: absolute; right: 8px; top: 50%; translate: 0 -50%; gap: 0; padding-left: 18px; border-radius: 0 10px 10px 0;
+  background: linear-gradient(to right, transparent, var(--panel) 18px); }
+.rcard:hover .racts, .rcard:focus-within .racts { background: linear-gradient(to right, transparent, var(--panel2) 18px); }
+.rcard .racts .icon-act:not(:last-child) { display: none; opacity: 1; }
+.rcard:hover .racts .icon-act, .rcard:focus-within .racts .icon-act { display: inline-grid; }
+@media (pointer: coarse) { .rcard .racts .icon-act:not(:last-child) { display: none; } }

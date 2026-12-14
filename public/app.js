@@ -308,7 +308,10 @@ function memoDialog(key, title, hint) {
 function deviceMenu(u, d) {
   const key = orgKey(u, d);
   const opts = [h('option', { value: '' }, t('org.noFolder')), ...state.org.folders.map((f) => h('option', { value: f.id, selected: state.org.place[key] === f.id }, folderPath(f)))];
-  dialog(d.name, [h('label', { class: 'field' }, t('org.moveTo'), h('select', { name: 'folder' }, opts)),
+  const all = kindOf(u.kind)?.actions || [];
+  const acts = (d.actions ? all.filter((x) => d.actions.includes(x.id)) : all);
+  const open = d.online !== false && acts.length > 0 && h('div', { class: 'acts', style: 'margin-bottom:6px' }, acts.map((x) => h('button', { type: 'button', class: 'btn sm', onclick: () => { $('#dlg').close(); openSession(u, d, x.id); } }, icon(P[x.icon] ? x.icon : 'monitor'), x.id === 'desktop' ? t('dev.connect') : x.label)));
+  dialog(d.name, [open, h('label', { class: 'field' }, t('org.moveTo'), h('select', { name: 'folder' }, opts)),
     h('label', { class: 'field' }, t('org.memo'), h('textarea', { name: 'memo', rows: 4, placeholder: t('org.memoPlaceholder'), class: 'memo-input' }, state.org.memos[key] || '')),
     h('p', { class: 'muted small' }, t('org.memoHintDev'))],
   { onSubmit: async (fd) => {

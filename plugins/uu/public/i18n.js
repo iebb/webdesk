@@ -5,7 +5,6 @@
 // loadT(), which imports it lazily in the browser and falls back to English everywhere else.
 const strings = {
   en: {
-    stalled: "No new picture from the host. Asking it to resend…",
     device: 'device',
     connecting: 'Connecting to {name}…',
     joining: 'Contacting the remote device…',
@@ -50,7 +49,6 @@ const strings = {
     unlock: 'Unlock',
   },
   'zh-CN': {
-    stalled: "主机暂无新画面，正在请求重新发送…",
     device: '设备',
     connecting: '正在连接 {name}…',
     joining: '正在联系远程设备…',
@@ -95,7 +93,6 @@ const strings = {
     unlock: '解锁',
   },
   'zh-TW': {
-    stalled: "主機暫無新畫面，正在要求重新傳送…",
     device: '裝置',
     connecting: '正在連線到 {name}…',
     joining: '正在聯絡遠端裝置…',
@@ -140,7 +137,6 @@ const strings = {
     unlock: '解鎖',
   },
   ja: {
-    stalled: "ホストから新しい画面が届きません。再送を要求しています…",
     device: 'デバイス',
     connecting: '{name} に接続中…',
     joining: 'リモートデバイスに問い合わせ中…',
@@ -185,7 +181,6 @@ const strings = {
     unlock: 'ロック解除',
   },
   ko: {
-    stalled: "호스트에서 새 화면이 오지 않습니다. 다시 요청하는 중…",
     device: '기기',
     connecting: '{name}에 연결 중…',
     joining: '원격 기기에 연락하는 중…',
@@ -230,7 +225,6 @@ const strings = {
     unlock: '잠금 해제',
   },
   es: {
-    stalled: "El equipo no envía imagen nueva. Pidiendo que la reenvíe…",
     device: 'dispositivo',
     connecting: 'Conectando con {name}…',
     joining: 'Contactando con el dispositivo remoto…',

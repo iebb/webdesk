@@ -1,5 +1,6 @@
 // Web SSH terminal: xterm.js (/sdk/term.js); the gateway runs the SSH client (../server.js).
 // Host-key confirmation and password / two-factor prompts come from /sdk/prompts.js.
+import { keepAlive } from '/sdk/keepalive.js';
 import { createTerminal } from '/sdk/term.js';
 import { handlePrompt } from '/sdk/prompts.js';
 import { t, register } from '/i18n/index.js';
@@ -18,6 +19,7 @@ export async function mount(container, { wsUrl, viewerConfig, device, onStatus, 
   onStatus('');
   term.setStatus(t('ssh.term.connecting', { name: device.name }));
   ws = new WebSocket(`${wsUrl}?mode=${viewerConfig.mode === 'agent' ? 'agent' : 'terminal'}&cols=${term.cols}&rows=${term.rows}`);
+  keepAlive(ws);
   ws.binaryType = 'arraybuffer';
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') { term.write(new Uint8Array(e.data)); return; }

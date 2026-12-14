@@ -470,8 +470,26 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
   // ---- signaling ----
   const sendWs = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const url = `${wsUrl}${wsUrl.includes('?') ? '&' : '?'}mode=terminal`;
-  ws = new WebSocket(url);
-  ws.onmessage = (ev) => {
+  const SIG_URL = url;
+  // Signaling keep-alive and resume: ping every 25 s (proxies like Cloudflare drop quiet sockets),
+  // and if the socket drops after media is up, reattach with the resume token; the picture keeps going.
+  let resumeToken = null, sigRetry = 0, sigPing = setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25_000);
+  const withResume = (u) => { const x = new URL(u, location.href); x.searchParams.set('resume', resumeToken); return x.href; };
+  const reattach = (alive, giveUp) => {
+    if (!resumeToken || !alive()) return false;
+    if (sigRetry >= 8) { giveUp(); return true; }
+    const delay = Math.min(15_000, 1000 * 2 ** sigRetry++);
+    setTimeout(() => { if (alive()) openSignal(withResume(SIG_URL)); }, delay);
+    return true;
+  };
+  const peerAlive = () => !closed && pc && !['failed', 'closed'].includes(pc.connectionState);
+  function openSignal(u) { ws = new WebSocket(u); ws.onmessage = onSignal; ws.onclose = onSignalClose; }
+  function onSignalClose() {
+    if (closed) return;
+    if (reattach(peerAlive, () => finish(tr('uu.sessionClosed')))) return;
+    if (!live && !opening) finish(tr('uu.sessionClosed'));
+  }
+  function onSignal(ev) {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (!m || typeof m !== 'object' || closed) return;
     switch (m.t) {
@@ -482,14 +500,16 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
       case 'ice-config': if (!pc) startPeer(m).catch(() => finish(tr('uu.rtcFailed'))); break;
       case 'answer': onAnswer(m.sdp).catch(() => finish(tr('uu.answerRejected'))); break;
       case 'candidate': if (pc && typeof m.candidate === 'string') onCandidate(m).catch(() => {}); break;
+      case 'resume': if (typeof m.token === 'string') resumeToken = m.token; break;
       case 'error': finish(m.message || tr('uu.connFailed')); break;
       default: break;
     }
-  };
-  // Signaling is no longer needed once the data channels are up; only a pre-live close is fatal.
-  ws.onclose = () => { if (!live && !opening) finish(tr('uu.sessionClosed')); };
+    if (m.t === 'state' && m.phase === 'resumed') sigRetry = 0;
+  }
+  openSignal(SIG_URL);
 
   function cleanup() {
+    clearInterval(sigPing); resumeToken = null;
     clearTimeout(readyTimer); clearTimeout(resizeTimer);
     if (prompt) prompt.cancel();
     for (const [, w] of waiters) { clearTimeout(w.timer); w.reject(new Error('closed')); }

@@ -1,4 +1,5 @@
 // Workspace terminal: the agent's tmux session on the webdesk server, in /sdk/term.js.
+import { keepAlive } from '/sdk/keepalive.js';
 import { createTerminal } from '/sdk/term.js';
 import { t, register } from '/i18n/index.js';
 import strings from './i18n.js';
@@ -16,6 +17,7 @@ export async function mount(container, { wsUrl, viewerConfig, device, onStatus, 
   onStatus('');
   term.setStatus(t('workspace.starting'));
   ws = new WebSocket(`${wsUrl}?cols=${term.cols}&rows=${term.rows}`);
+  keepAlive(ws);
   ws.binaryType = 'arraybuffer';
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') { term.write(new Uint8Array(e.data)); return; }

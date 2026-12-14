@@ -207,3 +207,58 @@ test('QR expiry (code 1190) reports expired', async () => {
     assert.ok(!f.calls.some((c) => c.path === '/api/v1/device/windows/init'), 'existing identity reused');
   } finally { f.restore(); }
 });
+
+test('wsSession: a dropped browser socket parks the session; the resume token reattaches it', async () => {
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await new Promise((r) => wss.once('listening', r));
+  let sigClosed = 0;
+  wss.on('connection', (ws) => {
+    ws.send('0{"sid":"s"}'); let header = null;
+    ws.on('close', () => { sigClosed++; });
+    ws.on('message', (data, isBinary) => {
+      const t = isBinary ? null : data.toString();
+      if (t === '40') { ws.send('40'); return; }
+      if (t && t.startsWith('451-')) { header = t; return; }
+      if (isBinary && header) {
+        const id = /^451-(\d+)/.exec(header)[1]; const app = JSON.parse(header.slice(header.indexOf('[')))[1].app_control_id;
+        ws.send(`43${id}${JSON.stringify(['success', { app_control_id: app, client_id: 'host-peer', ice_id: 'ice', iceServers: [] }])}`); header = null; return;
+      }
+      if (t && t.startsWith('42')) {
+        const [name, body] = JSON.parse(t.slice(2));
+        if (name === 'soac' && body.data.type === 'offer') ws.send(`42${JSON.stringify(['soac', { client_id: 'host-peer', data: { type: 'answer', ice_id: 'ice', sdp: 'v=0\r\na=mid:0\r\n' } }])}`);
+      }
+    });
+  });
+  const f = stubFetch({ '/api/v1/room/join/by_device/dev-1': [200, { code: 0, msg: '', data: { token: 'room-tok', signaling_list: [`ws://127.0.0.1:${wss.address().port}`], report_token: '', report_url: '', publisher_platform: 2 } }] });
+  const mk = (user) => Object.assign(ctxWith({ token: TOKEN, csrf: 'csrf-1', user_id: 'u1', device_id: 'gw-dev', client_id: 'cid', system_id: 'SID' }), { session: { user } });
+  try {
+    const ctx = mk('alice');
+    const b1 = fakeBrowser();
+    await adapter.wsSession(ctx, b1, { deviceId: 'dev-1', query: {} }).catch(() => {});
+    await b1.waitFor((m) => m.t === 'ice-config');
+    b1.push({ t: 'ping' });
+    b1.push({ t: 'offer', sdp: 'v=0\r\nm=video 9 X 102\r\na=mid:0\r\n' });
+    const { token } = await b1.waitFor((m) => m.t === 'resume');
+    b1.close(); // the socket drops without a goodbye
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(sigClosed, 0, 'UU signaling stays open while parked');
+    assert.ok(ctx.logs.some((l) => l.includes('keeping the session')));
+
+    // someone else's session cannot take it
+    const thief = fakeBrowser();
+    await adapter.wsSession(mk('mallory'), thief, { deviceId: 'dev-1', query: new URLSearchParams({ resume: token }) });
+    assert.equal(thief.sent[0].code, 'resume_expired');
+
+    const b2 = fakeBrowser();
+    await adapter.wsSession(ctx, b2, { deviceId: 'dev-1', query: new URLSearchParams({ resume: token }) });
+    assert.equal((await b2.waitFor((m) => m.t === 'state' && m.phase === 'resumed')).phase, 'resumed');
+    // the token is single-use
+    const b3 = fakeBrowser();
+    await adapter.wsSession(ctx, b3, { deviceId: 'dev-1', query: new URLSearchParams({ resume: token }) });
+    assert.equal(b3.sent[0].code, 'resume_expired');
+
+    b2.push({ t: 'bye' }); // a clean goodbye ends it
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(sigClosed, 1, 'bye closes the UU signaling');
+  } finally { f.restore(); await new Promise((r) => { for (const c of wss.clients) c.terminate(); wss.close(r); }); }
+});

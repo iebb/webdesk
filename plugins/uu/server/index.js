@@ -212,18 +212,37 @@ function param(query, key) {
   return query[key];
 }
 
+// Sessions whose browser socket dropped after media was up. The picture flows browser <-> host
+// directly, so a short signaling outage (Cloudflare, Wi-Fi switch, laptop sleep) must not end the
+// UU session: the viewer reattaches with its resume token within RESUME_GRACE_MS.
+const RESUME_GRACE_MS = Number(process.env.WEBDESK_UU_RESUME_GRACE_MS || 5 * 60_000);
+const parked = new Map(); // token -> { owner, upstream, deviceId, resume(ws), end(reason) }
+
 async function wsSession(ctx, ws, { deviceId, query = {} }) {
   const terminal = param(query, 'mode') === 'terminal';
   const log = (...a) => ctx.log(`[uu${terminal ? '-term' : ''} ${redact(deviceId)}]`, ...a);
+  const owner = ctx.session?.user, upstreamId = ctx.upstream?.id;
+  const resumeWith = param(query, 'resume');
+  if (resumeWith) {
+    const p = parked.get(resumeWith);
+    if (p && p.owner === owner && p.upstream === upstreamId && p.deviceId === deviceId) { parked.delete(resumeWith); p.resume(ws); return; }
+    try { ws.send(JSON.stringify({ t: 'error', message: 'The session ended while disconnected. Reconnect to start a new one.', code: 'resume_expired' })); ws.close(1000, 'closed'); } catch { /* ignore */ }
+    return;
+  }
+  // A fresh connection to the same device replaces one waiting for its browser (free plans allow one session).
+  for (const [k, p] of parked) if (p.owner === owner && p.upstream === upstreamId && p.deviceId === deviceId) { parked.delete(k); p.end('replaced by a new connection'); }
+
   let signal = null; let closed = false; let offerTimer = null;
-  const send = (msg) => { if (!closed && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+  let sock = ws; let answered = false; let resumeToken = null; let parkTimer = null;
+  const send = (msg) => { if (!closed && sock && sock.readyState === 1) sock.send(JSON.stringify(msg)); };
   const close = (reason) => {
     if (closed) return;
     send({ t: 'state', phase: 'closed', message: reason });
     closed = true;
     clearTimeout(offerTimer);
+    clearTimeout(parkTimer); if (resumeToken) parked.delete(resumeToken);
     if (signal) signal.close('session closed');
-    try { ws.close(1000, 'closed'); } catch { /* ignore */ }
+    try { sock?.close(1000, 'closed'); } catch { /* ignore */ }
     log(`session closed: ${reason}`);
   };
   const fail = (err) => {
@@ -232,19 +251,37 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
     close(message);
   };
   const abort = new AbortController();
-  ws.on('close', () => { abort.abort(); if (!closed) { closed = true; clearTimeout(offerTimer); if (signal) signal.close('browser closed'); log('browser closed'); } });
-  ws.on('error', () => { abort.abort(); close('browser socket error'); });
-
   // Browser messages that arrive before the route exists are queued.
   const early = [];
   let onBrowser = (m) => { if (early.length < 64) early.push(m); };
-  ws.on('message', (data, isBinary) => {
-    if (closed || isBinary || data.length > MAX_BROWSER_MESSAGE) return;
-    let m; try { m = JSON.parse(data.toString('utf8')); } catch { return; }
-    if (!m || typeof m !== 'object') return;
-    if (m.t === 'bye') { close('browser closed'); return; }
-    try { onBrowser(m); } catch (e) { fail(e); }
-  });
+  const park = () => {
+    sock = null;
+    log(`browser socket dropped; keeping the session ${Math.round(RESUME_GRACE_MS / 1000)} s for it to come back`);
+    parkTimer = setTimeout(() => close('browser did not come back'), RESUME_GRACE_MS);
+    parked.set(resumeToken, {
+      owner, upstream: upstreamId, deviceId,
+      resume: (w) => { clearTimeout(parkTimer); attach(w); send({ t: 'state', phase: 'resumed' }); log('browser reattached'); },
+      end: (reason) => close(reason),
+    });
+  };
+  const attach = (w) => {
+    sock = w;
+    const gone = () => {
+      if (sock !== w || closed) return;
+      if (answered && resumeToken) return park();
+      abort.abort(); closed = true; clearTimeout(offerTimer); if (signal) signal.close('browser closed'); log('session closed: browser closed');
+    };
+    w.on('close', gone);
+    w.on('error', gone);
+    w.on('message', (data, isBinary) => {
+      if (closed || sock !== w || isBinary || data.length > MAX_BROWSER_MESSAGE) return;
+      let m; try { m = JSON.parse(data.toString('utf8')); } catch { return; }
+      if (!m || typeof m !== 'object' || m.t === 'ping') return; // ping: browser-side keep-alive
+      if (m.t === 'bye') { close('browser closed'); return; }
+      try { onBrowser(m); } catch (e) { fail(e); }
+    });
+  };
+  attach(ws);
 
   try {
     const creds = requireLogin(ctx);
@@ -275,7 +312,6 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
 
     const app = uuid();
     const route = { app, ice: randomBytes(16).toString('hex'), remote: null, offered: false };
-    let answered = false;
     const pendingEvents = [];
     const handleEvent = (event) => {
       if (!Array.isArray(event)) return;
@@ -291,6 +327,8 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
           log(`answer received (${answer.length} bytes)`);
           send({ t: 'state', phase: 'answered' });
           send({ t: 'answer', sdp: answer });
+          resumeToken = randomBytes(18).toString('base64url');
+          send({ t: 'resume', token: resumeToken });
         } else if (inner.type === 'candidate') {
           send({ t: 'candidate', ...sdp.remoteCandidate(inner) });
         }

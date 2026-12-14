@@ -372,8 +372,26 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
   function stopHeartbeat() { if (heartbeatTimer) clearInterval(heartbeatTimer); heartbeatTimer = null; }
 
   // ---- signaling ----
-  ws = new WebSocket(wsUrl);
-  ws.onmessage = (ev) => {
+  const SIG_URL = wsUrl;
+  // Signaling keep-alive and resume: ping every 25 s (proxies like Cloudflare drop quiet sockets),
+  // and if the socket drops after media is up, reattach with the resume token; the picture keeps going.
+  let resumeToken = null, sigRetry = 0, sigPing = setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25_000);
+  const withResume = (u) => { const x = new URL(u, location.href); x.searchParams.set('resume', resumeToken); return x.href; };
+  const reattach = (alive, giveUp) => {
+    if (!resumeToken || !alive()) return false;
+    if (sigRetry >= 8) { giveUp(); return true; }
+    const delay = Math.min(15_000, 1000 * 2 ** sigRetry++);
+    setTimeout(() => { if (alive()) openSignal(withResume(SIG_URL)); }, delay);
+    return true;
+  };
+  const peerAlive = () => !disposed && pc && !['failed', 'closed'].includes(pc.connectionState);
+  function openSignal(url) { ws = new WebSocket(url); ws.onmessage = onSignal; ws.onclose = onSignalClose; }
+  function onSignalClose() {
+    if (disposed) return;
+    if (reattach(peerAlive, () => fatal(tr('uu.sessionClosed')))) return;
+    if (!ready) setStatus(status.textContent || tr('uu.sessionClosed'));
+  }
+  function onSignal(ev) {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (!m || typeof m !== 'object') return;
     switch (m.t) {
@@ -384,11 +402,13 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
       case 'ice-config': startPeer(m).catch(() => fatal(tr('uu.rtcFailed'))); break;
       case 'answer': onAnswer(m.sdp).catch(() => fatal(tr('uu.answerRejected'))); break;
       case 'candidate': if (pc && typeof m.candidate === 'string') onCandidate(m).catch(() => {}); break;
+      case 'resume': if (typeof m.token === 'string') resumeToken = m.token; break;
       case 'error': fatal(m.message || tr('uu.connFailed')); break;
       default: break;
     }
-  };
-  ws.onclose = () => { if (!disposed && !ready) setStatus(status.textContent || tr('uu.sessionClosed')); };
+    if (m.t === 'state' && m.phase === 'resumed') sigRetry = 0;
+  }
+  openSignal(SIG_URL);
 
   // ---- DOM input ----
   const rectOf = () => {
@@ -447,8 +467,9 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
   stallTimer = setInterval(() => {
     if (!ready || document.hidden || !video.getVideoPlaybackQuality) return;
     const f = video.getVideoPlaybackQuality().totalVideoFrames;
-    if (f === lastFrames) { stalledFor += 2; if (stalledFor === 4) { setStatus(tr('uu.stalled')); sendBin(requestVideoTrack()); } if (stalledFor === 12) sendBin(requestVideoTrack()); }
-    else { if (stalledFor >= 4) setStatus(''); stalledFor = 0; }
+    // A static screen also sends no frames, so stay quiet: just re-request the video once in a while.
+    if (f === lastFrames) { stalledFor += 2; if (stalledFor === 6 || stalledFor % 60 === 0) sendBin(requestVideoTrack()); }
+    else stalledFor = 0;
     lastFrames = f;
     if (video.paused && video.srcObject) video.play().catch(() => {});
   }, 2000);
@@ -462,6 +483,7 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
   // clipboard_protocol.rs); not ported. FeatureFlag 8 is therefore not advertised.
 
   function cleanup(full) {
+    clearInterval(sigPing); resumeToken = null;
     stopHeartbeat(); clearTimeout(echoTimer); clearInterval(stallTimer);
     window.removeEventListener('blur', releaseAll); if (onVisibility) document.removeEventListener('visibilitychange', onVisibility);
     if (moveFrame) cancelAnimationFrame(moveFrame); moveFrame = 0;

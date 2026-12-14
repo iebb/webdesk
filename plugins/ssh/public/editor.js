@@ -1,5 +1,6 @@
 // Code editor with git for SSH hosts. Vanilla DOM + vendored CodeMirror 5 (classic scripts).
 // Talks the JSON protocol documented at the top of ../editor.js over /ws/session/...?mode=editor.
+import { keepAlive } from '/sdk/keepalive.js';
 import { handlePrompt } from '/sdk/prompts.js';
 // `t` is used for tabs throughout this file, so the translator is imported as `tr`.
 import { t as tr, register } from '/i18n/index.js';
@@ -123,6 +124,7 @@ export async function mount(container, { wsUrl, viewerConfig = {}, device = {}, 
   const cmReady = loadAssets();
   cmReady.catch(() => {});
   const ws = new WebSocket(wsUrl + '?mode=editor');
+  keepAlive(ws);
   let disposed = false, nextId = 1, ui = null;
   const pending = new Map();
   const request = (op, args = {}, onProgress) => new Promise((resolve, reject) => {

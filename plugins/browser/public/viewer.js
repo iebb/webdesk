@@ -1,3 +1,4 @@
+import { keepAlive } from '/sdk/keepalive.js';
 // Browser viewer: draws the gateway's JPEG screencast on a canvas and forwards mouse, keyboard,
 // IME/paste text and size changes. Protocol: see plugins/browser/server.js.
 const CSS = `
@@ -58,6 +59,7 @@ export async function mount(container, { wsUrl, viewerConfig = {}, publicMode, o
   u.searchParams.set('origin', location.origin);
   if (stage.clientWidth && stage.clientHeight) { u.searchParams.set('w', stage.clientWidth); u.searchParams.set('h', stage.clientHeight); }
   const ws = new WebSocket(u);
+  keepAlive(ws);
   ws.binaryType = 'blob';
   const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
   let closed = false, lastError = '', loading = false, frames = 0, bytes = 0, fpsCount = 0, fps = 0;

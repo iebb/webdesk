@@ -1,4 +1,5 @@
 // SFTP files viewer: the generic /sdk/files.js browser over the SSH plugin's file protocol (see ../sftp.js).
+import { keepAlive } from '/sdk/keepalive.js';
 import { createFileBrowser } from '/sdk/files.js';
 import { handlePrompt } from '/sdk/prompts.js';
 import { t, register } from '/i18n/index.js';
@@ -7,6 +8,7 @@ register('ssh', strings);
 
 export async function mount(container, { wsUrl, device, onStatus, onClose }) {
   const ws = new WebSocket(wsUrl + '?mode=files');
+  keepAlive(ws);
   ws.binaryType = 'arraybuffer';
   let nextId = 1, browser = null, disposed = false;
   const pending = new Map(); // id -> { resolve, reject, chunks, size, got, onProgress }

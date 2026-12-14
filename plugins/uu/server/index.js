@@ -27,6 +27,8 @@
 //        ?relay=1 prefers the cloud's TURN relay when one is listed (UU_VIEWER_FORCE_RELAY).
 //        ?framing=raw sends the control attachment without the legacy 0x04 prefix.
 //        ?mode=terminal opens the UU terminal tool instead of the desktop (see below).
+//        ?mode=files opens the file tool: same as terminal mode but with wire.js FILES_SHAPE (capture_type 5);
+//        the file protocol (plugins/uu/public/ftp.js) runs browser <-> host on CONTROL/FILE channels.
 //
 // Terminal mode (?mode=terminal; port of viewer_main.rs tool_command "terminal", GPL-3.0)
 // -----------------------------------------------------------------------------------------
@@ -46,7 +48,7 @@ import { randomBytes } from 'node:crypto';
 import * as api from './api.js';
 import { UUError, userMessage } from './api.js';
 import { Signal } from './signal.js';
-import { BROWSER_SHAPE, TERMINAL_SHAPE, CHANNELS, connectOptions, controlHeader, uuid } from './wire.js';
+import { BROWSER_SHAPE, TERMINAL_SHAPE, FILES_SHAPE, CHANNELS, connectOptions, controlHeader, uuid } from './wire.js';
 import * as sdp from './sdp.js';
 import { redact, tokenLifetime, DEFAULT_SIGN_KEY } from './sign.js';
 
@@ -219,8 +221,11 @@ const RESUME_GRACE_MS = Number(process.env.WEBDESK_UU_RESUME_GRACE_MS || 5 * 60_
 const parked = new Map(); // token -> { owner, upstream, deviceId, resume(ws), end(reason) }
 
 async function wsSession(ctx, ws, { deviceId, query = {} }) {
-  const terminal = param(query, 'mode') === 'terminal';
-  const log = (...a) => ctx.log(`[uu${terminal ? '-term' : ''} ${redact(deviceId)}]`, ...a);
+  const mode = ['terminal', 'files'].includes(param(query, 'mode')) ? param(query, 'mode') : 'desktop';
+  const terminal = mode !== 'desktop'; // a tool peer: data channels only, no keyboard, no media
+  const log = (...a) => ctx.log(`[uu${terminal ? '-' + mode : ''} ${redact(deviceId)}]`, ...a);
+  // Like SFTP: no file transfer from a shared computer (nothing should be left on, or taken from, it).
+  if (mode === 'files' && ctx.session?.publicMode !== false) { try { ws.send(JSON.stringify({ t: 'error', message: 'File transfer is off on a shared computer.' })); ws.close(1000); } catch {} return; }
   const owner = ctx.session?.user, upstreamId = ctx.upstream?.id;
   const resumeWith = param(query, 'resume');
   if (resumeWith) {
@@ -338,7 +343,7 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
     };
     signal.on('event', (ev) => { try { handleEvent(ev); } catch (e) { fail(e); } });
 
-    const shape = terminal ? TERMINAL_SHAPE : BROWSER_SHAPE;
+    const shape = mode === 'files' ? FILES_SHAPE : terminal ? TERMINAL_SHAPE : BROWSER_SHAPE;
     const result = await signal.control(controlHeader(shape, app), connectOptions(shape, creds.device_id, false), CONTROL_TIMEOUT_MS);
     if (closed) return;
     if (result.app_control_id !== undefined && result.app_control_id !== app) throw new UUError('api', 'Control acknowledgement belongs to another session', -1);
@@ -347,7 +352,7 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
     if (typeof result.client_id !== 'string' || !result.client_id) throw new UUError('api', 'Control acknowledgement missing peer route', -1);
     route.remote = result.client_id;
     const ice = sdp.iceConfig(result, { preferRelay: param(query, 'relay') === '1' || process.env.UU_VIEWER_FORCE_RELAY === '1' });
-    log(`control ok: ice_servers=${ice.iceServers.length} policy=${ice.iceTransportPolicy} ${terminal ? 'tool=terminal' : `keyboard=${keyboard || 'unknown'}`}`);
+    log(`control ok: ice_servers=${ice.iceServers.length} policy=${ice.iceTransportPolicy} ${terminal ? 'tool=' + mode : `keyboard=${keyboard || 'unknown'}`}`);
 
     let mid = null;
     onBrowser = (m) => {
@@ -368,7 +373,7 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
       t: 'ice-config', iceServers: ice.iceServers, iceTransportPolicy: ice.iceTransportPolicy,
       keyboard, platform: api.platformName(platform), channels: CHANNELS, h264Only: !terminal,
     };
-    if (terminal) cfg.mode = 'terminal';
+    if (terminal) cfg.mode = mode;
     send(cfg);
     offerTimer = setTimeout(() => { if (!route.offered) fail(new UUError('transport', 'Browser did not send an offer in time')); }, OFFER_TIMEOUT_MS);
     for (const m of early.splice(0)) onBrowser(m);
@@ -384,7 +389,7 @@ export const adapter = {
   category: 'desktop', monogram: 'UU',
   label: 'UU Remote account (网易UU远程)',
   description: 'Sign in with the UU app on your phone and reach every device on the account.',
-  actions: { desktop: 'viewer.js', terminal: 'terminal.js' },
+  actions: { desktop: 'viewer.js', terminal: 'terminal.js', files: { viewer: 'files.js', label: 'Files', icon: 'folder' } },
   fields: [{ key: 'name', label: 'Name', type: 'text', required: true, default: 'UU account' }],
   login,
   listDevices,

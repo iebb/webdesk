@@ -1,27 +1,34 @@
 // Generic file browser for any plugin that can list and move files (SFTP today; UU and RustDesk
 // file transfer could plug in the same way). The plugin supplies a provider:
 //   { home, list(path) -> [{name,size,mtime,dir,link}], download(path, onProgress) -> Blob,
-//     upload(dirPath, File, onProgress), mkdir(path), rename(from, to), remove(path, isDir) }
+//     upload(filePath, File, onProgress), mkdir(path), rename(from, to), remove(path, isDir) }
+// Optional: provider.paths = { join(dir, name), parent(path) -> path | null, crumbs(path) -> [{label, path}] }
+// for hosts whose paths are not POSIX (Windows drives and backslashes); entries may carry their own
+// full `path` (used instead of joining).
 // Works with touch (tap to open, long-press menu via the ⋯ button) and drag-and-drop uploads.
 import { t, register } from '/i18n/index.js';
 import strings from './i18n.js';
 register('sdk', strings);
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; };
-const join = (a, b) => (a.endsWith('/') ? a : a + '/') + b;
-const parent = (p) => (p === '/' ? '/' : p.replace(/\/[^/]+\/?$/, '') || '/');
+const POSIX = {
+  join: (a, b) => (a.endsWith('/') ? a : a + '/') + b,
+  parent: (p) => (p === '/' ? '/' : p.replace(/\/[^/]+\/?$/, '') || '/'),
+  crumbs: (p) => { const parts = p.split('/').filter(Boolean); return [{ label: '/', path: '/' }, ...parts.map((name, i) => ({ label: name, path: '/' + parts.slice(0, i + 1).join('/') }))]; },
+};
 const size = (n) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : n < 1 << 30 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
 const date = (t) => (t ? new Date(t).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
 export function createFileBrowser(container, provider, { title = '' } = {}) {
-  let cwd = provider.home || '/', entries = [], showHidden = false, sortBy = 'name';
+  const { join, parent, crumbs: crumbsOf } = { ...POSIX, ...(provider.paths || {}) };
+  let cwd = provider.home ?? '/', entries = [], showHidden = false, sortBy = 'name';
   const crumbs = el('div', { className: 'fb-crumbs' });
   const list = el('div', { className: 'fb-list', role: 'list' });
   const status = el('div', { className: 'fb-status' });
   const fileInput = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { uploadFiles([...fileInput.files]); fileInput.value = ''; } });
   const tool = (label, fn, cls = '') => el('button', { type: 'button', className: 'btn sm ' + cls, textContent: label, onclick: fn });
   const bar = el('div', { className: 'fb-bar' },
-    Object.assign(tool('↑', () => go(parent(cwd)), 'ghost'), { title: t('sdk.files.up') }), crumbs,
+    Object.assign(tool('↑', () => { const up = parent(cwd); if (up != null && up !== cwd) go(up); }, 'ghost'), { title: t('sdk.files.up') }), crumbs,
     el('div', { className: 'fb-tools' },
       tool(t('sdk.files.refresh'), () => go(cwd), 'ghost'),
       tool(t(showHidden ? 'sdk.files.hideDot' : 'sdk.files.showDot'), (e) => { showHidden = !showHidden; e.target.textContent = t(showHidden ? 'sdk.files.hideDot' : 'sdk.files.showDot'); render(); }, 'ghost'),
@@ -40,9 +47,7 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
   }
   function render() {
     crumbs.replaceChildren();
-    const parts = cwd.split('/').filter(Boolean);
-    crumbs.append(el('button', { type: 'button', textContent: '/', onclick: () => go('/') }));
-    parts.forEach((name, i) => crumbs.append(el('span', { textContent: '›' }), el('button', { type: 'button', textContent: name, onclick: () => go('/' + parts.slice(0, i + 1).join('/')) })));
+    crumbsOf(cwd).forEach((c, i) => crumbs.append(i ? el('span', { textContent: '›' }) : null, el('button', { type: 'button', textContent: c.label, onclick: () => go(c.path) })));
     crumbs.scrollLeft = crumbs.scrollWidth;
     const shown = entries.filter((x) => showHidden || !x.name.startsWith('.'))
       .sort((a, b) => (b.dir - a.dir) || (sortBy === 'mtime' ? b.mtime - a.mtime : sortBy === 'size' ? b.size - a.size : a.name.localeCompare(b.name, undefined, { numeric: true })));
@@ -52,7 +57,7 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
       ...(shown.length ? shown.map(row) : [el('div', { className: 'fb-empty', textContent: t('sdk.files.empty') })]));
   }
   function row(x) {
-    const full = join(cwd, x.name);
+    const full = x.path || join(cwd, x.name);
     const open = () => (x.dir ? go(full) : download(full, x));
     const menu = el('button', { type: 'button', className: 'fb-more', textContent: '⋯', title: t('sdk.files.more'), onclick: (e) => { e.stopPropagation(); actions(x, full); } });
     return el('div', { className: 'fb-row' + (x.dir ? ' dir' : ''), role: 'listitem', tabIndex: 0, ondblclick: open, onkeydown: (e) => { if (e.key === 'Enter') open(); },
@@ -69,7 +74,7 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
     const pick = prompt(t('sdk.files.actions', { name: x.name, first, rename: word('Rename'), delete: word('Delete') }), first)?.trim().toLowerCase();
     if (!pick) return;
     if (is('Open', pick) || is('Download', pick)) return x.dir ? go(full) : download(full, x);
-    if (is('Rename', pick)) { const n = prompt(t('sdk.files.newName'), x.name); if (n && n !== x.name) run(() => provider.rename(full, join(cwd, n)), t('sdk.files.renamed', { name: n })); }
+    if (is('Rename', pick)) { const n = prompt(t('sdk.files.newName'), x.name); if (n && n !== x.name) run(() => provider.rename(full, join(parent(full) ?? cwd, n)), t('sdk.files.renamed', { name: n })); }
     if (is('Delete', pick) && confirm(t(x.dir ? 'sdk.files.deleteDirConfirm' : 'sdk.files.deleteConfirm', { name: x.name }))) run(() => provider.remove(full, x.dir), t('sdk.files.deleted', { name: x.name }));
   }
   const pct = (n, total) => Math.round((n / Math.max(1, total)) * 100);

@@ -5,6 +5,11 @@
 // loadT(), which imports it lazily in the browser and falls back to English everywhere else.
 const strings = {
   en: {
+    thisPc: "This PC",
+    filesTitle: "{name} (UU files)",
+    noFolders: "Folders can’t be downloaded yet. Open the folder and download its files one by one.",
+    tooLarge: "This file is too large to download in the browser (4 GB maximum).",
+    filesShared: "File transfer is off on a shared computer.",
     device: 'device',
     connecting: 'Connecting to {name}…',
     joining: 'Contacting the remote device…',
@@ -49,6 +54,11 @@ const strings = {
     unlock: 'Unlock',
   },
   'zh-CN': {
+    thisPc: "此电脑",
+    filesTitle: "{name}（UU 文件）",
+    noFolders: "暂不支持下载文件夹。请打开文件夹逐个下载文件。",
+    tooLarge: "文件太大，无法在浏览器中下载（最大 4 GB）。",
+    filesShared: "共享电脑上不能传输文件。",
     device: '设备',
     connecting: '正在连接 {name}…',
     joining: '正在联系远程设备…',
@@ -93,6 +103,11 @@ const strings = {
     unlock: '解锁',
   },
   'zh-TW': {
+    thisPc: "本機",
+    filesTitle: "{name}（UU 檔案）",
+    noFolders: "暫不支援下載資料夾。請開啟資料夾逐一下載檔案。",
+    tooLarge: "檔案太大，無法在瀏覽器中下載（最大 4 GB）。",
+    filesShared: "共用電腦上無法傳輸檔案。",
     device: '裝置',
     connecting: '正在連線到 {name}…',
     joining: '正在聯絡遠端裝置…',
@@ -137,6 +152,11 @@ const strings = {
     unlock: '解鎖',
   },
   ja: {
+    thisPc: "PC",
+    filesTitle: "{name}（UU ファイル）",
+    noFolders: "フォルダーはまだダウンロードできません。フォルダーを開いてファイルを個別にダウンロードしてください。",
+    tooLarge: "ファイルが大きすぎてブラウザーでダウンロードできません（最大 4 GB）。",
+    filesShared: "共有コンピューターではファイル転送はできません。",
     device: 'デバイス',
     connecting: '{name} に接続中…',
     joining: 'リモートデバイスに問い合わせ中…',
@@ -181,6 +201,11 @@ const strings = {
     unlock: 'ロック解除',
   },
   ko: {
+    thisPc: "내 PC",
+    filesTitle: "{name} (UU 파일)",
+    noFolders: "폴더는 아직 다운로드할 수 없습니다. 폴더를 열고 파일을 하나씩 다운로드하세요.",
+    tooLarge: "파일이 너무 커서 브라우저에서 다운로드할 수 없습니다 (최대 4GB).",
+    filesShared: "공용 컴퓨터에서는 파일 전송을 사용할 수 없습니다.",
     device: '기기',
     connecting: '{name}에 연결 중…',
     joining: '원격 기기에 연락하는 중…',
@@ -225,6 +250,11 @@ const strings = {
     unlock: '잠금 해제',
   },
   es: {
+    thisPc: "Este equipo",
+    filesTitle: "{name} (archivos UU)",
+    noFolders: "Aún no se pueden descargar carpetas. Ábrela y descarga los archivos uno a uno.",
+    tooLarge: "El archivo es demasiado grande para descargarlo en el navegador (máximo 4 GB).",
+    filesShared: "La transferencia de archivos está desactivada en un ordenador compartido.",
     device: 'dispositivo',
     connecting: 'Conectando con {name}…',
     joining: 'Contactando con el dispositivo remoto…',

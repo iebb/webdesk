@@ -75,6 +75,10 @@ export const TERMINAL_SHAPE = Object.freeze({
   decoders: [], display_modes: [], displays: [], codecs: [], feature_flag: [],
 });
 
+// Files tool (viewer_main.rs tool_command "files"): the desktop shape with capture_type 5 and no feature
+// flags, so the host starts no capture and no clipboard.
+export const FILES_SHAPE = Object.freeze({ ...BROWSER_SHAPE, capture_type: 5, feature_flag: [] });
+
 export function validateShape(s) {
   if (![1, 5, 8, 9].includes(s.capture_type) || ![3, 4].includes(s.platform) || !s.width || !s.height || !s.fps || ![1, 3].includes(s.chroma)) {
     throw new Error('Invalid explicit viewer shape');

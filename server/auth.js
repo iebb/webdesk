@@ -37,7 +37,7 @@ function fail(key) { const f = fails.get(key); if (!f || f.until < Date.now()) f
 
 // ---- sessions
 const sessions = new Map(); // sid -> { user, csrf, created, seen, publicMode, ip, ua }
-setInterval(() => { for (const [k, s] of sessions) if (expired(s)) sessions.delete(k); }, 60_000).unref();
+setInterval(() => { for (const [k, s] of sessions) if (expired(s)) sessions.delete(k); for (const [k, f] of fails) if (f.until < Date.now()) fails.delete(k); }, 60_000).unref();
 const expired = (s) => Date.now() - s.seen > IDLE_MS || Date.now() - s.created > ABSOLUTE_MS;
 
 export function login({ user, password, totp, publicMode }, ip, ua) {
@@ -139,10 +139,11 @@ export function logout(req) { const sid = sidFrom(req); if (sid) sessions.delete
 export function logoutAllFor(user) { for (const [k, s] of sessions) if (s.user === user) sessions.delete(k); }
 
 // Same-origin check for state-changing requests and WebSocket upgrades.
+const PUBLIC_HOST = (() => { try { return process.env.WEBREMOTE_PUBLIC_URL ? new URL(process.env.WEBREMOTE_PUBLIC_URL).host : ''; } catch { return ''; } })();
 export function originOk(req) {
   const origin = req.headers.origin;
   if (!origin) return false;
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const host = PUBLIC_HOST || (process.env.WEBREMOTE_TRUST_PROXY === '1' && req.headers['x-forwarded-host']) || req.headers.host;
   try { return new URL(origin).host === host; } catch { return false; }
 }
 export function csrfOk(req, s) {

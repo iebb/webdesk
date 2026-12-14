@@ -15,6 +15,7 @@ import * as agents from './agents.js';
 import * as assistant from './assistant.js';
 import { parseSessions } from './importers.js';
 import * as addons from './addons.js';
+import * as updates from './updates.js';
 import { Upstreams, Users, Thumbs } from './store.js';
 import * as auth from './auth.js';
 import * as identity from './identity.js';
@@ -42,14 +43,16 @@ function secHeaders(res, pathname = '') {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self), clipboard-read=(self), clipboard-write=(self), fullscreen=(self)');
-  if (TLS || process.env.WEBREMOTE_HSTS === '1') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (TLS || process.env.WEBREMOTE_HSTS === '1' || /^https:/.test(process.env.WEBREMOTE_PUBLIC_URL || '')) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 }
 
 const json = (res, code, body, extra = {}) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra });
   res.end(JSON.stringify(body));
 };
-const clientIp = (req) => (process.env.WEBREMOTE_TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
+// Behind a proxy, the client is the hop the proxy appended (the rightmost entry); entries to the left are
+// whatever the client sent and must not be trusted (they would let anyone dodge the login throttle).
+const clientIp = (req) => (process.env.WEBREMOTE_TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || req.socket.remoteAddress;
 
 async function readJson(req, limit = 256 << 10) {
   let size = 0; const chunks = [];
@@ -62,7 +65,7 @@ function ctxFor(u, s) {
   return {
     upstream: { id: u.id, kind: u.kind, name: u.name, config: { ...u.config } },
     get secrets() { return Upstreams.secrets(u); },
-    session: { user: s.user, csrf: s.csrf, publicMode: s.publicMode, viaAgent: s.viaAgent || null, role: Users.get(s.user)?.role === 'user' ? 'user' : 'admin' },
+    session: { user: s.user, csrf: s.csrf, publicMode: s.publicMode, viaAgent: s.viaAgent || null, role: Users.isAdmin(Users.get(s.user)) ? 'admin' : 'user' },
     access: Upstreams.access(u, s.user), // 'owner' | 'manage' | 'use'
     owner: u.owner,
     saveSecrets: async (o) => { Upstreams.update(u, { secrets: o }); },
@@ -109,7 +112,7 @@ async function api(req, res, url, s) {
   const enrolling = !Users.hasMethod(rec);
   // A browser remembered as the user's own device skips the "whose computer" question.
   if (parts[0] === 'me' && m === 'GET' && !s.modeAsked && !enrolling && auth.trustedDevice(req, s.user)) { auth.setMode(s, false); s.publicMode = false; s.modeAsked = true; }
-  if (parts[0] === 'me' && m === 'GET') return json(res, 200, { user: s.user, role: rec?.role === 'user' ? 'user' : 'admin', csrf: s.csrf, publicMode: s.publicMode, modeAsked: s.modeAsked, method: s.method, enrolling, idleMs: auth.IDLE_MS, expiresAt: s.created + auth.ABSOLUTE_MS });
+  if (parts[0] === 'me' && m === 'GET') return json(res, 200, { user: s.user, role: Users.isAdmin(rec) ? 'admin' : 'user', csrf: s.csrf, publicMode: s.publicMode, modeAsked: s.modeAsked, method: s.method, enrolling, idleMs: auth.IDLE_MS, expiresAt: s.created + auth.ABSOLUTE_MS });
   if (parts[0] === 'session' && parts[1] === 'mode' && m === 'POST') {
     const b = await readJson(req, 1024);
     if (!auth.setMode(s, b.publicMode !== false)) return json(res, 400, { error: 'This session is already trusted; sign out to change it.' });
@@ -187,18 +190,27 @@ async function api(req, res, url, s) {
   }
   // In-app assistant: status for everyone, settings for admins.
   if (parts[0] === 'assistant' && parts[1] === 'me') {
-    if (m === 'PUT') { if (s.publicMode) return json(res, 403, { error: 'Set up your own assistant credentials on your own device, not a shared computer.' }); assistant.saveUserConfig(s.user, await readJson(req, 8192)); }
+    if (m === 'PUT') { if (s.publicMode) return json(res, 403, { error: 'Set up your own assistant credentials on your own device, not a shared computer.' }); await assistant.saveUserConfig(s.user, await readJson(req, 8192)); }
     return json(res, 200, assistant.publicUser(s.user));
   }
   if (parts[0] === 'assistant' && m === 'GET') { const r = assistant.resolve(s.user); return json(res, 200, { enabled: !r.error, model: r.model || (r.agent === 'claude' ? 'Claude Code' : r.agent === 'codex' ? 'Codex' : ''), source: r.kind === 'cli' ? r.agent : r.own ? 'own-key' : 'gateway', publicMode: s.publicMode }); }
+  if (parts[0] === 'admin' && parts[1] === 'updates') {
+    if (!Users.isAdmin(rec)) return json(res, 403, { error: 'Admins only' });
+    if (m === 'POST') {
+      if (!auth.isFresh(s)) return json(res, 403, { error: 'For safety, sign out and sign in again (within 10 minutes) to update.', reauth: true });
+      const b = await readJson(req, 1024);
+      updates.request(b.ref || 'latest', s.user);
+    }
+    return json(res, 200, updates.status());
+  }
   if (parts[0] === 'admin' && parts[1] === 'addons') {
-    if (rec?.role === 'user') return json(res, 403, { error: 'Admins only' });
+    if (!Users.isAdmin(rec)) return json(res, 403, { error: 'Admins only' });
     if (m === 'PUT' && !parts[2]) { const b = await readJson(req, 1024); addons.setAutoInstall(b.autoInstall); }
     if (m === 'POST' && parts[2] && ['install', 'remove'].includes(parts[3])) { addons.start(parts[3], parts[2]).catch(() => {}); }
     return json(res, 200, { autoInstall: addons.autoInstall(), items: addons.status() });
   }
   if (parts[0] === 'admin' && parts[1] === 'assistant') {
-    if (rec?.role === 'user') return json(res, 403, { error: 'Admins only' });
+    if (!Users.isAdmin(rec)) return json(res, 403, { error: 'Admins only' });
     if (m === 'PUT') assistant.saveConfig(await readJson(req, 8192));
     const c = assistant.config();
     return json(res, 200, { enabled: c.enabled, configured: c.configured, model: c.model, effort: c.effort, baseURL: c.baseURL, models: assistant.MODELS, efforts: assistant.EFFORTS, keyFromEnv: !!process.env.ANTHROPIC_API_KEY && !(await import('./store.js')).Settings.secrets().anthropicApiKey });
@@ -217,7 +229,7 @@ async function api(req, res, url, s) {
   // Names of the other users, for the share picker.
   if (parts[0] === 'directory' && m === 'GET') return json(res, 200, Users.list().filter((n) => n !== s.user).sort());
   if (parts[0] === 'admin' && parts[1] === 'plugins') {
-    if (rec?.role === 'user') return json(res, 403, { error: 'Admins only' });
+    if (!Users.isAdmin(rec)) return json(res, 403, { error: 'Admins only' });
     if (m === 'GET' && parts.length === 2) return json(res, 200, plugins.adminList());
     if (m === 'PUT' && parts[2]) {
       const b = await readJson(req, 64 << 10);
@@ -232,7 +244,7 @@ async function api(req, res, url, s) {
     const r = plugins.findRoute(parts[1], m, '/' + parts.slice(2).join('/'));
     if (!r) return json(res, 404, { error: 'Not found' });
     const body = m === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
-    return json(res, 200, (await r.handler({ user: s.user, role: rec?.role === 'user' ? 'user' : 'admin', publicMode: s.publicMode, upstreams: () => Upstreams.listFor(s.user).map((x) => ({ id: x.id, kind: x.kind, name: x.name })) }, body, req)) ?? { ok: true });
+    return json(res, 200, (await r.handler({ user: s.user, role: Users.isAdmin(rec) ? 'admin' : 'user', publicMode: s.publicMode, upstreams: () => Upstreams.listFor(s.user).map((x) => ({ id: x.id, kind: x.kind, name: x.name })) }, body, req)) ?? { ok: true });
   }
   // Import sessions from other clients (Termius, SSH config, PuTTY, MobaXterm, .rdp, Remmina, CSV).
   if (parts[0] === 'import' && m === 'POST') {
@@ -374,7 +386,11 @@ async function api(req, res, url, s) {
       return json(res, 200, { ok: true });
     }
   }
-  if (parts[2] === 'x' && parts[3] && a.action && m === 'POST') return json(res, 200, await a.action(ctx, parts[3], await readJson(req)));
+  if (parts[2] === 'x' && parts[3] && a.action && m === 'POST') {
+    // Plugin actions are for owners and managers unless the plugin opts a specific action in for 'use' shares.
+    if (ctx.access === 'use' && !(a.sharedActions || []).includes(parts[3])) return denied();
+    return json(res, 200, await a.action(ctx, parts[3], await readJson(req)));
+  }
   return json(res, 404, { error: 'Not found' });
 }
 

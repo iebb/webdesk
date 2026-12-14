@@ -12,6 +12,10 @@ services:
       # WEBREMOTE_MASTER_KEY: ""        # 32 random bytes, base64; else generated into the volume
       # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET can also be set in the Admin page
     volumes: ["webdesk-data:/data", "webdesk-workspaces:/workspaces", "webdesk-tools:/tools"]
+    # Web updates (Admin → Updates) need the host updater in deploy/updater, a locally built image
+    # (build: . / image: webdesk:local instead of the ghcr image) and these two mounts:
+    #   - ./updates/inbox:/updates/inbox
+    #   - ./updates/outbox:/updates/outbox:ro
     expose: ["8080"]
   caddy:
     image: caddy:2-alpine

@@ -11,6 +11,7 @@ import {
 } from '@simplewebauthn/server';
 import { Users, UsersAdmin, Settings, JsonFile } from './store.js';
 import * as auth from './auth.js';
+import { revokeAllFor } from './agents.js';
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const fromB64u = (s) => new Uint8Array(Buffer.from(String(s), 'base64url'));
@@ -205,7 +206,10 @@ export async function publicApi(req, res, url, { json, readJson, clientIp }) {
     if (!inv || inv.expires < Date.now()) { auth.noteFailure(ip); return json(res, 401, { error: 'This invite link is invalid or has expired.' }), true; }
     delete invites.data[k]; invites.save();
     if (!Users.get(inv.user)) Users.set(inv.user, { role: inv.role, createdAt: Date.now(), passkeys: [], google: [] });
-    else Users.update(inv.user, (r) => { r.role = inv.role; }); // re-invite = account recovery
+    else { // re-invite = account recovery: old sign-in methods (possibly an attacker's) and sessions are dropped
+      Users.update(inv.user, (r) => { r.role = inv.role; delete r.password; delete r.totp; r.passkeys = []; r.google = []; r.devices = []; });
+      auth.logoutAllFor(inv.user); revokeAllFor(inv.user);
+    }
     const { sid, session } = auth.createSession(inv.user, { publicMode: body.publicMode, ip, ua: req.headers['user-agent'], method: 'invite' });
     return json(res, 200, { user: session.user }, { 'Set-Cookie': auth.cookieFor(sid) }), true;
   }
@@ -216,7 +220,7 @@ export async function publicApi(req, res, url, { json, readJson, clientIp }) {
 export async function accountApi(req, res, parts, s, { json, readJson }) {
   const m = req.method;
   const me = Users.get(s.user);
-  const isAdmin = me && me.role !== 'user';
+  const isAdmin = Users.isAdmin(me);
   if (parts[0] === 'account') {
     if (parts.length === 1 && m === 'GET') return json(res, 200, { ...accountView(s.user), fresh: freshOrEnrolling(s), freshUntil: s.created + auth.FRESH_MS, googleAvailable: !!googleCfg() }), true;
     if (!['GET'].includes(m) && !freshOrEnrolling(s)) return json(res, 403, { error: 'For safety, sign out and sign in again (within 10 minutes) before changing sign-in methods.', reauth: true }), true;
@@ -298,7 +302,7 @@ export async function accountApi(req, res, parts, s, { json, readJson }) {
     if (parts[1] === 'users' && parts.length === 2 && m === 'POST') {
       const b = await readJson(req, 4096);
       const name = String(b.name || '').trim();
-      if (!/^[A-Za-z0-9._@-]{2,64}$/.test(name)) return json(res, 400, { error: 'Use 2–64 letters, digits, dot, dash, underscore or @.' }), true;
+      if (!/^[A-Za-z0-9._@-]{2,64}$/.test(name) || ['__proto__', 'constructor', 'prototype'].includes(name)) return json(res, 400, { error: 'Use 2–64 letters, digits, dot, dash, underscore or @.' }), true;
       if (Users.get(name) && !b.recover) return json(res, 409, { error: 'That user already exists.' }), true;
       const token = createInvite(name, b.role === 'admin' ? 'admin' : 'user', s.user);
       return json(res, 201, { link: `${originOf(req)}/#invite=${token}`, expiresInHours: 72 }), true;

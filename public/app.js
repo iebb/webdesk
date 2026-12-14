@@ -734,6 +734,26 @@ function newToken(perms) {
 }
 
 // ---------------- admin ----------------
+// Updates: the host updater builds a newer version of the configured repository and restarts.
+function updatesBody(u) {
+  const refresh = async () => { const el = $('#updates'); if (el) { try { el.replaceChildren(...updatesBody(await api('admin/updates', { bg: true }))); } catch { /* restarting */ } } };
+  const busy = ['queued', 'running'].includes(u.state);
+  if (busy) setTimeout(async () => { try { await refresh(); } catch {} }, 3000);
+  if (u.state === 'done' && u.current && u.message && !u.message.includes(u.current)) setTimeout(() => location.reload(), 1500); // new version is up
+  if (!u.enabled) return [h('h3', {}, t('upd.title')), h('p', { class: 'desc' }, t('upd.off', { v: u.current }))];
+  return [h('h3', {}, t('upd.title')),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', {}, t('upd.running', { v: u.current })),
+      h('span', {}, u.latest ? (u.upToDate ? t('upd.upToDate') : t('upd.available', { v: u.latest, n: u.changes.length })) : t('upd.unknown'), u.checked ? ' · ' + t('upd.checked', { when: new Date(u.checked).toLocaleString(lang()) }) : '')),
+      h('div', { class: 'racts always' }, !busy && u.latest && !u.upToDate && h('button', { class: 'btn sm primary', onclick: async () => {
+        if (!confirm(t('upd.confirm', { v: u.latest }))) return;
+        try { $('#updates').replaceChildren(...updatesBody(await api('admin/updates', { method: 'POST', body: { ref: 'latest' } }))); } catch (e) { toast(e.message, true); }
+      } }, t('upd.go')), busy && h('span', { class: 'chip warn' }, t('upd.busy')))),
+    (u.state === 'error' || u.state === 'done' || busy) && u.message && h('p', { class: 'small ' + (u.state === 'error' ? 'err' : 'muted') }, u.message),
+    !u.upToDate && u.changes.length > 0 && h('details', {}, h('summary', {}, t('upd.changes', { n: u.changes.length })), h('div', { class: 'audit' }, u.changes.map((c) => h('div', { class: 'row' }, h('span', { class: 'mono muted' }, c.id), h('div', { class: 'grow' }, h('span', {}, c.subject)))))),
+    busy && u.log.length > 0 && h('pre', { class: 'codeline', style: 'max-height:140px;overflow:auto;white-space:pre-wrap' }, u.log.join('\n')),
+    h('p', { class: 'muted small' }, t('upd.note'))];
+}
+
 // Add-ons: agent CLIs and Chromium are downloaded on first use, or here.
 function addonsBody(ad) {
   if (ad.items.some((x) => x.busy)) setTimeout(async () => { const el = $('#addons'); if (el) { try { el.replaceChildren(...addonsBody(await api('admin/addons', { bg: true }))); } catch {} } }, 2000);
@@ -750,8 +770,8 @@ function addonsBody(ad) {
 
 async function loadAdmin() {
   const el = $('#admin'); if (!el) return;
-  let users, st, pls, ai, ad;
-  try { [users, st, pls, ai, ad] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins'), api('admin/assistant'), api('admin/addons')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
+  let users, st, pls, ai, ad, up;
+  try { [users, st, pls, ai, ad, up] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins'), api('admin/assistant'), api('admin/addons'), api('admin/updates')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
   const methods = (m) => [m.passkeys && (m.passkeys > 1 ? t('admin.passkeysMany', { n: m.passkeys }) : t('admin.passkeysOne', { n: m.passkeys })), m.google && 'Google', m.password && t('admin.password')].filter(Boolean).join(' · ') || t('admin.noMethod');
   el.replaceChildren(h('div', { class: 'cards' },
     h('div', { class: 'card' }, h('h3', {}, t('admin.users')), h('p', { class: 'desc' }, t('admin.usersDesc')),
@@ -775,6 +795,7 @@ async function loadAdmin() {
           h('label', { class: 'field' }, t('chat.model'), h('select', { name: 'model' }, ai.models.map((m) => h('option', { value: m, selected: m === ai.model }, m)))),
           h('label', { class: 'field' }, t('chat.effort'), h('select', { name: 'effort' }, ai.efforts.map((x) => h('option', { value: x, selected: x === ai.effort }, x))))),
         h('button', { class: 'btn primary sm', type: 'submit' }, t('common.save')))),
+    h('div', { class: 'card', id: 'updates' }, updatesBody(up)),
     h('div', { class: 'card', id: 'addons' }, addonsBody(ad)),
     h('div', { class: 'card' }, h('h3', {}, t('admin.plugins')), h('p', { class: 'desc' }, t('admin.pluginsDesc')),
       pls.map((p) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('plug')),

@@ -1,6 +1,7 @@
 # webdesk: one self-contained image. Apache guacd (RDP/VNC) + the Node gateway (UI, auth, plugins).
 # guacd listens on loopback only; the gateway is the one public port.
 FROM guacamole/guacd:1.6.0
+ARG WEBDESK_REVISION=dev
 
 USER root
 RUN apk add --no-cache nodejs npm tini tmux util-linux-misc sudo git openssh-client bash curl ca-certificates \
@@ -24,7 +25,7 @@ RUN chown root:root /usr/local/sbin/webdesk-tools && chmod 0755 /usr/local/sbin/
  && printf '%s\n' \
     'Defaults:guacd !requiretty' \
     'Defaults!/app/plugins/workspace/ws-run.sh env_keep="WEBDESK_MCP_URL WEBDESK_MCP_TOKEN ANTHROPIC_API_KEY OPENAI_API_KEY WEBDESK_WS_ROOT LANG PATH"' \
-    'guacd ALL=(webdesk-ws) NOPASSWD:SETENV: /app/plugins/workspace/ws-run.sh' \
+    'guacd ALL=(webdesk-ws) NOPASSWD: /app/plugins/workspace/ws-run.sh' \
     'Defaults!/app/plugins/browser/browser-run.sh env_keep="WEBDESK_WS_ROOT LANG PATH"' \
     'guacd ALL=(webdesk-ws) NOPASSWD: /app/plugins/browser/browser-run.sh' \
     'Defaults!/usr/local/sbin/webdesk-tools env_keep="WEBDESK_TOOLS"' \
@@ -45,6 +46,7 @@ ENV WEBREMOTE_DATA_DIR=/data \
     WEBDESK_TOOLS_SUDO=1 \
     PATH=/tools/bin:/tools/npm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     USE_BUILTIN_RIPGREP=0 \
+    WEBDESK_REVISION=$WEBDESK_REVISION \
     NODE_ENV=production
 USER guacd
 VOLUME /data /workspaces /tools

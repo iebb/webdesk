@@ -60,6 +60,8 @@ const adapter = {
       mode: mode === 'terminal' ? 'terminal' : 'desktop',
     };
   },
+  // People a connection is shared with ('use') need the login hash to connect at all.
+  sharedActions: ['rd-hash'],
   async action(ctx, name, body) {
     if (name !== 'rd-hash') throw Object.assign(new Error('Unknown action'), { status: 404 });
     const p = peers(ctx.secrets).find((x) => x.id === String(body?.id || ''));

@@ -49,11 +49,13 @@ const users = new JsonFile('users.json', {});
 const upstreams = new JsonFile('upstreams.json', {});
 
 export const Users = {
-  get: (name) => users.data[name],
+  get: (name) => (Object.hasOwn(users.data, String(name)) ? users.data[name] : undefined),
+  // Fail closed: only a real record counts. Records from before roles existed (no role) were admins.
+  isAdmin: (r) => !!r && typeof r === 'object' && (r.role === 'admin' || r.role === undefined),
   set(name, rec) { users.data[name] = rec; users.save(); },
   list: () => Object.keys(users.data),
   all: () => Object.entries(users.data).map(([name, r]) => ({ name, ...r })),
-  update(name, fn) { const r = users.data[name]; if (!r) return; fn(r); users.save(); return r; },
+  update(name, fn) { const r = Users.get(name); if (!r) return; fn(r); users.save(); return r; },
   // Each user can sign in with: password+TOTP, passkeys, linked Google accounts.
   methods: (r) => ({ password: !!(r?.password && r?.totp), passkeys: (r?.passkeys || []).length, google: (r?.google || []).length }),
   hasMethod(r) { const m = Users.methods(r); return m.password || m.passkeys > 0 || m.google > 0; },
@@ -116,7 +118,13 @@ export const UsersAdmin = {
 const thumbs = new JsonFile('thumbs.json', {});
 const tkey = (user, up, dev) => `${user}\n${up}:${dev}`;
 export const Thumbs = {
-  put(user, up, dev, image) { const k = tkey(user, up, dev); thumbs.data[k] = { at: Date.now(), sealed: seal({ image }, 'thumb:' + k) }; thumbs.save(); },
+  // At most 200 snapshots per user (oldest dropped first), so one user cannot fill the disk.
+  put(user, up, dev, image) {
+    const k = tkey(user, up, dev);
+    const mine = Object.entries(thumbs.data).filter(([x]) => x.startsWith(user + '\n') && x !== k).sort((a, b) => a[1].at - b[1].at);
+    for (const [x] of mine.slice(0, Math.max(0, mine.length - 199))) delete thumbs.data[x];
+    thumbs.data[k] = { at: Date.now(), sealed: seal({ image }, 'thumb:' + k) }; thumbs.save();
+  },
   forUser(user) {
     const out = {};
     for (const [k, v] of Object.entries(thumbs.data)) {

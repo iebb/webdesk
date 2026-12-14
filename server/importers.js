@@ -29,7 +29,8 @@ export function parseSshConfig(text) {
   for (const raw of text.split(/\r?\n/)) {
     const g = /^\s*#\s*(?:group|folder)\s*[:=]\s*(.+)$/i.exec(raw); // "# group: Prod/Web" (Termius-style comments)
     if (g) { groups.splice(0, groups.length, ...splitPath(g[1])); continue; }
-    const line = raw.replace(/\s+#.*$/, '').trim();
+    if (raw.length > 4096) continue; // no real config line is this long; keeps the regexes linear-ish
+    const hash = raw.search(/\s#/); const line = (hash >= 0 ? raw.slice(0, hash) : raw).trim();
     if (!line || line.startsWith('#')) continue;
     const m = /^(\S+)\s*(?:=\s*|\s+)(.+)$/.exec(line); if (!m) continue;
     const key = m[1].toLowerCase(), val = m[2].replace(/^"|"$/g, '');
@@ -129,14 +130,14 @@ export function parseRemmina(text) {
 
 /** Detect the format and parse. */
 export function parseSessions(text, filename = '') {
-  text = String(text || '').slice(0, 2 << 20);
+  text = String(text || '').slice(0, 2 << 20).split('\n').map((l) => (l.length > 8192 ? '' : l)).join('\n'); // overlong lines are never valid entries
   const fn = filename.toLowerCase();
   let format, items;
   if (fn.endsWith('.rdp') || /^full address:s:/m.test(text)) { format = 'rdp'; items = parseRdp(text, filename); }
   else if (fn.endsWith('.remmina') || /^\[remmina\]/m.test(text)) { format = 'remmina'; items = parseRemmina(text); }
   else if (/SimonTatham\\PuTTY\\Sessions/i.test(text)) { format = 'putty'; items = parsePuttyReg(text); }
   else if (fn.endsWith('.mxtsessions') || /^\[Bookmarks(_\d+)?\]/m.test(text)) { format = 'mobaxterm'; items = parseMoba(text); }
-  else if (fn.endsWith('.csv') || /^[^\n]*(hostname|host|address)[^\n]*[,;\t]/i.test(text.split('\n')[0])) { format = 'csv'; items = parseCsv(text); }
+  else if (fn.endsWith('.csv') || /(hostname|host|address)[^\n]*[,;\t]/i.test(text.split('\n')[0].slice(0, 4096))) { format = 'csv'; items = parseCsv(text); }
   else { format = 'ssh_config'; items = parseSshConfig(text); }
   return { format, items: items.slice(0, 1000) };
 }

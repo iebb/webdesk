@@ -152,6 +152,19 @@ El tráfico de RDP/VNC/SSH y de RustDesk sí pasa por el gateway.
 | `WEBREMOTE_RECORDING_DIR` | desactivado | Grabaciones de sesión de guacd para RDP/VNC. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | ninguno | O configúralos en **Administración**. |
 
+## Actualizar desde la web
+
+En **Admin → Actualizaciones** ves la versión en uso, el commit más reciente de la rama configurada y los cambios entre ambos. Al pulsar **Actualizar ahora**, el host compila ese commit, reinicia webdesk y comprueba que funcione. Si la nueva versión no arranca bien, vuelve automáticamente a la imagen anterior.
+
+La pasarela nunca tiene acceso a Docker. El trabajo lo hace un pequeño servicio del host, [`deploy/updater`](deploy/updater):
+
+1. Ejecuta `sudo sh deploy/updater/install.sh <url-del-repo> main`.
+2. Añade dos volúmenes al servicio `webdesk` y usa una imagen compilada localmente:
+   - `./updates/inbox:/updates/inbox`
+   - `./updates/outbox:/updates/outbox:ro`
+
+Solo se despliegan commits de esa rama de ese repositorio. Para actualizar, un administrador tiene que haber iniciado sesión en los últimos 10 minutos.
+
 ## Plugins
 
 | Plugin | Protocolos | Acciones |

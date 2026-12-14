@@ -1,0 +1,7 @@
+[Unit]
+Description=Apply a webdesk update requested from the web UI
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/webdesk/update.sh apply

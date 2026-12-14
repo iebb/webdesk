@@ -168,6 +168,28 @@ gateway.
 | `WEBREMOTE_RECORDING_DIR` | off | guacd session recordings for RDP/VNC. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | none | Or set them in **Admin**. |
 
+## Updating from the web
+
+**Admin → Updates** shows the running version, the newest commit on the configured branch and the changes in between. **Update now** builds that commit on the host, restarts webdesk and checks its health. If the new version doesn't come up healthy, it rolls back to the previous image.
+
+The gateway never gets Docker access. A small host service in [`deploy/updater`](deploy/updater) does the work:
+
+```bash
+sudo sh deploy/updater/install.sh https://github.com/iebb/webdesk.git main
+```
+
+Then add two mounts to the `webdesk` service and use a locally built image (`build: …`, `image: webdesk:local`):
+
+```yaml
+    volumes:
+      - ./updates/inbox:/updates/inbox            # the gateway drops a one-line request here
+      - ./updates/outbox:/updates/outbox:ro       # status, available changes, log
+```
+
+- The updater only deploys commits that are on that branch of that repository. A request names `latest` or a commit id, and nothing else.
+- It checks for new commits every 6 hours.
+- An update needs an admin who signed in within the last 10 minutes.
+
 ## Plugins
 
 | Plugin | Protocols | Actions |

@@ -137,6 +137,17 @@ webdesk 需要一个常驻的容器、长连接 WebSocket、一个小容量的�
 | `WEBREMOTE_RECORDING_DIR` | 关闭 | RDP/VNC 的 guacd 会话录像。 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 无 | 也可以在**管理**中设置。 |
 
+## 网页更新
+
+**管理 → 更新** 会显示当前版本、已配置分支上的最新提交，以及两者之间的更改。点 **立即更新** 后，主机会构建该提交、重启 webdesk 并做健康检查；如果新版本无法正常启动，会自动回滚到旧镜像。
+
+网关本身不会获得 Docker 权限。实际工作由主机上的一个小服务 [`deploy/updater`](deploy/updater) 完成：先运行 `sudo sh deploy/updater/install.sh <仓库地址> main`，然后给 `webdesk` 服务加上两个挂载，并改用本地构建的镜像：
+
+- `./updates/inbox:/updates/inbox`
+- `./updates/outbox:/updates/outbox:ro`
+
+只会部署该仓库该分支上的提交。执行更新的管理员需要在 10 分钟内登录过。
+
 ## 插件
 
 | 插件 | 协议 | 操作 |

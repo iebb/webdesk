@@ -106,6 +106,9 @@ function allTools() {
 }
 
 // ---------------- shared by MCP and the in-app assistant ----------------
+// Optional per-token hook (in memory): called before every tool call; returns { ok, done(text, isError) }.
+// The assistant uses it so CLI agents running with the user's own login still need chat approval.
+export const hooksByToken = new Map();
 /** Tool definitions this grant may use: [{ name, description, inputSchema, perm }]. */
 export const toolsFor = (rec) => allTools().filter((t) => rec.perms.includes(t.perm)).map(({ name, description, inputSchema, perm }) => ({ name, description, inputSchema, perm }));
 export const toolPerm = (name) => allTools().find((t) => t.name === name)?.perm;
@@ -117,15 +120,21 @@ export async function callTool(rec, name, args, { ip, via = 'mcp' } = {}) {
   const entry = { user: rec.user, token: rec.id, via, tool: t.name, connection: args?.connection, ip };
   if (!rec.perms.includes(t.perm)) { log({ ...entry, ok: false, detail: 'permission denied' }); return { isError: true, text: `This grant lacks the "${t.perm}" permission.` }; }
   if (limited(rec.id)) return { isError: true, text: 'Rate limit: at most 120 calls per minute.' };
+  const hook = hooksByToken.get(rec.id);
+  const gate = hook ? await hook(t.name, args || {}, t.perm) : { ok: true };
+  if (!gate.ok) { log({ ...entry, ok: false, detail: 'declined by the user' }); gate.done?.('Declined by the user.', true); return { isError: true, text: 'The user declined this action. Ask before trying something else.' }; }
   const t0 = Date.now();
   try {
     const out = await t.run(rec, args || {}, call);
     log({ ...entry, owner: call.owner, ok: true, ms: Date.now() - t0, detail: call.detail });
     hooks.emit('agent.call', { ...entry, owner: call.owner, ok: true });
-    return { text: typeof out === 'string' ? out : JSON.stringify(out, null, 2), isError: !!out?.isError };
+    const text = typeof out === 'string' ? out : JSON.stringify(out, null, 2);
+    gate.done?.(text, !!out?.isError);
+    return { text, isError: !!out?.isError };
   } catch (e) {
     log({ ...entry, owner: call.owner, ok: false, ms: Date.now() - t0, detail: e.message.slice(0, 200) });
     hooks.emit('agent.call', { ...entry, owner: call.owner, ok: false });
+    gate.done?.(e.message, true);
     return { isError: true, text: e.message };
   }
 }

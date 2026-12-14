@@ -445,8 +445,9 @@ function pickKind() {
     h('button', { type: 'button', onclick: () => { $('#dlg').close(); setTimeout(() => addUpstream(k.kind), 0); } }, h('div', { class: `kicon ${k.kind}` }, icon(KIND_ICON[k.kind] || 'plug')), h('b', {}, k.label), h('span', {}, k.description || KIND_DESC(k.kind) || '')))), { wide: true });
 }
 
-function fieldInput(f, value, editing) {
+function fieldInput(f, value, editing, u) {
   const name = 'f_' + f.key;
+  if (f.type === 'sshkey') return sshKeyField(f, name, u);
   if (f.type === 'checkbox') return h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked: !!(value ?? f.default) }), f.label);
   if (f.type === 'select') return h('label', { class: 'field' }, f.label, h('select', { name }, (f.options || []).map((o) => h('option', { value: o.value, selected: (value ?? f.default) === o.value }, o.label))));
   const ph = f.secret && editing ? t('field.unchanged') : '';
@@ -456,6 +457,44 @@ function fieldInput(f, value, editing) {
   if (!f.secret && value != null) input.value = value;
   return h('label', { class: 'field' }, f.label + (f.required ? ' *' : ''), input);
 }
+// SSH private key: upload a file or paste, or generate one on the server. The key is checked by the
+// gateway on save and never shown again: only its type and fingerprint are.
+function sshKeyField(f, name, u) {
+  const info = u?.config?.keyInfo;
+  const ta = h('textarea', { name, hidden: true, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', 'data-gramm': 'false', placeholder: '-----BEGIN OPENSSH PRIVATE KEY-----', class: 'keybox' });
+  const status = h('div', { class: 'keystatus' });
+  const show = (label, fp, tone = '') => status.replaceChildren(h('span', { class: 'kicon mono' }, icon('key')), h('div', { class: 'grow' }, h('b', {}, label), fp && h('span', { class: 'mono' }, fp)), tone && h('span', { class: 'chip ' + tone }, tone === 'ok' ? t('key.stored') : t('key.pending')));
+  if (info) show(`${(info.type || '').replace(/^ssh-|^ecdsa-sha2-/, '').toUpperCase()}${info.bits ? ' ' + info.bits : ''}${info.generated ? ' · ' + t('key.generated') : ''}${info.encrypted ? ' · ' + t('key.encrypted') : ''}`, info.fingerprint, 'ok');
+  else show(t('key.none'), '');
+  const file = h('input', { type: 'file', hidden: true, accept: '.pem,.key,.ppk,text/plain,application/octet-stream', onchange: async () => {
+    const fl = file.files[0]; file.value = '';
+    if (!fl) return;
+    if (fl.size > 16 * 1024) { toast(t('key.tooLarge'), true); return; }
+    const text = await fl.text();
+    if (/^(ssh-|ecdsa-|sk-)\S+ AAAA/.test(text.trim())) { toast(t('key.isPublic'), true); return; }
+    if (!/PRIVATE KEY-----|^PuTTY-User-Key-File/m.test(text)) { toast(t('key.notKey'), true); return; }
+    ta.value = text; ta.hidden = true;
+    show(t('key.loaded', { name: fl.name }), t('key.checkedOnSave'), 'warn');
+  } });
+  const btns = h('div', { class: 'acts' },
+    h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, icon('plus'), t('key.upload')),
+    h('button', { type: 'button', class: 'btn sm', onclick: () => { ta.hidden = !ta.hidden; if (!ta.hidden) ta.focus(); } }, t('key.paste')),
+    u && ['owner', 'manage'].includes(u.access) && h('button', { type: 'button', class: 'btn sm', onclick: async () => {
+      if (info && !confirm(t('key.replaceConfirm'))) return;
+      try { const r = await api(`upstreams/${u.id}/x/key-generate`, { method: 'POST', body: {} }); $('#dlg').close(); await loadUpstreams(); setTimeout(() => showPublicKey(r.publicKey, r.keyInfo), 0); } catch (e) { toast(e.message, true); }
+    } }, t('key.generate')),
+    u && info?.publicKey && h('button', { type: 'button', class: 'btn sm', onclick: () => showPublicKey(info.publicKey, info) }, t('key.showPublic')),
+    u && info && ['owner', 'manage'].includes(u.access) && h('button', { type: 'button', class: 'btn sm danger', onclick: async () => {
+      if (!confirm(t('key.removeConfirm'))) return;
+      try { await api(`upstreams/${u.id}/x/key-remove`, { method: 'POST', body: {} }); $('#dlg').close(); await loadUpstreams(); toast(t('key.removed')); } catch (e) { toast(e.message, true); }
+    } }, t('common.remove')));
+  return h('div', { class: 'field keyfield' }, f.label, status, btns, ta, file, h('p', { class: 'muted small' }, t('key.hint')));
+}
+function showPublicKey(pub, info) {
+  dialog(t('key.publicTitle'), [h('p', { class: 'muted small' }, t('key.publicHint')), h('div', { class: 'codeline' }, pub),
+    h('p', { class: 'muted small mono' }, info?.fingerprint || ''), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn sm', onclick: () => copy(pub) }, t('key.copy')))], { cancel: t('common.done') });
+}
+
 function collect(k, fd) { const v = {}; for (const f of k.fields) v[f.key] = f.type === 'checkbox' ? fd.get('f_' + f.key) === 'on' : fd.get('f_' + f.key) ?? ''; return v; }
 
 function addUpstream(kind) {
@@ -473,7 +512,7 @@ function addUpstream(kind) {
 function editUpstream(k, u) {
   dialog(t('conn.editTitle', { name: u.name }), [
     h('label', { class: 'field' }, t('common.name'), h('input', { name: 'name', value: u.name, autocomplete: 'off' })),
-    ...k.fields.filter((f) => !(u.kind === 'uu' && f.key === 'name')).map((f) => fieldInput(f, u.config[f.key], true)),
+    ...k.fields.filter((f) => !(u.kind === 'uu' && f.key === 'name')).map((f) => fieldInput(f, u.config[f.key], true, u)),
     u.secretsSet.length > 0 && h('p', { class: 'muted small' }, t('conn.stored', { list: u.secretsSet.join(', ') })),
   ], { onSubmit: async (fd) => { await api(`upstreams/${u.id}`, { method: 'PUT', body: { name: fd.get('name'), values: collect(k, fd) } }); await loadUpstreams(); } });
 }
@@ -559,10 +598,42 @@ async function loadSecurity() {
       h('label', { class: 'field', style: 'margin:14px 0 0;max-width:260px' }, t('sec.language'),
         h('select', { name: 'lang', onchange: async (e) => { const v = e.target.value; setLang(v); state.prefs = await api('prefs', { method: 'PUT', body: { lang: v } }); renderShell(); loadSecurity(); } },
           LANGS.map(([code, name]) => h('option', { value: code, selected: (state.prefs?.lang || 'auto') === code }, code === 'auto' ? t('lang.auto') : name))))),
+    h('div', { class: 'card', id: 'asstcard' }, h('h3', {}, t('asst.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
     h('div', { class: 'card', id: 'agentcard' }, h('h3', {}, t('agents.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
     h('div', { class: 'card' }, h('h3', {}, t('sec.sessions')), h('p', { class: 'desc' }, t('sec.sessionsDesc')),
       h('button', { class: 'btn sm danger', onclick: () => logout(true) }, t('sec.signOutAll')))));
   loadAgents();
+  loadAsst();
+}
+
+// Per-user assistant source: gateway key, own API key / API server, or own Claude Code / Codex login.
+async function loadAsst() {
+  const card = $('#asstcard'); if (!card) return;
+  let a; try { a = await api('assistant/me'); } catch (e) { card.replaceChildren(h('h3', {}, t('asst.title')), h('p', { class: 'desc' }, e.message)); return; }
+  const opts = [['gateway', t('asst.p.gateway')], ['apikey', t('asst.p.apikey')], ['claude-cli', t('asst.p.claude')], ['codex-cli', t('asst.p.codex')]];
+  const sel = h('select', { name: 'provider' }, opts.map(([v, l]) => h('option', { value: v, selected: a.provider === v, disabled: v === 'gateway' && !a.gatewayAvailable }, l)));
+  const keyBox = h('div', {},
+    h('label', { class: 'field' }, t('asst.apiKey'), h('input', { name: 'apiKey', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: a.keySet ? t('chat.keySaved') : 'sk-ant-…' })),
+    h('label', { class: 'field' }, t('asst.baseUrl'), h('input', { name: 'baseURL', type: 'url', value: a.baseURL, placeholder: 'https://api.anthropic.com', autocomplete: 'off', spellcheck: 'false' })),
+    a.keySet && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'clearKey' }), t('asst.clearKey')));
+  const cliBox = h('div', {},
+    a.workspaces.length ? h('label', { class: 'field' }, t('asst.workspace'), h('select', { name: 'workspace' }, a.workspaces.map((w) => h('option', { value: w.id, selected: a.workspace === w.id }, w.name))))
+      : h('p', { class: 'muted small' }, t('asst.noWorkspace')),
+    h('p', { class: 'muted small' }, t('asst.cliHint')));
+  const modelBox = h('label', { class: 'field' }, t('asst.model'), h('input', { name: 'model', value: a.model, placeholder: 'claude-opus-5-5', autocomplete: 'off', spellcheck: 'false' }));
+  const sync = () => { keyBox.hidden = sel.value !== 'apikey'; cliBox.hidden = !sel.value.endsWith('-cli'); modelBox.hidden = sel.value.endsWith('-cli'); };
+  sel.addEventListener('change', sync); sync();
+  card.replaceChildren(h('h3', {}, t('asst.title')), h('p', { class: 'desc' }, t('asst.desc')),
+    h('form', { autocomplete: 'off', onsubmit: async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      try {
+        await api('assistant/me', { method: 'PUT', body: { provider: f.get('provider'), apiKey: f.get('apiKey') || '', baseURL: f.get('baseURL') || '', model: f.get('model') || '', workspace: f.get('workspace') || '', clearKey: f.get('clearKey') === 'on' } });
+        state.assistant = await api('assistant'); chat.ws?.close(); toast(t('common.saved')); renderShell(); go('security');
+      } catch (x) { toast(x.message, true); }
+    } },
+      h('label', { class: 'field' }, t('asst.provider'), sel), keyBox, cliBox, modelBox,
+      h('button', { class: 'btn primary sm', type: 'submit', disabled: state.me.publicMode, title: state.me.publicMode ? t('asst.shared') : '' }, t('common.save')),
+      state.me.publicMode && h('p', { class: 'muted small' }, t('asst.shared'))));
 }
 
 async function loadAgents() {
@@ -627,8 +698,9 @@ async function loadAdmin() {
           h('label', { class: 'field' }, t('admin.clientSecret'), h('input', { name: 'secret', type: 'password', placeholder: st.googleSecretSet ? t('admin.secretSaved') : '', autocomplete: 'off' })),
           h('button', { class: 'btn primary sm', type: 'submit' }, t('common.save')))),
     h('div', { class: 'card' }, h('h3', {}, t('chat.adminTitle')), h('p', { class: 'desc' }, t('chat.adminDesc')),
-      h('form', { onsubmit: async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('admin/assistant', { method: 'PUT', body: { enabled: f.get('enabled') === 'on', model: f.get('model'), effort: f.get('effort'), apiKey: f.get('key') } }); state.assistant = await api('assistant'); toast(t('common.saved')); renderShell(); loadAdmin(); } catch (x) { toast(x.message, true); } } },
+      h('form', { onsubmit: async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('admin/assistant', { method: 'PUT', body: { enabled: f.get('enabled') === 'on', model: f.get('model'), effort: f.get('effort'), apiKey: f.get('key'), baseURL: f.get('baseURL') || '' } }); state.assistant = await api('assistant'); toast(t('common.saved')); renderShell(); loadAdmin(); } catch (x) { toast(x.message, true); } } },
         h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'enabled', checked: ai.enabled || !ai.configured }), t('chat.enable')),
+        h('label', { class: 'field' }, t('asst.baseUrl'), h('input', { name: 'baseURL', type: 'url', value: ai.baseURL || '', placeholder: 'https://api.anthropic.com', autocomplete: 'off' })),
         h('label', { class: 'field' }, t('chat.apiKey'), h('input', { name: 'key', type: 'password', autocomplete: 'off', placeholder: ai.configured ? (ai.keyFromEnv ? t('chat.keyEnv') : t('chat.keySaved')) : 'sk-ant-…' })),
         h('div', { class: 'two' },
           h('label', { class: 'field' }, t('chat.model'), h('select', { name: 'model' }, ai.models.map((m) => h('option', { value: m, selected: m === ai.model }, m)))),

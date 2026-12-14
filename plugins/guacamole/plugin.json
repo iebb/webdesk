@@ -4,5 +4,5 @@
   "version": "1.0.0",
   "description": "RDP and VNC hosts through the bundled Apache guacd.",
   "server": "server.js",
-  "license": "Apache-2.0 (guacamole-common-js)"
+  "license": "MIT (guacamole-common-js: Apache-2.0)"
 }

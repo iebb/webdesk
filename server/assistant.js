@@ -9,25 +9,85 @@
 //   browser -> {t:'send', text, scope:{connections:[ids]|null, exec, files, autoApprove}} | {t:'approve', id, ok} | {t:'ui_result', id, result} | {t:'stop'} | {t:'reset'}
 //   gateway -> {t:'text', d} | {t:'thinking', d} | {t:'tool', id, name, input, needsApproval} | {t:'tool_result', id, text, isError}
 //              {t:'ui_call', id, name, input} | {t:'done', stop} | {t:'error', message} | {t:'notice', message}
+//
+// Where the model comes from (per user, Security → Assistant; falls back to the gateway's setting):
+//   gateway    the admin's Anthropic API key (and optional Anthropic-compatible API server)
+//   apikey     the user's own API key, optionally with their own API server (https only)
+//   claude-cli / codex-cli   the user's own Claude Code or Codex login, signed in inside one of their
+//              agent workspaces; each turn runs the CLI there with only webdesk's MCP tools allowed, and
+//              exec/file tools still wait for approval in the chat (agents.hooksByToken).
 import Anthropic from '@anthropic-ai/sdk';
 import crypto from 'node:crypto';
-import { Settings, Upstreams, Users } from './store.js';
+import readline from 'node:readline';
+import { Settings, Upstreams, Users, seal, unseal } from './store.js';
 import * as agents from './agents.js';
 
 export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh'];
+export const PROVIDERS = ['gateway', 'apikey', 'claude-cli', 'codex-cli'];
+const MODEL_RE = /^[A-Za-z0-9._:/-]{1,100}$/;
+const PORT = process.env.WEBREMOTE_PORT || 8443;
+// User-supplied API servers must be https (they receive the user's key and prompts); admins may use http.
+function checkUrl(u, allowHttp) {
+  if (!u) return '';
+  let x; try { x = new URL(String(u).trim()); } catch { throw Object.assign(new Error('The API server must be a URL.'), { status: 400 }); }
+  const httpOk = allowHttp || process.env.WEBDESK_ALLOW_HTTP_BASEURL === '1';
+  if (!(x.protocol === 'https:' || (httpOk && x.protocol === 'http:')) || x.username || x.password) throw Object.assign(new Error('The API server must be an https:// URL without credentials in it.'), { status: 400 });
+  return x.href.replace(/\/$/, '');
+}
 
 export function config() {
   const c = Settings.get().assistant || {};
   const key = Settings.secrets().anthropicApiKey || process.env.ANTHROPIC_API_KEY || '';
-  return { enabled: c.enabled !== false && !!key, configured: !!key, model: MODELS.includes(c.model) ? c.model : 'claude-opus-5-5', effort: EFFORTS.includes(c.effort) ? c.effort : 'medium', key };
+  return { enabled: c.enabled !== false && !!key, configured: !!key, model: MODEL_RE.test(c.model || '') ? c.model : 'claude-opus-5-5', effort: EFFORTS.includes(c.effort) ? c.effort : 'medium', baseURL: c.baseURL || '', key };
 }
-export function saveConfig({ enabled, model, effort, apiKey }) {
+export function saveConfig({ enabled, model, effort, apiKey, baseURL }) {
   const cur = Settings.get().assistant || {};
   Settings.update({
-    config: { assistant: { ...cur, ...(enabled !== undefined ? { enabled: !!enabled } : {}), ...(MODELS.includes(model) ? { model } : {}), ...(EFFORTS.includes(effort) ? { effort } : {}) } },
+    config: { assistant: { ...cur, ...(enabled !== undefined ? { enabled: !!enabled } : {}), ...(MODEL_RE.test(model || '') ? { model } : {}), ...(EFFORTS.includes(effort) ? { effort } : {}), ...(baseURL !== undefined ? { baseURL: checkUrl(baseURL, true) } : {}) } },
     secrets: apiKey ? { anthropicApiKey: String(apiKey).trim().slice(0, 300) } : undefined,
   });
+}
+
+// ---------- per-user provider ----------
+const aad = (user) => 'assistant:' + user;
+export function userConfig(user) {
+  const r = Users.get(user)?.assistant || {};
+  let key = ''; try { key = r.sealed ? unseal(r.sealed, aad(user)).apiKey || '' : ''; } catch {}
+  return { provider: PROVIDERS.includes(r.provider) ? r.provider : 'gateway', model: MODEL_RE.test(r.model || '') ? r.model : '', baseURL: r.baseURL || '', workspace: r.workspace || '', key };
+}
+export function saveUserConfig(user, b = {}) {
+  const provider = PROVIDERS.includes(b.provider) ? b.provider : 'gateway';
+  const baseURL = checkUrl(b.baseURL, false);
+  if ((provider === 'claude-cli' || provider === 'codex-cli')) {
+    const w = b.workspace && Upstreams.get(String(b.workspace), user);
+    if (!w || w.kind !== 'workspace' || w.owner !== user) throw Object.assign(new Error('Pick one of your own agent workspaces.'), { status: 400 });
+  }
+  Users.update(user, (r) => {
+    const cur = r.assistant || {};
+    r.assistant = { provider, model: MODEL_RE.test(b.model || '') ? b.model : '', baseURL, workspace: String(b.workspace || '').slice(0, 40), sealed: cur.sealed };
+    if (b.apiKey) r.assistant.sealed = seal({ apiKey: String(b.apiKey).trim().slice(0, 300) }, aad(user));
+    if (b.clearKey) delete r.assistant.sealed;
+  });
+}
+export function publicUser(user) {
+  const u = userConfig(user);
+  return { provider: u.provider, model: u.model, baseURL: u.baseURL, workspace: u.workspace, keySet: !!u.key, gatewayAvailable: config().enabled,
+    workspaces: Upstreams.listFor(user).filter((x) => x.kind === 'workspace' && x.owner === user).map((x) => ({ id: x.id, name: x.name })) };
+}
+/** What this user's chat runs on, or { error }. */
+export function resolve(user) {
+  const g = config(), u = userConfig(user);
+  if (u.provider === 'apikey') {
+    if (!u.key) return { error: 'Add your API key under Sign-in & security → Assistant.' };
+    return { kind: 'api', key: u.key, baseURL: u.baseURL, model: u.model || g.model, effort: g.effort, own: true };
+  }
+  if (u.provider === 'claude-cli' || u.provider === 'codex-cli') {
+    if (!u.workspace) return { error: 'Pick the agent workspace where you signed in to the CLI.' };
+    return { kind: 'cli', agent: u.provider === 'claude-cli' ? 'claude' : 'codex', workspace: u.workspace, own: true };
+  }
+  if (!g.enabled) return { error: g.configured ? 'The assistant is turned off on this gateway. You can use your own API key or Claude/Codex login under Sign-in & security.' : 'No gateway key is set. Use your own API key or Claude/Codex login under Sign-in & security, or ask an admin to add one.' };
+  return { kind: 'api', key: g.key, baseURL: g.baseURL, model: u.model || g.model, effort: g.effort, own: false };
 }
 
 // ---------- tools that are not part of the MCP registry ----------
@@ -79,26 +139,26 @@ const sessions = new Map(); // ws -> state
 
 export async function handleSocket(ws, s, { origin }) {
   const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
-  const cfg = config();
-  if (!cfg.enabled) { send({ t: 'error', message: cfg.configured ? 'The assistant is turned off on this gateway.' : 'The assistant is not set up yet. An admin can add an Anthropic API key under Admin.' }); return ws.close(1000); }
-  const st = { messages: [], busy: false, abort: null, pending: new Map(), uiPending: new Map() };
+  if (resolve(s.user).error) { send({ t: 'error', message: resolve(s.user).error }); return ws.close(1000); }
+  const st = { messages: [], busy: false, abort: null, pending: new Map(), uiPending: new Map(), cliSession: null, child: null };
   sessions.set(ws, st);
-  ws.on('close', () => { st.abort?.abort(); for (const p of st.pending.values()) p(false); sessions.delete(ws); });
+  ws.on('close', () => { st.abort?.abort(); try { st.child?.kill('SIGTERM'); } catch {} for (const p of st.pending.values()) p(false); sessions.delete(ws); });
 
   ws.on('message', async (raw, bin) => {
     if (bin) return;
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'approve') { st.pending.get(m.id)?.(!!m.ok); st.pending.delete(m.id); return; }
     if (m.t === 'ui_result') { st.uiPending.get(m.id)?.(String(m.result ?? 'done').slice(0, 4000)); st.uiPending.delete(m.id); return; }
-    if (m.t === 'stop') { st.abort?.abort(); for (const p of st.pending.values()) p(false); st.pending.clear(); return; }
-    if (m.t === 'reset') { st.messages = []; return; }
+    if (m.t === 'stop') { st.abort?.abort(); try { st.child?.kill('SIGTERM'); } catch {} for (const p of st.pending.values()) p(false); st.pending.clear(); return; }
+    if (m.t === 'reset') { st.messages = []; st.cliSession = null; return; }
     if (m.t !== 'send' || st.busy) return;
     const text = String(m.text || '').trim().slice(0, 20000);
     if (!text) return;
     st.busy = true;
-    try { await turn(ws, s, st, text, m.scope || {}, send); }
+    const r = resolve(s.user);
+    try { if (r.error) throw new Error(r.error); await (r.kind === 'cli' ? turnCli : turn)(ws, s, st, text, m.scope || {}, send, r); }
     catch (e) {
-      const msg = e instanceof Anthropic.AuthenticationError ? 'The Anthropic API key was rejected. An admin can update it under Admin.'
+      const msg = e instanceof Anthropic.AuthenticationError ? (r.own ? 'Your API key was rejected. Update it under Sign-in & security → Assistant.' : 'The Anthropic API key was rejected. An admin can update it under Admin.')
         : e instanceof Anthropic.RateLimitError ? 'Rate limited by the Anthropic API. Try again shortly.'
         : e?.name === 'AbortError' || e instanceof Anthropic.APIUserAbortError ? null
         : e instanceof Anthropic.APIError ? `Anthropic API error ${e.status}: ${e.message}` : e.message;
@@ -108,9 +168,8 @@ export async function handleSocket(ws, s, { origin }) {
   });
 }
 
-async function turn(ws, s, st, text, scope, send) {
-  const cfg = config();
-  const client = new Anthropic({ apiKey: cfg.key });
+async function turn(ws, s, st, text, scope, send, cfg) {
+  const client = new Anthropic({ apiKey: cfg.key, ...(cfg.baseURL ? { baseURL: cfg.baseURL } : {}) });
   const mine = Upstreams.listFor(s.user).map((u) => u.id);
   const conns = Array.isArray(scope.connections) ? scope.connections.filter((id) => mine.includes(id)) : mine;
   const perms = ['read', ...(scope.exec ? ['exec'] : []), ...(scope.files ? ['files'] : [])];
@@ -128,7 +187,7 @@ async function turn(ws, s, st, text, scope, send) {
     st.abort = new AbortController();
     const stream = client.beta.messages.stream({
       model: cfg.model, max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      ...(cfg.baseURL ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: cfg.effort },
       cache_control: { type: 'ephemeral' },
       system: systemPrompt(s.user, s), tools, messages: st.messages,
@@ -173,3 +232,57 @@ async function turn(ws, s, st, text, scope, send) {
   send({ t: 'notice', message: 'Stopped after 40 steps.' });
   send({ t: 'done', stop: 'step_limit' });
 }
+
+// ---------- CLI turn: the user's own Claude Code / Codex login in their agent workspace ----------
+async function turnCli(ws, s, st, text, scope, send, r) {
+  const wsUp = Upstreams.get(r.workspace, s.user);
+  if (!wsUp || wsUp.kind !== 'workspace' || wsUp.owner !== s.user) throw new Error('That agent workspace no longer exists. Pick another under Sign-in & security → Assistant.');
+  const wmod = await import('../plugins/workspace/server.js');
+  if (!wmod.canUse(Users.get(s.user)?.role === 'user' ? 'user' : 'admin')) throw new Error('Agent workspaces are limited to admins on this gateway.');
+  // A one-turn MCP token, scoped like the API path, with chat approval for exec/file tools.
+  const mine = Upstreams.listFor(s.user).filter((u) => u.kind !== 'workspace').map((u) => u.id);
+  const conns = Array.isArray(scope.connections) ? scope.connections.filter((id) => mine.includes(id)) : mine;
+  const perms = ['read', ...(conns.length && scope.exec ? ['exec'] : []), ...(conns.length && scope.files ? ['files'] : [])];
+  const tok = agents.createToken(s.user, { name: 'Assistant chat (CLI)', connections: conns, perms, days: 1 });
+  const autoApprove = !!scope.autoApprove && !s.publicMode;
+  agents.hooksByToken.set(tok.id, async (name, input, perm) => {
+    const id = 'cli_' + crypto.randomBytes(6).toString('hex');
+    const needs = (perm === 'exec' || perm === 'files') && !autoApprove;
+    send({ t: 'tool', id, name, input, needsApproval: needs });
+    const ok = needs ? await new Promise((res) => st.pending.set(id, res)) : true;
+    return { ok, done: (out, isError) => send({ t: 'tool_result', id, text: String(out).slice(0, 8000), isError }) };
+  });
+  const env = { WEBDESK_MCP_URL: `http://127.0.0.1:${PORT}/mcp`, WEBDESK_MCP_TOKEN: tok.token };
+  const id = wsUp.id.replace(/[^A-Za-z0-9_-]/g, '');
+  let said = false, err = '', failed = '';
+  try {
+    await new Promise((resolve) => {
+      const child = wmod.runAgent(['run', id, r.agent, text, st.cliSession || ''], env);
+      st.child = child;
+      child.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+      child.on('error', (e) => { failed = e.message; resolve(); });
+      readline.createInterface({ input: child.stdout }).on('line', (line) => {
+        let e; try { e = JSON.parse(line); } catch { return; }
+        // Claude Code stream-json
+        if (e.type === 'system' && e.session_id) st.cliSession = e.session_id;
+        if (e.type === 'assistant' && Array.isArray(e.message?.content)) for (const b of e.message.content) if (b.type === 'text' && b.text) { send({ t: 'text', d: (said ? '\n\n' : '') + b.text }); said = true; }
+        if (e.type === 'result') { if (e.session_id) st.cliSession = e.session_id; if (e.is_error && e.result) failed = String(e.result); }
+        // Codex --json
+        if (e.type === 'thread.started' && e.thread_id) st.cliSession = e.thread_id;
+        if (e.type === 'item.completed' && e.item?.type === 'agent_message' && e.item.text) { send({ t: 'text', d: (said ? '\n\n' : '') + e.item.text }); said = true; }
+        if ((e.type === 'turn.failed' || e.type === 'error') && (e.error?.message || e.message)) failed = String(e.error?.message || e.message);
+      });
+      child.on('close', (code) => { if (code && !said && !failed) failed = err.trim().split('\n').slice(-3).join(' ') || `exited with code ${code}`; resolve(); });
+    });
+  } finally {
+    st.child = null;
+    agents.hooksByToken.delete(tok.id);
+    agents.revokeToken(s.user, tok.id);
+  }
+  if (failed) {
+    const login = /log ?in|auth|unauthori|credential|api key|not signed/i.test(failed);
+    send({ t: 'error', message: login ? `${r.agent === 'claude' ? 'Claude Code' : 'Codex'} is not signed in. Open the workspace “${wsUp.name}”, run ${r.agent === 'claude' ? '`claude` and /login' : '`codex login`'}, then try again.` : failed.slice(0, 400) });
+  }
+  send({ t: 'done', stop: failed ? 'error' : 'end_turn' });
+}
+

@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import ssh2 from 'ssh2';
 import { serveSftp } from './sftp.js';
 import { serveEditor } from './editor.js';
+import { inspectKey, generateKey } from './keys.js';
 
 const { Client } = ssh2;
 const fp = (key) => 'SHA256:' + crypto.createHash('sha256').update(key).digest('base64').replace(/=+$/, '');
@@ -189,7 +190,7 @@ const adapter = {
     { key: 'port', label: 'Port', type: 'number', default: 22 },
     { key: 'username', label: 'Username', type: 'text', required: true },
     { key: 'password', label: 'Password (blank = ask each time)', type: 'password', secret: true },
-    { key: 'privateKey', label: 'Private key (OpenSSH/PEM)', type: 'textarea', secret: true },
+    { key: 'privateKey', label: 'Private key', type: 'sshkey', secret: true },
     { key: 'passphrase', label: 'Key passphrase', type: 'password', secret: true },
     { key: 'hostKey', label: 'Pinned host key (SHA256:…, learned on first connect)', type: 'text' },
     { key: 'agentCommand', label: 'Agent command (optional): claude, codex, orca, goose, aider…', type: 'text' },
@@ -199,6 +200,34 @@ const adapter = {
   async listDevices(ctx) {
     const c = ctx.upstream.config;
     return [{ id: 'shell', name: c.host ? `${c.username ? c.username + '@' : ''}${c.host}${c.port && c.port !== 22 ? ':' + c.port : ''}` : '(no host)', platform: 'SSH', actions: ['terminal', 'editor', 'files', ...(c.agentCommand ? ['agent'] : [])] }];
+  },
+  // Runs on every create/update: a submitted key must be a real, strong private key that the
+  // passphrase opens. Only its type and fingerprint are kept in (non-secret) config.
+  async validate({ config, secrets, stored }) {
+    if (secrets.privateKey) {
+      const info = inspectKey(secrets.privateKey, secrets.passphrase ?? stored.passphrase);
+      return { config: { keyInfo: { type: info.type, bits: info.bits, fingerprint: info.fingerprint, encrypted: info.encrypted, generated: false, addedAt: Date.now() } } };
+    }
+    if (secrets.passphrase && stored.privateKey) inspectKey(stored.privateKey, secrets.passphrase); // a new passphrase must open the stored key
+    return {};
+  },
+  // Key management for owners and managers. Nothing here returns the private key.
+  async action(ctx, name) {
+    if (!['owner', 'manage'].includes(ctx.access)) throw Object.assign(new Error('Only the owner or a manager can change this connection’s key.'), { status: 403 });
+    if (name === 'key-generate') {
+      const k = generateKey(`webdesk-${ctx.upstream.name}`);
+      await ctx.saveSecrets({ privateKey: k.privateKey, passphrase: '' });
+      await ctx.saveConfig({ keyInfo: { ...k.info, generated: true, addedAt: Date.now(), publicKey: k.publicKey } });
+      ctx.log('generated a new ed25519 key');
+      return { publicKey: k.publicKey, keyInfo: k.info };
+    }
+    if (name === 'key-remove') {
+      await ctx.saveSecrets({ privateKey: '', passphrase: '' });
+      await ctx.saveConfig({ keyInfo: null });
+      ctx.log('removed the private key');
+      return { ok: true };
+    }
+    throw Object.assign(new Error('Unknown action'), { status: 404 });
   },
   async viewerConfig(ctx, deviceId, req, action) { return { publicMode: ctx.session.publicMode, mode: action }; },
   async wsSession(ctx, ws, { query, action }) {

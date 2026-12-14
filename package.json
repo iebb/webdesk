@@ -19,7 +19,7 @@
     "ssh2": "^1.17.0",
     "ws": "^8.23.2"
   },
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/iebb/webdesk"

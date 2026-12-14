@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Self-hosted RustDesk servers via the CortenDesk web client.",
   "server": "server.js",
-  "license": "AGPL-3.0 (CortenDesk client)",
+  "license": "MIT (vendored CortenDesk client: AGPL-3.0)",
   "csp": {
     "connect-src": [
       "data:"

@@ -193,7 +193,7 @@ npm test                                           # unit tests + end-to-end aut
 
 ## 许可证
 
-**AGPL-3.0。** 如果你为他人运行修改过的 webdesk，请向他们提供源代码。内置组件：
+webdesk 及其官方插件采用 **MIT** 许可。通过插件接口开发的插件可以使用任何许可，包括闭源。例外：UU 插件（移植自 GPL 代码，故为 GPL-3.0）和 RustDesk 插件内附带的 CortenDesk 客户端（AGPL-3.0），二者都只限于各自的插件。详见 [LICENSING.md](LICENSING.md)。内置组件：
 
 | 组件 | 许可证 |
 |---|---|

@@ -173,12 +173,16 @@ async function api(req, res, url, s) {
     }
   }
   // In-app assistant: status for everyone, settings for admins.
-  if (parts[0] === 'assistant' && m === 'GET') { const c = assistant.config(); return json(res, 200, { enabled: c.enabled, model: c.model, publicMode: s.publicMode }); }
+  if (parts[0] === 'assistant' && parts[1] === 'me') {
+    if (m === 'PUT') { if (s.publicMode) return json(res, 403, { error: 'Set up your own assistant credentials on your own device, not a shared computer.' }); assistant.saveUserConfig(s.user, await readJson(req, 8192)); }
+    return json(res, 200, assistant.publicUser(s.user));
+  }
+  if (parts[0] === 'assistant' && m === 'GET') { const r = assistant.resolve(s.user); return json(res, 200, { enabled: !r.error, model: r.model || (r.agent === 'claude' ? 'Claude Code' : r.agent === 'codex' ? 'Codex' : ''), source: r.kind === 'cli' ? r.agent : r.own ? 'own-key' : 'gateway', publicMode: s.publicMode }); }
   if (parts[0] === 'admin' && parts[1] === 'assistant') {
     if (rec?.role === 'user') return json(res, 403, { error: 'Admins only' });
     if (m === 'PUT') assistant.saveConfig(await readJson(req, 8192));
     const c = assistant.config();
-    return json(res, 200, { enabled: c.enabled, configured: c.configured, model: c.model, effort: c.effort, models: assistant.MODELS, efforts: assistant.EFFORTS, keyFromEnv: !!process.env.ANTHROPIC_API_KEY && !(await import('./store.js')).Settings.secrets().anthropicApiKey });
+    return json(res, 200, { enabled: c.enabled, configured: c.configured, model: c.model, effort: c.effort, baseURL: c.baseURL, models: assistant.MODELS, efforts: assistant.EFFORTS, keyFromEnv: !!process.env.ANTHROPIC_API_KEY && !(await import('./store.js')).Settings.secrets().anthropicApiKey });
   }
   // Agent access tokens and the audit log.
   if (parts[0] === 'agents') {
@@ -219,6 +223,7 @@ async function api(req, res, url, s) {
     const a = plugins.protocol(body.kind);
     if (!a) return json(res, 400, { error: 'Unknown protocol' });
     const { config, secrets } = splitFields(a, body.values);
+    if (a.validate) Object.assign(config, (await a.validate({ config, secrets, stored: {} }))?.config || {});
     const missing = a.fields.filter((f) => f.required && (f.secret ? !secrets[f.key] : config[f.key] === undefined || config[f.key] === ''));
     if (missing.length) return json(res, 400, { error: `Missing: ${missing.map((f) => f.label).join(', ')}` });
     const name = String(body.name || a.label).slice(0, 80);
@@ -255,6 +260,7 @@ async function api(req, res, url, s) {
     if (!canManage) return denied();
     const body = await readJson(req);
     const { config, secrets } = splitFields(a, body.values || {}, true);
+    if (a.validate) Object.assign(config, (await a.validate({ config, secrets, stored: Upstreams.secrets(u) }))?.config || {});
     Upstreams.update(u, { name: body.name ? String(body.name).slice(0, 80) : undefined, config, secrets });
     hooks.emit('upstream.update', { user: s.user, upstream: { id: u.id, kind: u.kind, name: u.name } });
     return json(res, 200, await view(u, s));

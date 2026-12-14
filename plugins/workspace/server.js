@@ -22,6 +22,9 @@ const ROOT = process.env.WEBDESK_WS_ROOT || path.join(process.env.WEBREMOTE_DATA
 const PORT = process.env.WEBREMOTE_PORT || 8443;
 const AGENTS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', shell: 'Shell' };
 let settings = () => ({});
+/** Used by the assistant to run one CLI turn in a workspace (same isolation as interactive sessions). */
+export const runAgent = (args, env) => run(args, env);
+export const canUse = (role) => settings().adminsOnly === false || role === 'admin';
 
 function run(args, env) {
   const full = { PATH: process.env.PATH, LANG: process.env.LANG || 'C.UTF-8', WEBDESK_WS_ROOT: ROOT, ...env };

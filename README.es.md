@@ -209,7 +209,7 @@ npm test                                           # unit tests + end-to-end aut
 
 ## Licencia
 
-**AGPL-3.0.** Si ejecutas un webdesk modificado para otras personas, ofréceles su código fuente. Componentes incluidos:
+webdesk y sus plugins oficiales usan la licencia **MIT**. Los plugins que usan la interfaz de plugins pueden tener cualquier licencia, incluso cerrada. Las excepciones son el plugin de UU (GPL-3.0, por ser un port de código GPL) y el cliente CortenDesk incluido en el plugin de RustDesk (AGPL-3.0); ambos quedan limitados a su plugin. Consulta [LICENSING.md](LICENSING.md). Componentes incluidos:
 
 | Componente | Licencia |
 |---|---|

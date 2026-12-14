@@ -6,6 +6,9 @@ Everything protocol-specific in webdesk is a plugin, including the built-ins: [`
 
 > Plugins run inside the gateway process with full access to it. Install only code you trust.
 
+**License your plugin however you like.** The plugin interface and SDK are MIT, and a plugin that only uses them is
+not a derivative work of webdesk, so it can be MIT, Apache, GPL or closed source. See [LICENSING.md](LICENSING.md).
+
 ## Where plugins live
 
 | Location | Use |

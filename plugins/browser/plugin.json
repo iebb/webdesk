@@ -4,5 +4,5 @@
   "version": "1.0.0",
   "description": "Headless Chromium you can watch and drive live, and that AI agents can control through MCP.",
   "server": "server.js",
-  "license": "AGPL-3.0"
+  "license": "MIT"
 }

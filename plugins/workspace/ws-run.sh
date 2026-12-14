@@ -3,6 +3,7 @@
 # fixed sudo rule), so agents cannot read the gateway's /data (master key, tokens, other users' secrets).
 #   ws-run attach <workspace-id> <agent>      attach to (or start) the workspace's tmux session
 #   ws-run resize <workspace-id> <cols> <rows>
+#   ws-run run <workspace-id> <claude|codex> <prompt> [resume-id]   one non-interactive turn, JSON lines on stdout
 # Environment from the gateway: WEBDESK_MCP_URL, WEBDESK_MCP_TOKEN, ANTHROPIC_API_KEY, OPENAI_API_KEY, WEBDESK_WS_ROOT
 set -eu
 root="${WEBDESK_WS_ROOT:-/workspaces}"
@@ -15,7 +16,7 @@ if [ "$cmd" = resize ]; then
   tmux resize-window -t "$sess" -x "$3" -y "$4" 2>/dev/null || true
   exit 0
 fi
-[ "$cmd" = attach ] || { echo "usage" >&2; exit 2; }
+case "$cmd" in attach|run) ;; *) echo "usage" >&2; exit 2;; esac
 agent="${3:-shell}"
 
 mkdir -p "$home/project" "$home/.config/opencode" "$home/.codex"
@@ -38,6 +39,23 @@ TOML
 { "\$schema": "https://opencode.ai/config.json", "mcp": { "webdesk": { "type": "remote", "url": "$WEBDESK_MCP_URL", "enabled": true, "headers": { "Authorization": "Bearer $WEBDESK_MCP_TOKEN" } } } }
 JSON
   umask 022
+fi
+
+# One assistant turn using the agent CLI's own login in this workspace (no TTY, JSON lines out).
+# Only webdesk's MCP tools are allowed; everything else the CLI would do on this server is refused.
+if [ "$cmd" = run ]; then
+  prompt="${4:-}"; resume="${5:-}"
+  case "$agent" in
+    claude)
+      set -- claude -p "$prompt" --output-format stream-json --verbose --mcp-config "$home/.webdesk-mcp.json" --allowedTools mcp__webdesk
+      [ -n "$resume" ] && set -- "$@" --resume "$resume" ;;
+    codex)
+      if [ -n "$resume" ]; then set -- codex exec resume "$resume" --json --skip-git-repo-check "$prompt"
+      else set -- codex exec --json --skip-git-repo-check "$prompt"; fi ;;
+    *) echo "unsupported agent" >&2; exit 2 ;;
+  esac
+  command -v "$1" >/dev/null 2>&1 || { echo "[webdesk] '$1' is not installed on this server." >&2; exit 127; }
+  exec "$@" </dev/null
 fi
 
 case "$agent" in

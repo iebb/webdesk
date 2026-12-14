@@ -4,6 +4,6 @@
   "version": "1.0.0",
   "description": "Run Claude Code, Codex or OpenCode on the webdesk server, connected to your other connections through MCP.",
   "server": "server.js",
-  "license": "AGPL-3.0",
+  "license": "MIT",
   "defaultEnabled": false
 }

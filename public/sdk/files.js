@@ -5,6 +5,8 @@
 // Optional: provider.paths = { join(dir, name), parent(path) -> path | null, crumbs(path) -> [{label, path}] }
 // for hosts whose paths are not POSIX (Windows drives and backslashes); entries may carry their own
 // full `path` (used instead of joining).
+// provider.downloadFolders = true: folders can be downloaded too; download(path, onProgress(n, total), { dir: true })
+// then returns the folder as a zip Blob, saved as <name>.zip.
 // Works with touch (tap to open, long-press menu via the ⋯ button) and drag-and-drop uploads.
 import { t, register } from '/i18n/index.js';
 import strings from './i18n.js';
@@ -71,20 +73,24 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
     const word = (w) => t('sdk.files.word' + w);
     const is = (w, s) => [w.toLowerCase(), word(w).toLowerCase()].includes(s);
     const first = word(x.dir ? 'Open' : 'Download');
-    const pick = prompt(t('sdk.files.actions', { name: x.name, first, rename: word('Rename'), delete: word('Delete') }), first)?.trim().toLowerCase();
+    const choices = x.dir && provider.downloadFolders ? `${first} / ${word('Download')}` : first;
+    const pick = prompt(t('sdk.files.actions', { name: x.name, first: choices, rename: word('Rename'), delete: word('Delete') }), first)?.trim().toLowerCase();
     if (!pick) return;
+    if (x.dir && provider.downloadFolders && is('Download', pick)) return download(full, x);
     if (is('Open', pick) || is('Download', pick)) return x.dir ? go(full) : download(full, x);
     if (is('Rename', pick)) { const n = prompt(t('sdk.files.newName'), x.name); if (n && n !== x.name) run(() => provider.rename(full, join(parent(full) ?? cwd, n)), t('sdk.files.renamed', { name: n })); }
     if (is('Delete', pick) && confirm(t(x.dir ? 'sdk.files.deleteDirConfirm' : 'sdk.files.deleteConfirm', { name: x.name }))) run(() => provider.remove(full, x.dir), t('sdk.files.deleted', { name: x.name }));
   }
   const pct = (n, total) => Math.round((n / Math.max(1, total)) * 100);
   async function download(full, x) {
+    let fname = x.name;
     try {
-      const blob = await provider.download(full, (n) => setStatus(t('sdk.files.downloading', { name: x.name, pct: pct(n, x.size) })));
+      fname = x.dir ? x.name.replace(/[\\/:]+$/, '') + '.zip' : x.name;
+      const blob = await provider.download(full, (n, total) => setStatus(t('sdk.files.downloading', { name: fname, pct: pct(n, total ?? x.size) })), { dir: !!x.dir });
       const url = URL.createObjectURL(blob);
-      el('a', { href: url, download: x.name }).click();
+      el('a', { href: url, download: fname }).click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000); // the file only lives in memory
-      setStatus(t('sdk.files.downloaded', { name: x.name }));
+      setStatus(t('sdk.files.downloaded', { name: fname }));
     } catch (e) { setStatus(e.message, true); }
   }
   async function uploadFiles(files) {

@@ -43,6 +43,13 @@ export function rpc(id, response, kase, body) {
 }
 
 export class FtpError extends Error {}
+const lowest = (m) => [...m.keys()].sort((a, b) => (a < b ? -1 : 1))[0];
+/** files.rs safe(): a relative path inside the download, '/'-separated; never absolute, '..' or a drive. */
+export function safeRelative(p) {
+  const parts = String(p).replace(/\\/g, '/').split('/');
+  if (!p || p.includes(':') || p.startsWith('/') || p.startsWith('\\') || parts.some((x) => !x || x === '.' || x === '..')) throw new FtpError('Unsafe path in the download');
+  return parts.join('/');
+}
 
 export class FileClient {
   /**
@@ -154,8 +161,9 @@ export class FileClient {
     });
   }
 
-  // ---- download (single file): resolves { name, size, parts: Uint8Array[] } ----
-  get(path, { onProgress = () => {}, signal, maxBytes = 4 * 1024 ** 3 } = {}) {
+  // ---- download: a file or a whole folder ----
+  // Resolves { name, folder, size, files: [{ path (relative, '/'-separated), size, parts: Uint8Array[] }] }.
+  get(path, { onProgress = () => {}, signal, maxBytes = 4 * 1024 ** 3, maxFiles = 20_000, folders = true } = {}) {
     return this.serial(async () => {
       const task = this.id();
       const body = tid(task, 0); bytes(2, path, body);
@@ -164,23 +172,30 @@ export class FileClient {
       let r;
       try { r = await this.request(2, body, 2); this.check(this.uint(r, 2)); }
       catch (e) { if (this.download === early) this.download = null; throw e; }
-      const z = this.blob(r, 5);
-      const list = (z ? this.all(await this.inflate(z), 1) : this.all(r, 3)).map((f) => ({ path: this.text(f, 1), size: Number(this.uint(f, 2)) }));
-      if (this.text(r, 4) || list.length !== 1) { this.abortTask(task); throw new FtpError('folder'); }
-      const [file] = list;
-      if (file.size > maxBytes) { this.abortTask(task); throw new FtpError('too large'); }
+      let list, folder;
+      try {
+        const z = this.blob(r, 5);
+        list = (z ? this.all(await this.inflate(z), 1) : this.all(r, 3)).map((f) => ({ path: safeRelative(this.text(f, 1)), size: Number(this.uint(f, 2)), parts: [] }));
+        folder = this.text(r, 4);
+        if (!folder && list.length !== 1) throw new FtpError('Invalid single file list');
+        if (folder && !folders) throw new FtpError('folder');
+        if (list.length > maxFiles) throw new FtpError('too many');
+        if (list.reduce((n, f) => n + f.size, 0) > maxBytes) throw new FtpError('too large');
+      } catch (e) { this.abortTask(task); throw e; }
+      const total = list.reduce((n, f) => n + f.size, 0);
+      const name = folder ? folder.split(/[\\/]/).filter(Boolean).pop() || 'folder' : list[0].path.split('/').pop();
       return new Promise((resolve, reject) => {
         const d = this.download = {
-          task, file, parts: [], written: 0, open: false, finished: false, next: null, blocks: new Map(),
-          fail: (e) => { if (this.download === d) this.download = null; this.abortTask(task); reject(e); },
-          ok: () => { if (this.download === d) this.download = null; resolve({ name: file.path.split(/[\\/]/).pop(), size: file.size, parts: d.parts }); },
-          progress: () => onProgress(d.written, file.size),
+          task, files: list, open: new Map(), completed: new Set(), done: 0,
+          fail: (e) => { clearTimeout(d.idle); if (this.download === d) this.download = null; this.abortTask(task); reject(e); },
+          ok: () => { clearTimeout(d.idle); if (this.download === d) this.download = null; resolve({ name, folder: !!folder, size: total, files: list }); },
+          progress: () => onProgress(d.done, total),
           idle: null,
         };
-        const watchdog = () => { clearTimeout(d.idle); d.idle = setTimeout(() => d.fail(new FtpError('The host stopped sending')), TIMEOUT); };
-        d.watch = watchdog; watchdog();
+        d.watch = () => { clearTimeout(d.idle); d.idle = setTimeout(() => d.fail(new FtpError('The host stopped sending')), TIMEOUT); };
+        d.watch();
+        if (signal) signal.addEventListener('abort', () => d.fail(new FtpError('canceled')), { once: true });
         for (const [rid, ftp] of early.early.splice(0)) if (this.download === d) this.hostRequest(rid, ftp);
-        if (signal) signal.addEventListener('abort', () => { clearTimeout(d.idle); d.fail(new FtpError('canceled')); }, { once: true });
       });
     });
   }
@@ -213,49 +228,51 @@ export class FileClient {
     }
     d.watch();
     const out = tid(task, index);
+    const file = index >= 1n && index <= BigInt(d.files.length) ? d.files[Number(index) - 1] : null;
     let code = OK;
-    if (f.number === 3) { // open file `index` (1-based)
-      if (index !== 1n || d.open || d.finished || this.uint(body, 3) !== BigInt(d.file.size)) code = 3n; else d.open = true;
+    if (f.number === 3) { // open file `index` (1-based in the list)
+      if (!file || d.open.has(index) || d.completed.has(index) || this.uint(body, 3) !== BigInt(file.size)) code = 3n;
+      else d.open.set(index, { file, written: 0, next: null, blocks: new Map() });
       int(3, code, out); this.reply(rid, 3, out);
     } else if (f.number === 4) { // block: ids start at 0 (open host) or 1 (official Windows host), up to 16 out of order
-      const n = this.uint(body, 2), chunk = this.blob(body, 3) || new Uint8Array(0);
-      if (!d.open || chunk.length > MAX_BLOCK || (d.next != null && n < d.next) || d.blocks.has(n) || d.blocks.size >= 32) code = 3n;
+      const n = this.uint(body, 2), chunk = this.blob(body, 3) || new Uint8Array(0), o = d.open.get(index);
+      if (!o || chunk.length > MAX_BLOCK || (o.next != null && n < o.next) || o.blocks.has(n) || o.blocks.size >= 32) code = 3n;
       else {
-        d.blocks.set(n, Uint8Array.from(chunk));
-        if (d.next == null && (n === 0n || d.blocks.size >= 16)) d.next = [...d.blocks.keys()].sort((a, b) => (a < b ? -1 : 1))[0];
-        if (!this.drain(d)) code = 6n;
+        o.blocks.set(n, Uint8Array.from(chunk));
+        if (o.next == null && (n === 0n || o.blocks.size >= 16)) o.next = lowest(o.blocks);
+        if (!this.drain(d, o)) code = 6n;
         d.progress();
       }
       int(2, n, out); int(3, code, out); int(4, chunk.length, out); this.reply(rid, 4, out);
     } else if (f.number === 9) {
       if (index === LAST) { // task done
-        clearTimeout(d.idle);
         if (this.uint(body, 2) !== OK) return d.fail(new FtpError(codeMessage(this.uint(body, 2))));
-        if (!d.finished) return d.fail(new FtpError('The download is incomplete'));
+        if (d.completed.size !== d.files.length || d.open.size) return d.fail(new FtpError('The download is incomplete'));
         return d.ok();
       }
-      if (!d.open || index !== 1n) code = 3n;
+      const o = d.open.get(index);
+      if (!o) code = 3n;
       else {
-        if (d.next == null && d.blocks.size) d.next = [...d.blocks.keys()].sort((a, b) => (a < b ? -1 : 1))[0];
-        const drained = this.drain(d);
-        if (this.uint(body, 2) !== OK || !drained || d.written !== d.file.size || d.blocks.size) code = 6n;
-        else { d.open = false; d.finished = true; }
+        d.open.delete(index);
+        if (o.next == null && o.blocks.size) o.next = lowest(o.blocks);
+        const drained = this.drain(d, o);
+        if (this.uint(body, 2) !== OK || !drained || o.written !== o.file.size || o.blocks.size) code = 6n;
+        else d.completed.add(index);
       }
       int(2, code, out); this.reply(rid, 6, out);
     } else return;
     if (code !== OK) d.fail(new FtpError(codeMessage(code)));
   }
 
-  drain(d) {
-    while (d.next != null && d.blocks.has(d.next)) {
-      const c = d.blocks.get(d.next); d.blocks.delete(d.next);
-      if (d.written + c.length > d.file.size) return false;
-      d.parts.push(c); d.written += c.length; d.next += 1n;
+  drain(d, o) {
+    while (o.next != null && o.blocks.has(o.next)) {
+      const c = o.blocks.get(o.next); o.blocks.delete(o.next);
+      if (o.written + c.length > o.file.size) return false;
+      o.file.parts.push(c); o.written += c.length; d.done += c.length; o.next += 1n;
     }
     return true;
   }
 }
-
 /** Remote path helpers: the host's separator (\ on Windows, / elsewhere) is kept. */
 export const sepOf = (p) => (/\\/.test(p) || /^[A-Za-z]:$/.test(p) ? '\\' : '/');
 export function joinRemote(dir, name) {

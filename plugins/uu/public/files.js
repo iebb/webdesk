@@ -2,6 +2,7 @@
 // Port of viewer_main.rs tool_command "files-ui" (GPL-3.0). The gateway only relays signaling
 // (?mode=files, FILES_SHAPE); file data goes browser <-> host over WebRTC data channels.
 import { loadT } from './i18n.js';
+import { zipParts } from '/sdk/zip.js';
 import { FileClient, KIND, joinRemote, parentOf, sepOf, FtpError } from './ftp.js';
 import { decodeWire, echoMatches, echoRequestSeq } from './terminal.js';
 
@@ -77,16 +78,18 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
     },
   };
   const splitPath = (full) => { const i = Math.max(full.lastIndexOf('/'), full.lastIndexOf('\\')); return [i <= 0 ? full.slice(0, i + 1) : (/^[A-Za-z]:$/.test(full.slice(0, i)) ? full.slice(0, i + 1) : full.slice(0, i)), full.slice(i + 1)]; };
-  const nice = (e) => { const m = e && e.message; return m === 'folder' ? tr('uu.noFolders') : m === 'too large' ? tr('uu.tooLarge') : m; };
+  const nice = (e) => { const m = e && e.message; return m === 'too large' ? tr('uu.tooLarge') : m === 'too many' ? tr('uu.tooMany') : m; };
   const provider = {
-    home: '', paths,
+    home: '', paths, downloadFolders: true,
     list: async (p) => (await client.list(p)).map((x) => ({ name: x.name, path: x.path || joinRemote(p, x.name), size: x.size, mtime: x.modified * 1000, dir: x.kind !== KIND.FILE })),
     mkdir: (p) => client.mkdir(p),
     rename: (from, to) => client.rename(from, splitPath(to)[1]),
     remove: (p) => client.remove(p),
     async download(p, onProgress) {
-      try { const r = await client.get(p, { onProgress }); return new Blob(r.parts); }
-      catch (e) { throw new Error(nice(e)); }
+      let r;
+      try { r = await client.get(p, { onProgress }); } catch (e) { throw new Error(nice(e)); }
+      if (!r.folder) return new Blob(r.files[0].parts);
+      return new Blob(zipParts(r.files, { root: r.name }), { type: 'application/zip' }); // folder -> <name>.zip
     },
     async upload(full, file, onProgress) {
       const [dir] = splitPath(full);

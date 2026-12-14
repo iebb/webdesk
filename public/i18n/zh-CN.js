@@ -382,4 +382,12 @@ export default {
   'addons.working': "处理中…",
   'addons.install': "安装",
   'addons.removeConfirm': "删除 {name}？下次需要时会重新下载。",
+  'trust.title': "已记住的设备",
+  'trust.desc': "你选择过“我自己的设备”的浏览器，90 天内不再询问“这是谁的电脑？”。共享电脑永远不会被记住。",
+  'trust.this': "当前浏览器",
+  'trust.meta': "添加于 {added} · 最近使用 {used} · 有效至 {until}",
+  'trust.forget': "忘记",
+  'trust.forgetConfirm': "忘记 {name}？下次会重新询问“这是谁的电脑？”。",
+  'trust.none': "没有已记住的设备。",
+  'trust.hint': "此浏览器将被记住 90 天。",
 };

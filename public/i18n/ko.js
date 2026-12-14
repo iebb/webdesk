@@ -382,4 +382,12 @@ export default {
   'addons.working': "처리 중…",
   'addons.install': "설치",
   'addons.removeConfirm': "{name}을(를) 삭제할까요? 다음에 필요할 때 다시 내려받습니다.",
+  'trust.title': "기억된 기기",
+  'trust.desc': "“내 기기”를 선택한 브라우저입니다. 90일 동안 “누구의 컴퓨터인가요?”를 묻지 않습니다. 공용 컴퓨터는 기억하지 않습니다.",
+  'trust.this': "이 브라우저",
+  'trust.meta': "추가 {added} · 최근 사용 {used} · {until}까지",
+  'trust.forget': "삭제",
+  'trust.forgetConfirm': "{name}을(를) 삭제할까요? 다음에 다시 “누구의 컴퓨터인가요?”를 묻습니다.",
+  'trust.none': "기억된 기기가 없습니다.",
+  'trust.hint': "이 브라우저를 90일 동안 기억합니다.",
 };

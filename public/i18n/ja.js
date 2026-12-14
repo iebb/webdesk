@@ -382,4 +382,12 @@ export default {
   'addons.working': "処理中…",
   'addons.install': "インストール",
   'addons.removeConfirm': "{name} を削除しますか？次に必要になったとき再ダウンロードされます。",
+  'trust.title': "記憶したデバイス",
+  'trust.desc': "「自分のデバイス」を選んだブラウザーです。90 日間「これは誰のコンピューター？」を尋ねません。共有コンピューターは記憶されません。",
+  'trust.this': "このブラウザー",
+  'trust.meta': "追加 {added} · 最終使用 {used} · {until} まで",
+  'trust.forget': "削除",
+  'trust.forgetConfirm': "{name} を削除しますか？次回また「これは誰のコンピューター？」と尋ねます。",
+  'trust.none': "記憶したデバイスはありません。",
+  'trust.hint': "このブラウザーを 90 日間記憶します。",
 };

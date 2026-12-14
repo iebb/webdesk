@@ -382,4 +382,12 @@ export default {
   'addons.working': "處理中…",
   'addons.install': "安裝",
   'addons.removeConfirm': "刪除 {name}？下次需要時會重新下載。",
+  'trust.title': "已記住的裝置",
+  'trust.desc': "你選擇過「我自己的裝置」的瀏覽器，90 天內不再詢問「這是誰的電腦？」。共用電腦永遠不會被記住。",
+  'trust.this': "目前瀏覽器",
+  'trust.meta': "新增於 {added} · 最近使用 {used} · 有效至 {until}",
+  'trust.forget': "忘記",
+  'trust.forgetConfirm': "忘記 {name}？下次會重新詢問「這是誰的電腦？」。",
+  'trust.none': "沒有已記住的裝置。",
+  'trust.hint': "此瀏覽器將被記住 90 天。",
 };

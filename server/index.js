@@ -107,13 +107,24 @@ async function api(req, res, url, s) {
 
   const rec = Users.get(s.user);
   const enrolling = !Users.hasMethod(rec);
+  // A browser remembered as the user's own device skips the "whose computer" question.
+  if (parts[0] === 'me' && m === 'GET' && !s.modeAsked && !enrolling && auth.trustedDevice(req, s.user)) { auth.setMode(s, false); s.publicMode = false; s.modeAsked = true; }
   if (parts[0] === 'me' && m === 'GET') return json(res, 200, { user: s.user, role: rec?.role === 'user' ? 'user' : 'admin', csrf: s.csrf, publicMode: s.publicMode, modeAsked: s.modeAsked, method: s.method, enrolling, idleMs: auth.IDLE_MS, expiresAt: s.created + auth.ABSOLUTE_MS });
   if (parts[0] === 'session' && parts[1] === 'mode' && m === 'POST') {
     const b = await readJson(req, 1024);
     if (!auth.setMode(s, b.publicMode !== false)) return json(res, 400, { error: 'This session is already trusted; sign out to change it.' });
     // Tightening to shared closes live sessions so their clipboard/file settings are re-applied.
     if (b.publicMode !== false) for (const w of liveSockets.get(s.sid) || []) if (s.modeAsked) w.close(4409, 'Switched to shared mode');
-    return json(res, 200, { publicMode: s.ref.publicMode });
+    // Own device: remember it in this browser (unless asked not to). Shared: forget this browser.
+    let cookie;
+    if (b.publicMode === false && b.remember !== false) cookie = auth.rememberDevice(s.user, req.headers['user-agent']);
+    if (b.publicMode !== false) { const id = auth.currentDeviceId(req); if (id) auth.forgetDevice(s.user, id); cookie = auth.forgetDeviceCookie(); }
+    return json(res, 200, { publicMode: s.ref.publicMode }, cookie ? { 'Set-Cookie': cookie } : {});
+  }
+  if (parts[0] === 'devices') {
+    const cur = auth.currentDeviceId(req);
+    if (m === 'GET') return json(res, 200, (rec?.devices || []).filter((d) => d.expires > Date.now()).map(({ id, label, created, lastUsed, expires }) => ({ id, label, created, lastUsed, expires, current: id === cur })));
+    if (m === 'DELETE' && parts[1]) { auth.forgetDevice(s.user, parts[1]); return json(res, 200, { ok: true }, parts[1] === cur ? { 'Set-Cookie': auth.forgetDeviceCookie() } : {}); }
   }
   if (await identity.accountApi(req, res, parts, s, { json, readJson })) return;
   // A user signed in by invite must add a sign-in method before using anything else.
@@ -122,13 +133,13 @@ async function api(req, res, url, s) {
     for (const w of liveSockets.get(s.sid) || []) w.close(4401, 'Signed out');
     auth.logout(req);
     hooks.emit('auth.logout', { user: s.user, all: false });
-    return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(), 'Clear-Site-Data': '"cache", "cookies", "storage"' });
+    return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(), 'Clear-Site-Data': s.publicMode ? '"cache", "cookies", "storage"' : '"cache", "storage"' });
   }
   if (parts[0] === 'logout-all' && m === 'POST') {
     for (const [sid, set] of liveSockets) for (const w of set) if (w._wrUser === s.user) w.close(4401, 'Signed out everywhere');
     auth.logoutAllFor(s.user);
     hooks.emit('auth.logout', { user: s.user, all: true });
-    return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(), 'Clear-Site-Data': '"cache", "cookies", "storage"' });
+    return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(), 'Clear-Site-Data': s.publicMode ? '"cache", "cookies", "storage"' : '"cache", "storage"' });
   }
   if (parts[0] === 'kinds' && m === 'GET') return json(res, 200, plugins.publicKinds());
   // Personal preferences (theme, …), stored on the server because the browser keeps nothing.

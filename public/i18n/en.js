@@ -401,4 +401,12 @@ export default {
   'addons.working': "Working…",
   'addons.install': "Install",
   'addons.removeConfirm': "Remove {name}? It downloads again the next time it is needed.",
+  'trust.title': "Remembered devices",
+  'trust.desc': "Browsers where you chose “My own device”. They skip the “Whose computer is this?” question for 90 days. Shared computers are never remembered.",
+  'trust.this': "this browser",
+  'trust.meta': "Added {added} · last used {used} · until {until}",
+  'trust.forget': "Forget",
+  'trust.forgetConfirm': "Forget {name}? It will ask “Whose computer is this?” again.",
+  'trust.none': "No remembered devices.",
+  'trust.hint': "This browser will be remembered for 90 days.",
 };

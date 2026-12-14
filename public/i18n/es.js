@@ -402,4 +402,12 @@ export default {
   'addons.working': "Procesando…",
   'addons.install': "Instalar",
   'addons.removeConfirm': "¿Quitar {name}? Se volverá a descargar la próxima vez que haga falta.",
+  'trust.title': "Dispositivos recordados",
+  'trust.desc': "Navegadores donde elegiste «Mi propio dispositivo». No vuelven a preguntar «¿De quién es este equipo?» durante 90 días. Los equipos compartidos nunca se recuerdan.",
+  'trust.this': "este navegador",
+  'trust.meta': "Añadido {added} · último uso {used} · hasta {until}",
+  'trust.forget': "Olvidar",
+  'trust.forgetConfirm': "¿Olvidar {name}? Volverá a preguntar «¿De quién es este equipo?».",
+  'trust.none': "No hay dispositivos recordados.",
+  'trust.hint': "Este navegador se recordará durante 90 días.",
 };

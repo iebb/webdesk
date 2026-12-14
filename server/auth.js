@@ -98,6 +98,43 @@ export function setMode(s, publicMode) {
   console.log(`[auth] user=${ref.user} computer=${ref.publicMode ? 'shared' : 'trusted'}`);
   return true;
 }
+// ---- trusted devices: "My own device" is remembered per browser so the question isn't asked again.
+// The cookie holds a random token; the server keeps only its hash, per user, and can forget it.
+const DEV_COOKIE = SECURE ? '__Host-wrdev' : 'wrdev';
+export const DEVICE_DAYS = 90;
+const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
+export function rememberDevice(user, ua) {
+  const id = crypto.randomBytes(6).toString('hex'), token = crypto.randomBytes(32).toString('base64url');
+  Users.update(user, (r) => {
+    r.devices = (r.devices || []).filter((d) => d.expires > Date.now()).slice(-19);
+    r.devices.push({ id, hash: sha(token), label: deviceLabel(ua), created: Date.now(), lastUsed: Date.now(), expires: Date.now() + DEVICE_DAYS * 86_400_000 });
+  });
+  return `${DEV_COOKIE}=${id}.${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${DEVICE_DAYS * 86400}${SECURE ? '; Secure' : ''}`;
+}
+export const forgetDeviceCookie = () => `${DEV_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${SECURE ? '; Secure' : ''}`;
+function deviceCookie(req) {
+  for (const part of String(req.headers.cookie || '').split(';')) { const [k, v] = part.trim().split('='); if (k === DEV_COOKIE) return v || ''; }
+  return null;
+}
+/** The trusted-device record this browser proves for user, or null. Updates lastUsed. */
+export function trustedDevice(req, user) {
+  const c = deviceCookie(req); if (!c) return null;
+  const [id, token] = c.split('.');
+  const d = (Users.get(user)?.devices || []).find((x) => x.id === id);
+  if (!d || !token || d.expires < Date.now()) return null;
+  const a = Buffer.from(d.hash), b = Buffer.from(sha(token));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  Users.update(user, (r) => { const x = r.devices.find((y) => y.id === id); if (x) x.lastUsed = Date.now(); });
+  return d;
+}
+export const currentDeviceId = (req) => (deviceCookie(req) || '').split('.')[0] || null;
+export function forgetDevice(user, id) { Users.update(user, (r) => { r.devices = (r.devices || []).filter((d) => d.id !== id); }); }
+export function deviceLabel(ua = '') {
+  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux|CrOS/.test(ua) ? 'Linux' : 'Device';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  return `${br} on ${os}`;
+}
+
 export function logout(req) { const sid = sidFrom(req); if (sid) sessions.delete(sid); }
 export function logoutAllFor(user) { for (const [k, s] of sessions) if (s.user === user) sessions.delete(k); }
 

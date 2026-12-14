@@ -144,7 +144,7 @@ async function showInvite(token) {
 // Asked once per sign-in, whatever the method. Until answered, the session counts as shared.
 function showModePrompt() {
   const choose = async (publicMode) => {
-    try { await api('session/mode', { method: 'POST', body: { publicMode } }); state.me.publicMode = publicMode; state.me.modeAsked = true; start(); }
+    try { await api('session/mode', { method: 'POST', body: { publicMode, remember: true } }); state.me.publicMode = publicMode; state.me.modeAsked = true; start(); }
     catch (e) { toast(e.message, true); }
   };
   const opt = (ic, title, desc, publicMode, primary) => h('button', { class: 'choice' + (primary ? ' primary' : ''), onclick: () => choose(publicMode) },
@@ -153,7 +153,7 @@ function showModePrompt() {
     h('h1', {}, t('mode.title')), h('p', { class: 'sub' }, t('mode.sub', { user: state.me.user })),
     h('div', { class: 'stack' },
       opt('users', t('mode.shared'), t('mode.sharedDesc'), true, true),
-      opt('laptop', t('mode.own'), t('mode.ownDesc'), false, false)),
+      opt('laptop', t('mode.own'), t('mode.ownDesc') + ' ' + t('trust.hint'), false, false)),
     h('p', { class: 'muted small', style: 'margin-top:14px' }, t('mode.hint')))));
 }
 
@@ -640,12 +640,25 @@ async function loadSecurity() {
       h('label', { class: 'field', style: 'margin:14px 0 0;max-width:260px' }, t('sec.language'),
         h('select', { name: 'lang', onchange: async (e) => { const v = e.target.value; setLang(v); state.prefs = await api('prefs', { method: 'PUT', body: { lang: v } }); renderShell(); loadSecurity(); } },
           LANGS.map(([code, name]) => h('option', { value: code, selected: (state.prefs?.lang || 'auto') === code }, code === 'auto' ? t('lang.auto') : name))))),
+    h('div', { class: 'card', id: 'devcard' }, h('h3', {}, t('trust.title')), h('div', { class: 'skeleton', style: 'height:50px' })),
     h('div', { class: 'card', id: 'asstcard' }, h('h3', {}, t('asst.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
     h('div', { class: 'card', id: 'agentcard' }, h('h3', {}, t('agents.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
     h('div', { class: 'card' }, h('h3', {}, t('sec.sessions')), h('p', { class: 'desc' }, t('sec.sessionsDesc')),
       h('button', { class: 'btn sm danger', onclick: () => logout(true) }, t('sec.signOutAll')))));
   loadAgents();
   loadAsst();
+  loadDevices();
+}
+
+async function loadDevices() {
+  const card = $('#devcard'); if (!card) return;
+  let list; try { list = await api('devices'); } catch (e) { card.replaceChildren(h('h3', {}, t('trust.title')), h('p', { class: 'desc' }, e.message)); return; }
+  const when = (x) => new Date(x).toLocaleDateString(lang());
+  card.replaceChildren(h('h3', {}, t('trust.title')), h('p', { class: 'desc' }, t('trust.desc')),
+    ...(list.length ? list.map((d) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('laptop')),
+      h('div', { class: 'grow' }, h('b', {}, d.label, d.current && ' ', d.current && h('span', { class: 'chip ok' }, t('trust.this'))), h('span', {}, t('trust.meta', { added: when(d.created), used: when(d.lastUsed), until: when(d.expires) }))),
+      h('div', { class: 'racts always' }, h('button', { class: 'icon-act danger', title: t('trust.forget'), onclick: async () => { if (!confirm(t('trust.forgetConfirm', { name: d.label }))) return; await api(`devices/${d.id}`, { method: 'DELETE' }); loadDevices(); } }, icon('trash')))))
+      : [h('p', { class: 'muted small' }, t('trust.none'))]));
 }
 
 // Per-user assistant source: gateway key, own API key / API server, or own Claude Code / Codex login.

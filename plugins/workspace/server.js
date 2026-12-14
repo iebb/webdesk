@@ -1,0 +1,106 @@
+// Workspace plugin: AI coding agents (Claude Code, Codex, OpenCode) or a plain shell, running ON the
+// webdesk server, with webdesk's MCP server preconfigured so the agent can reach the remote
+// servers this workspace is allowed to use (ssh_exec, file tools, …).
+//
+// Isolation: in the container every workspace runs as the unprivileged `webdesk-ws` user through a
+// fixed sudo rule (see Dockerfile), with its own volume (/workspaces). It cannot read /data (master
+// key, tokens, other users' secrets). Its only path to your machines is the scoped MCP token.
+// All workspaces share that one OS user, so by default only admins may create them (plugin setting).
+//
+// Browser <-> gateway: binary frames = terminal bytes; JSON {t:'resize', cols, rows}; gateway sends {t:'ready'} / {t:'error', message}.
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as agents from '../../server/agents.js';
+import { Upstreams } from '../../server/store.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const RUNNER = process.env.WEBDESK_WS_RUNNER || path.join(HERE, 'ws-run.sh');
+const SUDO_USER = process.env.WEBDESK_WS_USER || ''; // set in the image: run as this user via sudo
+const ROOT = process.env.WEBDESK_WS_ROOT || path.join(process.env.WEBREMOTE_DATA_DIR || path.join(HERE, '..', '..', 'data'), 'workspaces');
+const PORT = process.env.WEBREMOTE_PORT || 8443;
+const AGENTS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', shell: 'Shell' };
+let settings = () => ({});
+
+function run(args, env) {
+  const full = { PATH: process.env.PATH, LANG: process.env.LANG || 'C.UTF-8', WEBDESK_WS_ROOT: ROOT, ...env };
+  if (SUDO_USER) return spawn("sudo", ["-n", "-u", SUDO_USER, RUNNER, ...args], { env: full }); // env passes via the sudoers env_keep list
+  if (!fs.existsSync(ROOT)) fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
+  return spawn('sh', [RUNNER, ...args], { env: full });
+}
+
+// One long-lived MCP token per workspace, scoped to the chosen connections; rotated when the scope changes or it expires.
+function mcpToken(ctx) {
+  const cfg = ctx.upstream.config, sec = ctx.secrets;
+  const wanted = String(cfg.connections || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const mine = Upstreams.listFor(ctx.session.user).filter((u) => u.kind !== 'workspace');
+  const conns = (wanted.length ? mine.filter((u) => wanted.includes(u.name) || wanted.includes(u.id)) : mine).map((u) => u.id);
+  const perms = ['read', ...(cfg.allowExec !== false ? ['exec'] : []), ...(cfg.allowFiles !== false ? ['files'] : [])];
+  const scope = JSON.stringify([conns.sort(), perms]);
+  const live = agents.listTokens(ctx.session.user).find((t) => t.id === sec.mcpTokenId && !t.expired);
+  if (live && sec.mcpToken && cfg.mcpScope === scope) return { token: sec.mcpToken, count: conns.length };
+  if (sec.mcpTokenId) agents.revokeToken(ctx.session.user, sec.mcpTokenId);
+  if (!conns.length) return { token: '', count: 0 };
+  const t = agents.createToken(ctx.session.user, { name: `Workspace: ${ctx.upstream.name}`, connections: conns, perms, days: 30 });
+  ctx.saveSecrets({ mcpToken: t.token, mcpTokenId: t.id });
+  ctx.saveConfig({ mcpScope: scope });
+  return { token: t.token, count: conns.length };
+}
+
+const adapter = {
+  kind: 'workspace',
+  category: 'agent', monogram: 'AI',
+  label: 'Agent workspace',
+  description: 'Run Claude Code, Codex or OpenCode on the webdesk server, wired to your other connections.',
+  actions: { terminal: { viewer: 'terminal.js', label: 'Open', icon: 'agent' } },
+  fields: [
+    { key: 'agent', label: 'Agent', type: 'select', options: Object.entries(AGENTS).map(([value, label]) => ({ value, label })), default: 'claude' },
+    { key: 'connections', label: 'Connections the agent may use (one name per line; blank = all of yours)', type: 'textarea' },
+    { key: 'allowExec', label: 'Allow running commands on those hosts', type: 'checkbox', default: true },
+    { key: 'allowFiles', label: 'Allow reading and writing files on those hosts', type: 'checkbox', default: true },
+    { key: 'anthropicKey', label: 'ANTHROPIC_API_KEY (Claude Code; blank = sign in inside the terminal)', type: 'password', secret: true },
+    { key: 'openaiKey', label: 'OPENAI_API_KEY (Codex / OpenCode)', type: 'password', secret: true },
+  ],
+  async listDevices(ctx) {
+    const a = ctx.upstream.config.agent || 'claude';
+    return [{ id: 'main', name: `${AGENTS[a] || a} · ${ctx.upstream.name}`, platform: 'Agent', online: true }];
+  },
+  async viewerConfig(ctx) { return { publicMode: ctx.session.publicMode }; },
+  async wsSession(ctx, ws, { query }) {
+    const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+    if (settings().adminsOnly !== false && ctx.session.role !== 'admin') { send({ t: 'error', message: 'Agent workspaces are limited to admins on this gateway.' }); return ws.close(1000); }
+    if (ctx.access !== 'owner') { send({ t: 'error', message: 'Workspaces cannot be shared; create your own.' }); return ws.close(1000); }
+    const id = ctx.upstream.id.replace(/[^A-Za-z0-9_-]/g, '');
+    let tok;
+    try { tok = mcpToken(ctx); } catch (e) { send({ t: 'error', message: 'Could not create the MCP token: ' + e.message }); return ws.close(1000); }
+    const sec = ctx.secrets;
+    const env = {
+      WEBDESK_MCP_URL: `http://127.0.0.1:${PORT}/mcp`, WEBDESK_MCP_TOKEN: tok.token,
+      ...(sec.anthropicKey ? { ANTHROPIC_API_KEY: sec.anthropicKey } : {}), ...(sec.openaiKey ? { OPENAI_API_KEY: sec.openaiKey } : {}),
+    };
+    const child = run(['attach', id, ctx.upstream.config.agent || 'claude'], env);
+    ctx.log(`workspace attach (${ctx.upstream.config.agent}), MCP scope ${tok.count} connection(s)`);
+    send({ t: 'ready', connections: tok.count });
+    const out = (d) => ws.readyState === 1 && ws.send(d, { binary: true });
+    child.stdout.on('data', out); child.stderr.on('data', out);
+    child.on('error', (e) => { send({ t: 'error', message: 'Could not start the workspace: ' + e.message }); ws.close(1000); });
+    child.on('close', () => { if (ws.readyState <= 1) ws.close(1000); });
+    let size = [Number(query.get('cols')) || 100, Number(query.get('rows')) || 30];
+    const resize = () => run(['resize', id, String(size[0]), String(size[1])], {}).on('error', () => {});
+    setTimeout(resize, 400);
+    ws.on('message', (d, bin) => {
+      if (bin) { child.stdin.write(d); return; }
+      let m; try { m = JSON.parse(d); } catch { return; }
+      if (m.t === 'resize') { size = [Math.min(500, Math.max(10, m.cols | 0)), Math.min(300, Math.max(4, m.rows | 0))]; resize(); }
+    });
+    // Closing the tab detaches; the agent keeps running in tmux.
+    ws.on('close', () => { try { child.kill('SIGHUP'); } catch {} });
+  },
+};
+
+export default function setup(webdesk) {
+  webdesk.settings([{ key: 'adminsOnly', label: 'Only admins may run workspaces (all workspaces share one OS user)', type: 'checkbox' }]);
+  settings = () => { const v = webdesk.getSettings(); return { adminsOnly: v.adminsOnly === undefined ? true : !!v.adminsOnly }; };
+  webdesk.protocol(adapter);
+}

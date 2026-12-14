@@ -14,6 +14,7 @@
 import crypto from 'node:crypto';
 import ssh2 from 'ssh2';
 import { serveSftp } from './sftp.js';
+import { serveEditor } from './editor.js';
 
 const { Client } = ssh2;
 const fp = (key) => 'SHA256:' + crypto.createHash('sha256').update(key).digest('base64').replace(/=+$/, '');
@@ -31,7 +32,8 @@ export function waitFor(ws, type, ms = 120_000) {
 }
 
 // Connect and authenticate, asking the browser for host-key trust and any missing credentials.
-// Resolves with a ready ssh2 Client, or rejects with a user-facing message.
+// With ws = null (agent tools) nothing is asked: the host key must already be pinned and the
+// credentials stored. Resolves with a ready ssh2 Client, or rejects with a user-facing message.
 function connect(ctx, ws) {
   const cfg = ctx.upstream.config, sec = ctx.secrets;
   return new Promise(async (resolve, reject) => {
@@ -39,8 +41,9 @@ function connect(ctx, ws) {
     const conn = new Client();
     let hostKeyOk = false, settled = false;
     const done = (err) => { if (settled) return; settled = true; if (err) { try { conn.end(); } catch {} reject(err); } else resolve(conn); };
-    ws.on('close', () => { try { conn.end(); } catch {} done(new Error('Browser closed')); });
+    ws?.on('close', () => { try { conn.end(); } catch {} done(new Error('Browser closed')); });
     const askBrowser = async (prompts, name = '', instructions = '') => {
+      if (!ws) throw new Error('This connection needs an interactive sign-in; store a password or key for agent use.');
       send(ws, { t: 'prompt', name, instructions, prompts });
       const m = await waitFor(ws, 'answers');
       return Array.isArray(m.answers) ? m.answers.map((a) => String(a ?? '').slice(0, 4096)) : [];
@@ -48,6 +51,7 @@ function connect(ctx, ws) {
     let password = sec.password;
     if (!password && !sec.privateKey) {
       try { [password] = await askBrowser([{ prompt: `Password for ${cfg.username}@${cfg.host}`, echo: false }]); } catch (e) { return done(e); }
+      if (!ws) return;
     }
     conn.on('keyboard-interactive', (name, instructions, lang, prompts, finish) => {
       if (prompts.length === 1 && /password/i.test(prompts[0].prompt) && password) return finish([password]);
@@ -66,6 +70,7 @@ function connect(ctx, ws) {
       hostVerifier: (key, verify) => {
         const f = fp(key);
         if (cfg.hostKey) { hostKeyOk = cfg.hostKey === f; if (!hostKeyOk) ctx.log('host key MISMATCH'); return verify(hostKeyOk); }
+        if (!ws) { done(new Error('Open this connection in the browser once to trust its host key before agents can use it.')); return verify(false); }
         // Only the owner or a manager may trust a new host for a shared connection.
         if (ctx.access === 'use') { send(ws, { t: 'error', message: `This server's key isn't trusted yet. Ask ${ctx.owner} to connect once first.` }); return verify(false); }
         send(ws, { t: 'hostkey', fingerprint: f });
@@ -109,11 +114,76 @@ async function terminal(ctx, ws, conn, query, command) {
   });
 }
 
+// ---------------- agent (MCP) tools ----------------
+const CAP = 200 * 1024;
+async function withConn(ctx, fn) {
+  const conn = await connect(ctx, null);
+  try { return await fn(conn); } finally { try { conn.end(); } catch {} }
+}
+function exec(conn, command, { timeoutS = 120, stdin } = {}) {
+  return new Promise((resolve, reject) => {
+    conn.exec(command, (err, s) => {
+      if (err) return reject(err);
+      let out = Buffer.alloc(0), errb = Buffer.alloc(0), truncated = false;
+      const add = (buf, d) => { if (buf.length >= CAP) { truncated = true; return buf; } return Buffer.concat([buf, d.subarray(0, CAP - buf.length)]); };
+      const t = setTimeout(() => { try { s.signal('KILL'); s.close(); } catch {} reject(new Error(`Timed out after ${timeoutS}s`)); }, timeoutS * 1000);
+      s.on('data', (d) => { out = add(out, d); });
+      s.stderr.on('data', (d) => { errb = add(errb, d); });
+      s.on('close', (code, signal) => { clearTimeout(t); resolve({ exit_code: code ?? null, signal: signal || undefined, stdout: out.toString('utf8'), stderr: errb.toString('utf8'), ...(truncated ? { truncated: true } : {}) }); });
+      if (stdin != null) s.end(stdin); else s.end();
+    });
+  });
+}
+const sftpOf = (conn) => new Promise((res, rej) => conn.sftp((e, s) => (e ? rej(e) : res(s))));
+const absPath = (p) => { const x = String(p || ''); if (!x.startsWith('/') || x.includes('\0')) throw new Error('Use an absolute path.'); return x; };
+
+const tools = [
+  { name: 'ssh_exec', perm: 'exec',
+    description: 'Run a shell command on an SSH host (non-interactive, no TTY) and return exit code, stdout and stderr (each capped at 200 KB). Use for devops: inspect services, logs, deploys, docker, git. Avoid destructive commands unless the user asked.',
+    inputSchema: { properties: { command: { type: 'string' }, cwd: { type: 'string', description: 'Absolute working directory' }, timeout_s: { type: 'number', description: 'Default 120, max 900' } }, required: ['command'] },
+    async handler(ctx, a, call) {
+      const cmd = String(a.command || ''); if (!cmd.trim()) throw new Error('command is empty');
+      call.detail = 'cmd: ' + cmd.slice(0, 200);
+      const full = a.cwd ? `cd ${sq(absPath(a.cwd))} && ${cmd}` : cmd;
+      return withConn(ctx, (c) => exec(c, full, { timeoutS: Math.min(900, Math.max(1, Number(a.timeout_s) || 120)) }));
+    } },
+  { name: 'ssh_list', perm: 'files', description: 'List a directory on an SSH host (SFTP).',
+    inputSchema: { properties: { path: { type: 'string', description: 'Absolute path' } }, required: ['path'] },
+    async handler(ctx, a, call) {
+      const dir = absPath(a.path); call.detail = 'list ' + dir;
+      return withConn(ctx, async (c) => { const sf = await sftpOf(c); const list = await new Promise((res, rej) => sf.readdir(dir, (e, l) => (e ? rej(e) : res(l))));
+        return list.map((x) => ({ name: x.filename, dir: x.attrs.isDirectory(), size: x.attrs.size, mtime: new Date(x.attrs.mtime * 1000).toISOString() })); });
+    } },
+  { name: 'ssh_read_file', perm: 'files', description: 'Read a UTF-8 text file from an SSH host (up to 1 MB).',
+    inputSchema: { properties: { path: { type: 'string' } }, required: ['path'] },
+    async handler(ctx, a, call) {
+      const file = absPath(a.path); call.detail = 'read ' + file;
+      return withConn(ctx, async (c) => { const sf = await sftpOf(c);
+        const st = await new Promise((res, rej) => sf.stat(file, (e, v) => (e ? rej(e) : res(v))));
+        if (st.size > 1 << 20) throw new Error(`File is ${st.size} bytes; the limit is 1 MB. Use ssh_exec with head/tail/grep instead.`);
+        const buf = await new Promise((res, rej) => sf.readFile(file, (e, v) => (e ? rej(e) : res(v))));
+        if (buf.subarray(0, 8192).includes(0)) throw new Error('That looks like a binary file.');
+        return buf.toString('utf8'); });
+    } },
+  { name: 'ssh_write_file', perm: 'files', description: 'Write (or append to) a UTF-8 text file on an SSH host.',
+    inputSchema: { properties: { path: { type: 'string' }, content: { type: 'string' }, append: { type: 'boolean' } }, required: ['path', 'content'] },
+    async handler(ctx, a, call) {
+      const file = absPath(a.path); const content = String(a.content ?? '');
+      if (content.length > 4 << 20) throw new Error('Content over 4 MB.');
+      call.detail = `${a.append ? 'append' : 'write'} ${file} (${content.length} chars)`;
+      return withConn(ctx, async (c) => { const sf = await sftpOf(c);
+        await new Promise((res, rej) => sf[a.append ? 'appendFile' : 'writeFile'](file, content, (e) => (e ? rej(e) : res())));
+        return { ok: true, path: file, bytes: Buffer.byteLength(content) }; });
+    } },
+];
+
 const adapter = {
   kind: 'ssh',
+  category: 'server', monogram: 'SSH',
+  tools,
   label: 'SSH host',
   description: 'A real terminal and an SFTP file browser on any SSH server.',
-  actions: { terminal: 'terminal.js', files: 'files.js', agent: { viewer: 'terminal.js', label: 'Agent', icon: 'agent' } },
+  actions: { terminal: 'terminal.js', editor: { viewer: 'editor.js', label: 'Editor', icon: 'code' }, files: 'files.js', agent: { viewer: 'terminal.js', label: 'Agent', icon: 'agent' } },
   fields: [
     { key: 'host', label: 'Host', type: 'text', required: true },
     { key: 'port', label: 'Port', type: 'number', default: 22 },
@@ -128,7 +198,7 @@ const adapter = {
   ],
   async listDevices(ctx) {
     const c = ctx.upstream.config;
-    return [{ id: 'shell', name: c.host ? `${c.username ? c.username + '@' : ''}${c.host}${c.port && c.port !== 22 ? ':' + c.port : ''}` : '(no host)', platform: 'SSH', actions: ['terminal', 'files', ...(c.agentCommand ? ['agent'] : [])] }];
+    return [{ id: 'shell', name: c.host ? `${c.username ? c.username + '@' : ''}${c.host}${c.port && c.port !== 22 ? ':' + c.port : ''}` : '(no host)', platform: 'SSH', actions: ['terminal', 'editor', 'files', ...(c.agentCommand ? ['agent'] : [])] }];
   },
   async viewerConfig(ctx, deviceId, req, action) { return { publicMode: ctx.session.publicMode, mode: action }; },
   async wsSession(ctx, ws, { query, action }) {
@@ -142,6 +212,7 @@ const adapter = {
     conn.on('close', () => { if (ws.readyState <= 1) ws.close(1000); });
     ctx.log(`ssh ready (${action})`);
     if (action === 'files') return serveSftp(ctx, ws, conn);
+    if (action === 'editor') return serveEditor(ctx, ws, conn);
     if (action === 'agent') {
       const cmd = agentCommand(ctx.upstream.config);
       if (!cmd) { send(ws, { t: 'error', message: 'No agent command is set for this connection.' }); return ws.close(1000); }

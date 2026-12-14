@@ -24,6 +24,7 @@ function backendUrl(cfg, name) {
 
 const adapter = {
   kind: 'rustdesk',
+  category: 'desktop', monogram: 'RD',
   label: 'RustDesk server',
   description: 'Your own RustDesk ID/relay server and its devices.',
   // The same frame shows CortenDesk's desktop or its terminal page (terminal needs RustDesk 1.4.1+ on the device).

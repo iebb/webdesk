@@ -72,6 +72,7 @@ break the gateway.
 
 | Event | Payload |
 |---|---|
+| `agent.call` | `{ user, owner?, token, tool, connection, ok }` |
 | `auth.login` | `{ user, method, ip, ua }` |
 | `auth.logout` | `{ user, all }` |
 | `session.open` | `{ user, owner, upstream: { id, kind, name }, deviceId, action }`. `owner` differs from `user` on shared connections. |
@@ -79,6 +80,30 @@ break the gateway.
 | `upstream.create` / `upstream.update` / `upstream.delete` | `{ user, upstream }` |
 
 These are enough for an audit log, a Slack notifier, usage metering, and similar.
+
+### Agent tools (MCP)
+
+Agents reach webdesk through its MCP server (`/mcp`) using personal tokens scoped to connections and permissions. A
+plugin can add tools in two ways:
+
+```js
+// Per protocol: the agent passes `connection`, and you get the usual ctx for it.
+webdesk.protocol({ ..., tools: [{
+  name: 'myproto_restart', perm: 'exec',               // perm: read | exec | files
+  description: 'Restart the service on a device',
+  inputSchema: { properties: { device: { type: 'string' } }, required: ['device'] },
+  async handler(ctx, args, call) { call.detail = `restart ${args.device}`; return { ok: true }; },
+}] });
+
+// Standalone (not tied to a connection):
+webdesk.tool({ name: 'oncall_page', perm: 'exec', description: '…', inputSchema: { properties: {} }, handler: async ({ user, token }, args) => '…' });
+```
+
+- **Arguments:** the gateway adds the `connection` argument for you, checks the token's scope and permission, rate-limits
+  calls, and writes the call to the audit log. Set `call.detail` to say what happened.
+- **Results:** return a string or a JSON-serializable value. Throw an error to report a failure to the agent.
+- **No browser:** an agent never has a browser behind it, so never prompt for anything. Fail with a clear message
+  instead (see `connect(ctx, null)` in the SSH plugin).
 
 ### Protocols
 

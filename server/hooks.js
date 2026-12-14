@@ -4,8 +4,9 @@
 //   auth.logout       { user, all }
 //   session.open      { user, owner, upstream: { id, kind, name }, deviceId, action }   (owner != user for shared connections)
 //   session.close     { user, upstream: { id, kind, name }, deviceId, action, durationMs }
+//   agent.call        { user, owner?, token, tool, connection, ok }
 //   upstream.create   { user, upstream }      upstream.update   { user, upstream }      upstream.delete   { user, upstream }
-export const EVENTS = ['auth.login', 'auth.logout', 'session.open', 'session.close', 'upstream.create', 'upstream.update', 'upstream.delete'];
+export const EVENTS = ['agent.call', 'auth.login', 'auth.logout', 'session.open', 'session.close', 'upstream.create', 'upstream.update', 'upstream.delete'];
 const handlers = new Map();
 
 export function on(event, fn, owner = 'core') {

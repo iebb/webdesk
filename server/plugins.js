@@ -19,9 +19,10 @@ const DEFAULT_ACTIONS = { desktop: ['Desktop', 'monitor'], terminal: ['Terminal'
 
 export const plugins = new Map();   // id -> { manifest, dir, publicDir, protocols, routes, settings, error, builtin }
 const protocols = new Map();        // kind -> adapter (with .plugin)
+const tools = [];                   // standalone agent tools from webdesk.tool()
 
 const enabledMap = () => Settings.get().plugins || {};
-export const isEnabled = (id) => enabledMap()[id] !== false;
+export const isEnabled = (id) => { const v = enabledMap()[id]; return v === undefined ? plugins.get(id)?.manifest?.defaultEnabled !== false : v !== false; };
 export function setEnabled(id, on) { Settings.update({ config: { plugins: { ...enabledMap(), [id]: !!on } } }); }
 
 function pluginApi(p) {
@@ -44,6 +45,11 @@ function pluginApi(p) {
       const a = Object.assign(Object.create(adapter), { plugin: p.manifest.id, resolvedActions: actions, defaultAction: Object.keys(actions)[0] });
       protocols.set(adapter.kind, a); p.protocols.push(adapter.kind);
       return a;
+    },
+    /** Agent (MCP) tool not tied to one connection: { name, description, perm, inputSchema, handler({ user, token }, args, call) } */
+    tool(def) {
+      if (!/^[a-z][a-z0-9_]{1,62}$/.test(def?.name || '') || typeof def.handler !== 'function') throw new Error('tool() needs a snake_case name and a handler');
+      tools.push({ ...def, plugin: p.manifest.id });
     },
     /** JSON API route for signed-in users: /api/plugins/<id><path>. handler(ctx, body, req) -> object */
     route(method, routePath, handler) { p.routes.push({ method: method.toUpperCase(), path: routePath, handler }); },
@@ -87,14 +93,17 @@ export async function loadAll() {
 
 /** Protocol adapter for a kind, or undefined if missing or its plugin is disabled. */
 export function protocol(kind) { const a = protocols.get(kind); return a && isEnabled(a.plugin) ? a : undefined; }
+export const standaloneTools = () => tools.filter((t) => isEnabled(t.plugin));
 export const enabledProtocols = () => [...protocols.values()].filter((a) => isEnabled(a.plugin));
 
 export function publicKinds() {
   return enabledProtocols().map((a) => ({
     kind: a.kind, label: a.label, description: a.description || '', icon: a.icon || null, plugin: a.plugin,
+    // category groups devices of the same type across adapters; monogram is the grey adapter badge on cards
+    category: a.category || (a.resolvedActions.desktop ? 'desktop' : 'server'), monogram: a.monogram || a.kind.slice(0, 3).toUpperCase(),
     hasLogin: !!a.login,
     actions: Object.entries(a.resolvedActions).map(([id, x]) => ({ id, label: x.label, icon: x.icon })),
-    fields: a.fields.map(({ key, label, type, secret, required, default: def, help }) => ({ key, label, type, secret: !!secret, required: !!required, default: def, help })),
+    fields: a.fields.map(({ key, label, type, secret, required, default: def, help, options }) => ({ key, label, type, secret: !!secret, required: !!required, default: def, help, options })),
   }));
 }
 

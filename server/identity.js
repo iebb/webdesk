@@ -306,7 +306,7 @@ export async function accountApi(req, res, parts, s, { json, readJson }) {
     if (parts[1] === 'users' && parts[2] && m === 'DELETE') {
       const name = decodeURIComponent(parts[2]);
       if (name === s.user) return json(res, 400, { error: 'You cannot remove yourself.' }), true;
-      UsersAdmin.remove(name); auth.logoutAllFor(name);
+      UsersAdmin.remove(name); auth.logoutAllFor(name); (await import('./agents.js')).revokeAllFor(name);
       return json(res, 200, { ok: true }), true;
     }
   }

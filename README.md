@@ -29,9 +29,36 @@ folder with a manifest and a couple of files.
   - An **SFTP file browser**.
   - Host keys pinned on first use.
   - Optional per-session password and 2FA prompts.
+- **Code editor + git:** a CodeMirror editor for files on any SSH host, with:
+  - a file tree, tabs, save-conflict detection and quick open;
+  - a Git panel: status, diffs, stage, commit, branches, pull/push/fetch and clone.
 - **AI agents:** give an SSH connection an agent command (`claude`, `codex`, `orca`, `goose`, `aider`…) and its device
   gets an **Agent** button. It runs in a named tmux session, so the agent keeps working after you close the tab and you
   can reattach from another computer.
+
+**Agent workspaces: AI agents running on the webdesk server**
+- **What it is:** an **Agent workspace** connection runs Claude Code, Codex, OpenCode or a plain shell **on the webdesk
+  server itself**, in a tmux session that keeps running after you close the tab.
+- **Reach:** each workspace gets an MCP token scoped to the connections you list, so the agent can `ssh_exec` and edit
+  files on your servers, and nothing else.
+- **Isolation:**
+  - In the container, workspaces run as a separate unprivileged user with their own `/workspaces` volume.
+  - They can't read webdesk's data, keys or other users' secrets.
+  - The plugin is off by default and admins-only.
+- **Agent CLIs:** the CLIs are preinstalled in the image (`--build-arg AGENT_PACKAGES=` to skip). Add an API key per
+  workspace, or sign in from inside the terminal.
+
+**Let AI agents do the ops work: safely**
+- **MCP server:** webdesk is an MCP server at `/mcp`, so Claude Code, Codex or any MCP client can list your connections
+  and, on hosts you allow, run commands (`ssh_exec`) and read and write files.
+- **Tokens:** personal, created on your own device, limited to the connections and permissions (read / exec / files)
+  you pick, with an expiry. Only a hash is stored.
+- **Audit:** every call is rate-limited and recorded with its command, and appears under **Sign-in & security**.
+- **Extensible:** plugins add their own agent tools.
+
+```bash
+claude mcp add --transport http webdesk https://desk.example.com/mcp --header "Authorization: Bearer wd_…"
+```
 
 **Safe on computers you don't trust**
 - **Passkeys:** choose "use a phone or tablet", scan the QR code, and nothing secret is typed on the shared keyboard.
@@ -54,6 +81,14 @@ folder with a manifest and a couple of files.
 - **Audit trail:** the gateway logs each session's user and connection owner. Plugins can subscribe to
   `session.open` / `session.close` events to build audit logs or notifications.
 
+**Languages**
+- English, 简体中文, 繁體中文, 日本語 and 한국어.
+- Follows the browser language before sign-in; afterwards you can pick one, and it is saved to your account.
+
+**Themes**
+- System, Light, Dark, Midnight, Nord, Paper and High contrast.
+- Saved to your account, so it follows you to any computer. Terminals follow the theme.
+
 **Phones and foldables**
 - **Folded phone:** a bottom tab bar, full-screen sessions, and the session toolbar within thumb reach. Tuned for the
   iPhone Duo: ≈466 pt wide folded, ≈626 pt unfolded.
@@ -64,7 +99,7 @@ folder with a manifest and a couple of files.
 ## Quick start
 
 ```bash
-docker run -d --name webdesk -p 8080:8080 -v webdesk-data:/data \
+docker run -d --name webdesk -p 8080:8080 -v webdesk-data:/data -v webdesk-workspaces:/workspaces \
   -e WEBREMOTE_PUBLIC_URL=https://desk.example.com -e WEBREMOTE_TRUST_PROXY=1 \
   ghcr.io/iebb/webdesk:latest
 docker logs webdesk        # prints a one-time setup link
@@ -117,7 +152,8 @@ gateway.
 | [`uu`](plugins/uu) | UU Remote accounts | Desktop · Terminal |
 | [`rustdesk`](plugins/rustdesk) | RustDesk servers | Desktop · Terminal |
 | [`guacamole`](plugins/guacamole) | RDP, VNC hosts | Desktop |
-| [`ssh`](plugins/ssh) | SSH hosts | Terminal · Files (SFTP) · Agent |
+| [`ssh`](plugins/ssh) | SSH hosts | Terminal · Editor (git) · Files (SFTP) · Agent |
+| [`workspace`](plugins/workspace) | Agent workspaces on the server | Open (Claude Code / Codex / OpenCode / shell). Off by default. |
 
 To add your own, drop a folder into `/data/plugins` and restart. A plugin can add:
 - protocols with any number of actions;
@@ -172,4 +208,6 @@ npm test                                           # unit tests + end-to-end aut
 | UU plugin | GPL-3.0 |
 | Apache Guacamole client | Apache-2.0 |
 | xterm.js | MIT |
+| CodeMirror 5 | MIT |
+| Google Sans, Google Sans Code | SIL OFL 1.1 |
 | ssh2 | MIT |

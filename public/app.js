@@ -1,4 +1,5 @@
 // webdesk UI. No framework and no web storage: state lives in memory and dies with the tab.
+import { t, setLang, lang, LANGS } from './i18n/index.js';
 const $ = (s, r = document) => r.querySelector(s);
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(tag === 'svg' || tag === 'path' || tag === 'rect' || tag === 'circle' ? 'http://www.w3.org/2000/svg' : 'http://www.w3.org/1999/xhtml', tag);
@@ -37,6 +38,10 @@ const P = {
   x: 'M6 6l12 12M18 6L6 18',
   keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
   agent: 'M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9zM5 15l.7 1.6L7 17l-1.3.6L5 19l-.7-1.4L3 17l1.3-.4z',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
+  note: 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5',
+  chevD: 'M6 9l6 6 6-6',
+  chevR: 'M9 6l6 6-6 6',
   folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   plug: 'M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5',
   share: 'M18 8a3 3 0 1 0-2.8-4M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
@@ -46,7 +51,7 @@ const P = {
 const icon = (name, attrs = {}) => h('svg', { viewBox: '0 0 24 24', fill: name === 'google' || name === 'play' ? 'currentColor' : 'none', stroke: name === 'google' || name === 'play' ? 'none' : 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', ...attrs }, h('path', { d: P[name] }));
 
 // ---------------- state, api, toast ----------------
-const state = { me: null, kinds: [], upstreams: [], devices: new Map(), sessions: new Map(), view: 'devices', filter: 'all', query: '', methods: { google: false } };
+const state = { org: { folders: [], place: {}, memos: {} }, thumbs: {}, me: null, kinds: [], upstreams: [], devices: new Map(), sessions: new Map(), view: 'devices', filter: 'all', query: '', methods: { google: false } };
 const root = () => $('#root');
 
 async function api(path, { method = 'GET', body, bg = false } = {}) {
@@ -56,13 +61,13 @@ async function api(path, { method = 'GET', body, bg = false } = {}) {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && !path.startsWith('auth/')) { signedOut(); throw new Error('Signed out'); }
+  if (res.status === 401 && !path.startsWith('auth/')) { signedOut(); throw new Error(t('err.signedOut')); }
   if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { data, status: res.status });
   return data;
 }
 function toast(msg, bad = false) {
-  const t = h('div', { class: bad ? 'bad' : '' }, msg);
-  $('#toast').append(t); setTimeout(() => t.remove(), 4200);
+  const el = h('div', { class: bad ? 'bad' : '' }, msg);
+  $('#toast').append(el); setTimeout(() => el.remove(), 4200);
 }
 
 // ---------------- WebAuthn helpers ----------------
@@ -81,7 +86,7 @@ async function passkeyCreate(options) {
   return { id: cred.id, rawId: b2u(cred.rawId), type: cred.type, authenticatorAttachment: cred.authenticatorAttachment, clientExtensionResults: cred.getClientExtensionResults(),
     response: { clientDataJSON: b2u(r.clientDataJSON), attestationObject: b2u(r.attestationObject), transports: r.getTransports ? r.getTransports() : [] } };
 }
-const passkeyErr = (e) => (e?.name === 'NotAllowedError' ? 'Passkey request was cancelled or timed out.' : e?.name === 'InvalidStateError' ? 'This passkey is already registered.' : e?.message || 'Passkey failed.');
+const passkeyErr = (e) => (e?.name === 'NotAllowedError' ? t('passkey.cancelled') : e?.name === 'InvalidStateError' ? t('passkey.exists') : e?.message || t('passkey.failed'));
 
 // ---------------- sign-in screens ----------------
 function brand() { return h('div', { class: 'brandmark' }, h('img', { src: '/icon.svg', alt: '' }), h('b', {}, 'webdesk')); }
@@ -96,15 +101,15 @@ async function showLogin(msg = '') {
     const r = await fetch('/api/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: f.get('user'), password: f.get('password'), totp: f.get('totp')}) });
     e.target.reset();
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { err.textContent = d.error || 'Sign-in failed'; return; }
+    if (!r.ok) { err.textContent = d.error || t('login.failed'); return; }
     start();
   } },
-    h('label', { class: 'field' }, 'User', h('input', { name: 'user', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', required: true })),
-    h('label', { class: 'field' }, 'Password', h('input', { name: 'password', type: 'password', autocomplete: 'off', required: true })),
-    h('label', { class: 'field' }, 'Authenticator code', h('input', { name: 'totp', inputmode: 'numeric', pattern: '[0-9]{6}', maxlength: '6', autocomplete: 'one-time-code', required: true })),
-    h('button', { class: 'btn primary block', type: 'submit' }, 'Sign in'));
+    h('label', { class: 'field' }, t('login.user'), h('input', { name: 'user', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', required: true })),
+    h('label', { class: 'field' }, t('login.password'), h('input', { name: 'password', type: 'password', autocomplete: 'off', required: true })),
+    h('label', { class: 'field' }, t('login.totp'), h('input', { name: 'totp', inputmode: 'numeric', pattern: '[0-9]{6}', maxlength: '6', autocomplete: 'one-time-code', required: true })),
+    h('button', { class: 'btn primary block', type: 'submit' }, t('login.submit')));
   root().replaceChildren(h('main', { class: 'auth' }, h('div', { class: 'auth-card' }, brand(),
-    h('h1', {}, 'Sign in'), h('p', { class: 'sub' }, 'Reach your computers from any browser.'),
+    h('h1', {}, t('login.title')), h('p', { class: 'sub' }, t('login.sub')),
     h('div', { class: 'stack' },
       h('button', { class: 'btn primary block', disabled: !passkeysSupported(), onclick: async () => {
         err.textContent = '';
@@ -114,22 +119,22 @@ async function showLogin(msg = '') {
           await api('auth/passkey/verify', { method: 'POST', body: { flow, response} });
           start();
         } catch (e) { err.textContent = e.data?.error || passkeyErr(e); }
-      } }, icon('key'), 'Sign in with a passkey'),
-      state.methods.google && h('button', { class: 'btn block', onclick: () => { location.href = '/auth/google'; } }, icon('google'), 'Continue with Google')),
-    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'On a shared computer, choose “use a phone or tablet” in the passkey prompt and scan the QR code with your phone.'),
-    h('div', { class: 'divider' }, 'or'),
-    h('button', { class: 'btn ghost block', onclick: (e) => { e.target.hidden = true; pwForm.hidden = false; pwForm.user.focus(); } }, 'Use password and authenticator code'),
+      } }, icon('key'), t('login.passkey')),
+      state.methods.google && h('button', { class: 'btn block', onclick: () => { location.href = '/auth/google'; } }, icon('google'), t('login.google'))),
+    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, t('login.sharedHint')),
+    h('div', { class: 'divider' }, t('common.or')),
+    h('button', { class: 'btn ghost block', onclick: (e) => { e.target.hidden = true; pwForm.hidden = false; pwForm.user.focus(); } }, t('login.usePassword')),
     pwForm, err)));
 }
 
 async function showInvite(token) {
   const err = h('p', { class: 'err', role: 'alert' });
   root().replaceChildren(h('main', { class: 'auth' }, h('div', { class: 'auth-card' }, brand(),
-    h('h1', {}, 'Welcome'), h('p', { class: 'sub' }, 'You were invited to webdesk. Continue, then add a passkey or another way to sign in.'),
+    h('h1', {}, t('invite.title')), h('p', { class: 'sub' }, t('invite.sub')),
     h('button', { class: 'btn primary block', onclick: async () => {
       try { await api('auth/invite', { method: 'POST', body: { token} }); history.replaceState(null, '', '/'); start(); }
       catch (e) { err.textContent = e.message; }
-    } }, 'Continue'), err)));
+    } }, t('common.continue')), err)));
 }
 
 // Asked once per sign-in, whatever the method. Until answered, the session counts as shared.
@@ -141,32 +146,32 @@ function showModePrompt() {
   const opt = (ic, title, desc, publicMode, primary) => h('button', { class: 'choice' + (primary ? ' primary' : ''), onclick: () => choose(publicMode) },
     h('div', { class: 'kicon' }, icon(ic)), h('div', {}, h('b', {}, title), h('span', {}, desc)));
   root().replaceChildren(h('main', { class: 'auth' }, h('div', { class: 'auth-card' }, brand(),
-    h('h1', {}, 'Whose computer is this?'), h('p', { class: 'sub' }, `Signed in as ${state.me.user}. This decides what webdesk lets this browser do.`),
+    h('h1', {}, t('mode.title')), h('p', { class: 'sub' }, t('mode.sub', { user: state.me.user })),
     h('div', { class: 'stack' },
-      opt('users', 'Shared or public computer', 'Hotel, office, a friend’s PC. Clipboard and file transfer stay off, and you are signed out after 15 idle minutes.', true, true),
-      opt('laptop', 'My own device', 'Your phone or laptop. Clipboard and file transfer are allowed.', false, false)),
-    h('p', { class: 'muted small', style: 'margin-top:14px' }, 'Not sure? Choose shared. You can switch to shared later, but not back.'))));
+      opt('users', t('mode.shared'), t('mode.sharedDesc'), true, true),
+      opt('laptop', t('mode.own'), t('mode.ownDesc'), false, false)),
+    h('p', { class: 'muted small', style: 'margin-top:14px' }, t('mode.hint')))));
 }
 
 function showEnroll() {
   const err = h('p', { class: 'err', role: 'alert' });
   root().replaceChildren(h('main', { class: 'auth' }, h('div', { class: 'auth-card' }, brand(),
-    h('h1', {}, `Hi ${state.me.user}`), h('p', { class: 'sub' }, 'Add a way to sign in next time. A passkey on your phone works on any computer: no password to type on a shared keyboard.'),
+    h('h1', {}, t('enroll.title', { user: state.me.user })), h('p', { class: 'sub' }, t('enroll.sub')),
     h('div', { class: 'stack' },
       h('button', { class: 'btn primary block', disabled: !passkeysSupported(), onclick: async () => {
         try { await addPasskey(); start(); } catch (e) { err.textContent = e.data?.error || passkeyErr(e); }
-      } }, icon('key'), 'Add a passkey'),
-      state.methods.google && h('button', { class: 'btn block', onclick: () => { location.href = '/auth/google?mode=link'; } }, icon('google'), 'Link a Google account'),
-      h('button', { class: 'btn ghost block', onclick: () => setPassword().then((ok) => ok && start()) }, 'Set a password + authenticator code')),
+      } }, icon('key'), t('passkey.add')),
+      state.methods.google && h('button', { class: 'btn block', onclick: () => { location.href = '/auth/google?mode=link'; } }, icon('google'), t('google.link')),
+      h('button', { class: 'btn ghost block', onclick: () => setPassword().then((ok) => ok && start()) }, t('enroll.password'))),
     err,
-    state.me.role === 'admin' && !state.methods.google && h('p', { class: 'muted small' }, 'Google sign-in can be turned on later under Admin.'),
-    h('div', { class: 'divider' }), h('button', { class: 'btn ghost block', onclick: () => logout(false) }, 'Cancel and sign out'))));
+    state.me.role === 'admin' && !state.methods.google && h('p', { class: 'muted small' }, t('enroll.googleLater')),
+    h('div', { class: 'divider' }), h('button', { class: 'btn ghost block', onclick: () => logout(false) }, t('enroll.cancel')))));
 }
 
 async function addPasskey(name) {
   const { flow, options } = await api('account/passkeys/options', { method: 'POST', body: {} });
   const response = await passkeyCreate(options);
-  const label = name ?? (/iPhone|Android/.test(navigator.userAgent) ? 'Phone' : 'Passkey') + ' · ' + new Date().toLocaleDateString();
+  const label = name ?? (/iPhone|Android/.test(navigator.userAgent) ? t('passkey.namePhone') : t('passkey.nameDefault')) + ' · ' + new Date().toLocaleDateString(lang());
   return api('account/passkeys', { method: 'POST', body: { flow, response, name: label } });
 }
 
@@ -174,58 +179,59 @@ function setPassword() {
   return new Promise(async (resolve) => {
     let started;
     try { started = await api('account/password/totp', { method: 'POST', body: {} }); } catch (e) { toast(e.message, true); return resolve(false); }
-    dialog('Password + authenticator', [
+    dialog(t('pw.title'), [
       h('div', { class: 'steps' },
-        h('div', {}, h('span', {}, 'Scan with an authenticator app (Google Authenticator, 1Password, …).', h('img', { class: 'qr', src: started.qrDataUrl, alt: 'Authenticator QR' }), h('span', { class: 'muted small mono' }, started.secret))),
-        h('div', {}, h('label', { class: 'field', style: 'margin:0' }, 'Enter the 6-digit code', h('input', { name: 'code', inputmode: 'numeric', maxlength: '6', required: true, autocomplete: 'one-time-code' }))),
-        h('div', {}, h('label', { class: 'field', style: 'margin:0' }, 'Choose a password (12+ characters)', h('input', { name: 'password', type: 'password', minlength: '12', required: true, autocomplete: 'new-password' })))),
-    ], { submit: 'Save', onSubmit: async (fd) => { await api('account/password', { method: 'PUT', body: { flow: started.flow, code: fd.get('code'), password: fd.get('password') } }); toast('Password sign-in is set.'); resolve(true); }, onClose: () => resolve(false) });
+        h('div', {}, h('span', {}, t('pw.scan'), h('img', { class: 'qr', src: started.qrDataUrl, alt: t('pw.qrAlt') }), h('span', { class: 'muted small mono' }, started.secret))),
+        h('div', {}, h('label', { class: 'field', style: 'margin:0' }, t('pw.code'), h('input', { name: 'code', inputmode: 'numeric', maxlength: '6', required: true, autocomplete: 'one-time-code' }))),
+        h('div', {}, h('label', { class: 'field', style: 'margin:0' }, t('pw.choose'), h('input', { name: 'password', type: 'password', minlength: '12', required: true, autocomplete: 'new-password' })))),
+    ], { submit: t('common.save'), onSubmit: async (fd) => { await api('account/password', { method: 'PUT', body: { flow: started.flow, code: fd.get('code'), password: fd.get('password') } }); toast(t('pw.done')); resolve(true); }, onClose: () => resolve(false) });
   });
 }
 
 // ---------------- dialog ----------------
-function dialog(title, body, { submit, onSubmit, onClose, cancel = 'Cancel', wide = false } = {}) {
+function dialog(title, body, { submit, onSubmit, onClose, cancel = t('common.cancel'), wide = false } = {}) {
   const dlg = $('#dlg'), form = $('#dlg-form');
   dlg.style.width = wide ? 'min(640px, 94vw)' : '';
   const err = h('p', { class: 'err' });
   let done = false;
   form.replaceChildren(h('h2', {}, title), ...[].concat(body), err,
-    h('div', { class: 'buttons' }, cancel && h('button', { class: 'btn ghost', value: 'cancel', formnovalidate: true }, cancel), onSubmit && h('button', { class: 'btn primary', value: 'ok' }, submit || 'Save')));
+    h('div', { class: 'buttons' }, cancel && h('button', { class: 'btn ghost', value: 'cancel', formnovalidate: true }, cancel), onSubmit && h('button', { class: 'btn primary', value: 'ok' }, submit || t('common.save'))));
   form.onsubmit = async (e) => {
     if (e.submitter?.value !== 'ok') return;
     e.preventDefault();
     const btn = e.submitter; btn.disabled = true; err.textContent = '';
     try { await onSubmit(new FormData(form)); done = true; dlg.close(); } catch (x) { err.textContent = x.message; } finally { btn.disabled = false; }
   };
-  dlg.onclose = () => { form.replaceChildren(); if (!done) onClose?.(); };
+  // A stale close event (from the dialog this one replaced) can arrive after we reopened: ignore it.
+  dlg.onclose = () => { if (dlg.open) return; form.replaceChildren(); if (!done) onClose?.(); };
   dlg.showModal();
   return dlg;
 }
 
 // ---------------- shell ----------------
 const kindOf = (k) => state.kinds.find((x) => x.kind === k);
-const KIND_ICON = { uu: 'monitor', rustdesk: 'devices', rdp: 'win', vnc: 'monitor', ssh: 'terminal' };
-const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh'];
-const KIND_SHORT = { uu: 'UU Remote', rustdesk: 'RustDesk', rdp: 'RDP', vnc: 'VNC', ssh: 'SSH' };
+const KIND_ICON = { uu: 'monitor', rustdesk: 'devices', rdp: 'win', vnc: 'monitor', ssh: 'terminal', workspace: 'agent' };
+const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh', 'workspace'];
+const KIND_SHORT = { uu: 'UU Remote', rustdesk: 'RustDesk', rdp: 'RDP', vnc: 'VNC', ssh: 'SSH', get workspace() { return t('kind.agents'); } };
 const byKind = (a, b) => (KIND_ORDER.indexOf(a.kind) + 1 || 99) - (KIND_ORDER.indexOf(b.kind) + 1 || 99) || a.name.localeCompare(b.name);
-const KIND_DESC = { uu: 'Sign in with the UU app on your phone; see all your UU devices.', rustdesk: 'Your own RustDesk ID/relay server and its devices.', rdp: 'A Windows or xrdp host.', vnc: 'Any VNC server.', ssh: 'A shell on a Linux/macOS host.' };
+const KIND_DESC = (kind) => ({ uu: t('kind.desc.uu'), rustdesk: t('kind.desc.rustdesk'), rdp: t('kind.desc.rdp'), vnc: t('kind.desc.vnc'), ssh: t('kind.desc.ssh') })[kind];
 
 function renderShell() {
   const nav = (id, ic, label, count) => h('button', { class: 'nav' + (state.view === id && !activeSession() ? ' active' : ''), onclick: () => go(id) }, icon(ic), h('span', { class: 'label' }, label), count != null && h('span', { class: 'count' }, count));
   const total = [...state.devices.values()].filter(Array.isArray).reduce((n, l) => n + l.length, 0);
   const side = h('aside', { class: 'side' }, brand(),
-    nav('devices', 'devices', 'Devices', total || null),
-    nav('connections', 'links', 'Connections', state.upstreams.length || null),
-    h('div', { class: 'sect' }, 'Account'),
-    nav('security', 'shield', 'Sign-in & security'),
-    state.me.role === 'admin' && nav('admin', 'users', 'Admin'),
+    nav('devices', 'devices', t('nav.devices'), total || null),
+    nav('connections', 'links', t('nav.connections'), state.upstreams.length || null),
+    h('div', { class: 'sect' }, t('nav.account')),
+    nav('security', 'shield', t('nav.security')),
+    state.me.role === 'admin' && nav('admin', 'users', t('nav.admin')),
     h('div', { class: 'spacer' }),
     h('div', { class: 'me' }, h('div', { class: 'avatar' }, state.me.user.slice(0, 1).toUpperCase()),
-      h('div', { class: 'who' }, h('b', {}, state.me.user), state.me.publicMode ? h('span', { class: 'muted small', id: 'idle' }, 'Shared computer') : h('button', { class: 'linkish small', title: 'Turn off clipboard and file transfer for this browser', onclick: async () => { if (!confirm('Switch this browser to shared mode? Open sessions will reconnect without clipboard or file transfer.')) return; await api('session/mode', { method: 'POST', body: { publicMode: true } }); state.me.publicMode = true; for (const s of [...state.sessions.values()]) s.close(); renderShell(); toast('Switched to shared mode'); } }, 'Own device · switch to shared')),
-      h('button', { class: 'btn ghost iconbtn', title: 'Sign out', onclick: () => logout(false) }, icon('logout'))));
+      h('div', { class: 'who' }, h('b', {}, state.me.user), state.me.publicMode ? h('span', { class: 'muted small', id: 'idle' }, t('me.shared')) : h('button', { class: 'linkish small', title: t('me.switchTitle'), onclick: async () => { if (!confirm(t('me.switchConfirm'))) return; await api('session/mode', { method: 'POST', body: { publicMode: true } }); state.me.publicMode = true; for (const s of [...state.sessions.values()]) s.close(); renderShell(); toast(t('me.switched')); } }, t('me.ownDevice'))),
+      h('button', { class: 'btn ghost iconbtn', title: t('me.signOut'), onclick: () => logout(false) }, icon('logout'))));
   const strip = h('div', { class: 'sesstrip' }, [...state.sessions.entries()].map(([key, s]) =>
     h('div', { class: 'stab' + (state.view === key ? ' active' : ''), onclick: () => go(key) }, h('span', { class: 'dot on' }), s.title,
-      h('button', { class: 'x', title: 'Disconnect', onclick: (e) => { e.stopPropagation(); s.close(); } }, '×'))));
+      h('button', { class: 'x', title: t('sess.disconnect'), onclick: (e) => { e.stopPropagation(); s.close(); } }, '×'))));
   const main = h('section', { class: 'main' }, strip);
   const sess = activeSession();
   if (sess) main.append(sess.el);
@@ -244,13 +250,13 @@ function topbar(title, ...right) { return h('div', { class: 'topbar' }, h('h2', 
 
 // ---------------- devices ----------------
 function renderView() {
-  if (state.view === 'connections') return [topbar('Connections', h('button', { class: 'btn primary', onclick: pickKind }, icon('plus'), 'Add connection')), h('div', { class: 'content' }, renderConnections())];
-  if (state.view === 'security') return [topbar('Sign-in & security'), h('div', { class: 'content', id: 'security' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
-  if (state.view === 'admin') return [topbar('Admin'), h('div', { class: 'content', id: 'admin' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
-  const search = h('input', { type: 'search', placeholder: 'Search devices', value: state.query, autocomplete: 'off', oninput: (e) => { state.query = e.target.value; $('#devgrid').replaceChildren(...renderDevices()); } });
-  return [topbar('Devices', h('div', { class: 'search' }, icon('search'), search), h('button', { class: 'btn ghost iconbtn', title: 'Refresh', onclick: () => loadUpstreams() }, icon('refresh'))),
+  if (state.view === 'connections') return [topbar(t('nav.connections'), h('button', { class: 'btn primary', onclick: pickKind }, icon('plus'), t('conn.add'))), h('div', { class: 'content' }, renderConnections())];
+  if (state.view === 'security') return [topbar(t('nav.security')), h('div', { class: 'content', id: 'security' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
+  if (state.view === 'admin') return [topbar(t('nav.admin')), h('div', { class: 'content', id: 'admin' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
+  const search = h('input', { type: 'search', placeholder: t('dev.search'), value: state.query, autocomplete: 'off', oninput: (e) => { state.query = e.target.value; $('#devgrid').replaceChildren(...renderDevices()); } });
+  return [topbar(t('nav.devices'), h('div', { class: 'search' }, icon('search'), search), h('div', { class: 'acts' }, h('button', { class: 'btn sm', onclick: () => newFolder(null) }, icon('folder'), t('org.newFolder')), h('button', { class: 'btn sm', title: t('common.refresh'), onclick: () => loadUpstreams() }, icon('refresh')))),
     h('div', { class: 'content' },
-      state.upstreams.length > 0 && h('div', { class: 'filters' }, [['all', 'All'], ['online', 'Online'], ...[...state.kinds].sort(byKind).filter((k) => state.upstreams.some((u) => u.kind === k.kind)).map((k) => [k.kind, KIND_SHORT[k.kind] || k.label])].map(([id, label]) =>
+      state.upstreams.length > 0 && h('div', { class: 'filters' }, [['all', t('dev.filterAll')], ['online', t('dev.filterOnline')], ...[...state.kinds].sort(byKind).filter((k) => state.upstreams.some((u) => u.kind === k.kind)).map((k) => [k.kind, KIND_SHORT[k.kind] || k.label])].map(([id, label]) =>
         h('button', { class: 'btn sm' + (state.filter === id ? ' on' : ''), onclick: () => { state.filter = id; renderShell(); } }, label))),
       h('div', { id: 'devgrid' }, ...renderDevices()))];
 }
@@ -258,6 +264,7 @@ function renderView() {
 function platformOf(u, d) {
   const p = String(d.platform || '').toLowerCase();
   if (u.kind === 'ssh') return ['ssh', 'terminal', 'SSH'];
+  if (u.kind === 'workspace') return ['ssh', 'agent', t('dev.onServer')];
   if (u.kind === 'rustdesk') return ['rustdesk', 'devices', 'RustDesk'];
   if (p.includes('mac')) return ['mac', 'laptop', 'macOS'];
   if (p.includes('win') || u.kind === 'rdp') return ['windows', 'win', u.kind === 'rdp' ? 'RDP' : 'Windows'];
@@ -265,39 +272,114 @@ function platformOf(u, d) {
   return ['', 'monitor', d.platform || kindOf(u.kind)?.label || u.kind];
 }
 
+// ---------------- organizer: folders you make, then everything else merged by type ----------------
+const CATS = [['desktop', 'org.desktop'], ['server', 'org.server'], ['agent', 'org.agent'], ['other', 'org.other']];
+const orgKey = (u, d) => `${u.id}:${d.id}`;
+async function saveOrg() { try { state.org = await api('organizer', { method: 'PUT', body: state.org }); } catch (e) { toast(e.message, true); } }
+function folderPath(f) { const parts = []; let x = f, n = 0; while (x && n++ < 32) { parts.unshift(x.name); x = state.org.folders.find((y) => y.id === x.parent); } return parts.join(' / '); }
+function newFolder(parent) {
+  dialog(t('org.newFolder'), h('label', { class: 'field' }, t('org.folderName'), h('input', { name: 'n', required: true, autocomplete: 'off' })), { submit: t('common.create'), onSubmit: async (fd) => {
+    state.org.folders.push({ id: Math.random().toString(36).slice(2, 10), name: String(fd.get('n')).trim() || t('org.newFolder'), parent, collapsed: false });
+    await saveOrg(); renderShell();
+  } });
+}
+function folderMenu(f) {
+  dialog(f.name, [h('label', { class: 'field' }, t('org.rename'), h('input', { name: 'n', value: f.name, autocomplete: 'off' })),
+    h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn sm', onclick: () => { $('#dlg').close(); setTimeout(() => newFolder(f.id), 0); } }, icon('folder'), t('org.subfolder')),
+      h('button', { type: 'button', class: 'btn sm danger', onclick: async () => {
+        if (!confirm(t('org.deleteConfirm', { name: f.name }))) return;
+        const gone = new Set([f.id]); let grew = true;
+        while (grew) { grew = false; for (const x of state.org.folders) if (x.parent && gone.has(x.parent) && !gone.has(x.id)) { gone.add(x.id); grew = true; } }
+        state.org.folders = state.org.folders.filter((x) => !gone.has(x.id));
+        for (const [k, v] of Object.entries(state.org.place)) if (gone.has(v)) delete state.org.place[k];
+        $('#dlg').close(); await saveOrg(); renderShell();
+      } }, t('org.deleteFolder')))],
+  { onSubmit: async (fd) => { f.name = String(fd.get('n')).trim() || f.name; await saveOrg(); renderShell(); } });
+}
+function memoDialog(key, title, hint) {
+  dialog(t('org.memoFor', { name: title }), [h('textarea', { name: 'memo', rows: 5, placeholder: t('org.memoPlaceholder'), class: 'memo-input' }, state.org.memos[key] || ''), h('p', { class: 'muted small' }, hint)],
+    { onSubmit: async (fd) => { const v = String(fd.get('memo') || '').trim(); if (v) state.org.memos[key] = v; else delete state.org.memos[key]; await saveOrg(); renderShell(); } });
+}
+function deviceMenu(u, d) {
+  const key = orgKey(u, d);
+  const opts = [h('option', { value: '' }, t('org.noFolder')), ...state.org.folders.map((f) => h('option', { value: f.id, selected: state.org.place[key] === f.id }, folderPath(f)))];
+  dialog(d.name, [h('label', { class: 'field' }, t('org.moveTo'), h('select', { name: 'folder' }, opts)),
+    h('label', { class: 'field' }, t('org.memo'), h('textarea', { name: 'memo', rows: 4, placeholder: t('org.memoPlaceholder'), class: 'memo-input' }, state.org.memos[key] || '')),
+    h('p', { class: 'muted small' }, t('org.memoHintDev'))],
+  { onSubmit: async (fd) => {
+    const f = fd.get('folder'); if (f) state.org.place[key] = f; else delete state.org.place[key];
+    const v = String(fd.get('memo') || '').trim(); if (v) state.org.memos[key] = v; else delete state.org.memos[key];
+    await saveOrg(); renderShell();
+  } });
+}
+
 function renderDevices() {
-  if (!state.upstreams.length) return [h('div', { class: 'empty' }, h('h3', {}, 'No connections yet'), h('p', {}, 'Add a UU Remote account, a RustDesk server, or an RDP / VNC / SSH host. Add as many as you like.'), h('button', { class: 'btn primary', onclick: pickKind }, icon('plus'), 'Add connection'))];
+  if (!state.upstreams.length) return [h('div', { class: 'empty' }, h('h3', {}, t('dev.emptyTitle')), h('p', {}, t('dev.emptyText')), h('button', { class: 'btn primary', onclick: pickKind }, icon('plus'), t('conn.add')))];
   const q = state.query.trim().toLowerCase();
-  const out = [];
+  const items = [], notices = []; let loading = false;
   for (const u of state.upstreams) {
     if (!['all', 'online'].includes(state.filter) && state.filter !== u.kind) continue;
     const list = state.devices.get(u.id);
-    const head = h('div', { class: 'section-h' }, h('h3', {}, u.name), h('span', { class: 'muted small' }, kindOf(u.kind)?.label || u.kind), u.access !== 'owner' && h('span', { class: 'chip' }, icon('share'), `shared by ${u.owner}`));
-    if (u.signedIn === false) { out.push(head, h('div', { class: 'empty' }, h('p', {}, 'This account is signed out.'), h('button', { class: 'btn primary', onclick: () => qrLogin(u) }, icon('phone'), 'Sign in with QR'))); continue; }
-    if (list === undefined) { out.push(head, h('div', { class: 'grid' }, h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' }))); continue; }
-    if (list instanceof Error) { out.push(head, h('div', { class: 'empty' }, h('p', {}, list.message))); continue; }
-    const devs = list.filter((d) => (state.filter !== 'online' || d.online !== false) && (!q || `${d.name} ${d.platform || ''} ${u.name}`.toLowerCase().includes(q)))
-      .sort((a, b) => (b.online === true) - (a.online === true) || a.name.localeCompare(b.name));
-    if (!devs.length) continue;
-    out.push(head, h('div', { class: 'grid' }, devs.map((d) => deviceCard(u, d))));
+    const note = (msg, ...btn) => notices.push(h('div', { class: 'row' }, h('div', { class: 'kicon mono' }, kindOf(u.kind)?.monogram || u.kind), h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, msg)), h('div', { class: 'acts' }, ...btn)));
+    if (u.signedIn === false) { note(t('dev.signedOut'), h('button', { class: 'btn sm primary', onclick: () => qrLogin(u) }, icon('phone'), t('dev.signInQr'))); continue; }
+    if (list === undefined) { loading = true; continue; }
+    if (list instanceof Error) { note(list.message); continue; }
+    for (const d of list) {
+      const memo = state.org.memos[orgKey(u, d)] || '';
+      if (state.filter === 'online' && d.online === false) continue;
+      if (q && !`${d.name} ${d.platform || ''} ${u.name} ${memo}`.toLowerCase().includes(q)) continue;
+      items.push({ u, d, key: orgKey(u, d) });
+    }
   }
-  return out.length ? out : [h('div', { class: 'empty' }, h('p', {}, q ? 'No devices match your search.' : 'No devices to show.'))];
+  items.sort((a, b) => (b.d.online === true) - (a.d.online === true) || a.d.name.localeCompare(b.d.name));
+  const out = [];
+  if (notices.length) out.push(h('div', { class: 'section-h' }, h('h3', {}, t('org.attention'))), h('div', { class: 'card notices' }, notices));
+  const ids = new Set(state.org.folders.map((f) => f.id));
+  const placed = (i) => ids.has(state.org.place[i.key]);
+  const narrowed = !!q || state.filter !== 'all';
+  const countIn = (f) => items.filter((i) => state.org.place[i.key] === f.id).length + state.org.folders.filter((x) => x.parent === f.id).reduce((n, x) => n + countIn(x), 0);
+  const renderFolder = (f, depth) => {
+    const n = countIn(f);
+    if (narrowed && !n) return [];
+    const mine = items.filter((i) => state.org.place[i.key] === f.id);
+    const kids = state.org.folders.filter((x) => x.parent === f.id);
+    const head = h('div', { class: 'section-h folder' },
+      h('button', { class: 'fold', title: f.name, onclick: () => { f.collapsed = !f.collapsed; saveOrg(); renderShell(); } }, icon(f.collapsed ? 'chevR' : 'chevD')),
+      icon('folder'), h('h3', {}, f.name), h('span', { class: 'muted small' }, n),
+      h('button', { class: 'btn sm ghost more', title: t('org.more'), onclick: () => folderMenu(f) }, '⋯'));
+    const body = f.collapsed ? [] : [mine.length ? h('div', { class: 'grid' }, mine.map((i) => deviceCard(i.u, i.d))) : (!kids.length && h('p', { class: 'muted small folder-empty' }, t('org.empty'))), ...kids.flatMap((k) => renderFolder(k, depth + 1))];
+    return [h('div', { class: 'folderblock' + (depth ? ' nested' : '') }, head, ...body)];
+  };
+  for (const f of state.org.folders.filter((x) => !x.parent)) out.push(...renderFolder(f, 0));
+  const rest = items.filter((i) => !placed(i));
+  for (const [cat, label] of CATS) {
+    const group = rest.filter((i) => (kindOf(i.u.kind)?.category || 'other') === cat || (cat === 'other' && !CATS.some(([c]) => c === kindOf(i.u.kind)?.category)));
+    if (!group.length) continue;
+    out.push(h('div', { class: 'section-h' }, h('h3', {}, t(label)), h('span', { class: 'muted small' }, group.length)), h('div', { class: 'grid' }, group.map((i) => deviceCard(i.u, i.d))));
+  }
+  if (loading) out.push(h('div', { class: 'grid' }, h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })));
+  return out.length ? out : [h('div', { class: 'empty' }, h('p', {}, q ? t('dev.noMatch') : t('dev.none')))];
 }
 
 function deviceCard(u, d) {
-  const [cls, ic, label] = platformOf(u, d);
+  const [, , label] = platformOf(u, d);
   const off = d.online === false;
   // Actions come from the protocol plugin (desktop, terminal, files, ...); a device may offer a subset.
-  const all = kindOf(u.kind)?.actions || [{ id: 'desktop', label: 'Connect', icon: 'monitor' }];
+  const all = kindOf(u.kind)?.actions || [{ id: 'desktop', label: t('dev.connect'), icon: 'monitor' }];
   const acts = d.actions ? all.filter((x) => d.actions.includes(x.id)) : all;
   const main = acts[0] || all[0];
   const connect = () => !off && openSession(u, d, main.id);
   // A strip of attached action buttons along the card's bottom edge.
   const strip = h('div', { class: 'strip' }, acts.map((x, i) => h('button', { class: i === 0 ? 'act-main' : '', disabled: off, title: x.label, onclick: (e) => { e.stopPropagation(); openSession(u, d, x.id); } },
-    icon(i === 0 && x.id === 'desktop' ? 'play' : P[x.icon] ? x.icon : 'monitor'), h('span', {}, i === 0 && x.id === 'desktop' ? 'Connect' : x.label))));
-  return h('div', { class: `dev ${cls}${off ? ' offline' : ''}`, ondblclick: connect },
-    h('div', { class: 'art', onclick: connect, title: off ? 'Offline' : `${main.label}: ${d.name}` }, icon(ic), h('span', { class: 'chip' + (off ? '' : ' ok') }, h('span', { class: 'dot ' + (off ? 'off' : d.online ? 'on' : '') }), off ? 'Offline' : d.online ? 'Online' : 'Ready')),
-    h('div', { class: 'body' }, h('div', { class: 'name' }, h('span', { title: d.name }, d.name)), h('div', { class: 'via' }, `${label} · ${u.name}`)), strip);
+    icon(i === 0 && x.id === 'desktop' ? 'play' : P[x.icon] ? x.icon : 'monitor'), h('span', {}, i === 0 && x.id === 'desktop' ? t('dev.connect') : x.label))));
+  const k = kindOf(u.kind) || {};
+  const thumb = state.thumbs[orgKey(u, d)];
+  const memo = state.org.memos[orgKey(u, d)];
+  return h('div', { class: `dev${off ? ' offline' : ''}${thumb ? ' has-thumb' : ''}`, ondblclick: connect },
+    h('div', { class: 'art', onclick: connect, title: off ? t('dev.offline') : `${main.label}: ${d.name}`, style: thumb ? `background-image:url("${thumb.image}")` : null },
+      !thumb && h('span', { class: 'adapter' }, k.monogram || u.kind), thumb && h('span', { class: 'adapter small' }, k.monogram || u.kind), h('span', { class: 'chip' + (off ? '' : ' ok') }, h('span', { class: 'dot ' + (off ? 'off' : d.online ? 'on' : '') }), off ? t('dev.offline') : d.online ? t('dev.online') : t('dev.ready'))),
+    h('div', { class: 'body' }, h('div', { class: 'name' }, h('span', { title: d.name }, d.name), h('button', { class: 'more', title: t('org.more'), onclick: (e) => { e.stopPropagation(); deviceMenu(u, d); } }, '⋯')),
+      h('div', { class: 'via' }, `${label} · ${u.name}`), memo && h('div', { class: 'memo', title: memo }, icon('note'), h('span', {}, memo.split('\n')[0]))), strip);
 }
 
 async function loadUpstreams() {
@@ -312,33 +394,35 @@ async function loadUpstreams() {
 
 // ---------------- connections ----------------
 function renderConnections() {
-  if (!state.upstreams.length) return h('div', { class: 'empty' }, h('h3', {}, 'No connections yet'), h('p', {}, 'Each connection is one account or server: add several UU accounts, several RustDesk servers, and so on.'), h('button', { class: 'btn primary', onclick: pickKind }, icon('plus'), 'Add connection'));
+  if (!state.upstreams.length) return h('div', { class: 'empty' }, h('h3', {}, t('dev.emptyTitle')), h('p', {}, t('conn.emptyText')), h('button', { class: 'btn primary', onclick: pickKind }, icon('plus'), t('conn.add')));
   return h('div', { class: 'cards' }, h('div', { class: 'card' }, state.upstreams.map((u) => {
     const k = kindOf(u.kind), n = state.devices.get(u.id);
-    const status = !u.available ? 'Not available on this gateway' : u.signedIn === false ? 'Signed out' : n instanceof Error ? n.message : Array.isArray(n) ? `${n.length} device${n.length === 1 ? '' : 's'}${n.some((d) => d.online) ? ` · ${n.filter((d) => d.online).length} online` : ''}` : 'Loading…';
+    const status = !u.available ? t('conn.unavailable') : u.signedIn === false ? t('conn.signedOut') : n instanceof Error ? n.message : Array.isArray(n) ? (n.length === 1 ? t('conn.devicesOne', { n: 1 }) : t('conn.devicesMany', { n: n.length })) + (n.some((d) => d.online) ? ' · ' + t('conn.online', { n: n.filter((d) => d.online).length }) : '') : t('common.loading');
     const mine = u.access === 'owner', manage = mine || u.access === 'manage';
-    const shareNote = mine ? (u.shares?.length ? `shared with ${u.shares.map((x) => (x.to === 'everyone' ? 'everyone' : x.to.slice(5)) + (x.role === 'manage' ? ' (manage)' : '')).join(', ')}` : '')
-      : `shared by ${u.owner}${u.access === 'manage' ? ' · you can manage' : ''}`;
-    return h('div', { class: 'row' }, h('div', { class: `kicon ${u.kind}` }, icon(KIND_ICON[u.kind] || 'plug')),
-      h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, [`${k?.label || u.kind} · ${status}`, shareNote].filter(Boolean).join(' · '))),
+    const shareNote = mine ? (u.shares?.length ? t('conn.sharedWith', { list: u.shares.map((x) => { const nm = x.to === 'everyone' ? t('conn.everyone') : x.to.slice(5); return x.role === 'manage' ? t('conn.withManage', { name: nm }) : nm; }).join(', ') }) : '')
+      : t('conn.sharedBy', { owner: u.owner }) + (u.access === 'manage' ? ' · ' + t('conn.youCanManage') : '');
+    return h('div', { class: 'row' }, h('div', { class: 'kicon mono' }, k?.monogram || u.kind),
+      h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, [`${k?.label || u.kind} · ${status}`, shareNote].filter(Boolean).join(' · ')), state.org.memos[u.id] && h('span', { class: 'memo' }, icon('note'), state.org.memos[u.id].split('\n')[0])),
       h('div', { class: 'acts' },
-        manage && k?.hasLogin && h('button', { class: 'btn sm' + (u.signedIn ? '' : ' primary'), onclick: () => qrLogin(u) }, u.signedIn ? 'Re-sign in' : 'Sign in'),
-        manage && k?.hasLogin && u.signedIn && h('button', { class: 'btn sm', onclick: () => signOutUpstream(u) }, 'Sign out'),
-        mine && h('button', { class: 'btn sm', onclick: () => shareUpstream(u) }, icon('share'), 'Share'),
-        manage && k && h('button', { class: 'btn sm', onclick: () => editUpstream(k, u) }, 'Edit'),
-        mine && h('button', { class: 'btn sm danger', onclick: () => removeUpstream(u) }, 'Remove')));
+        manage && k?.hasLogin && h('button', { class: 'btn sm' + (u.signedIn ? '' : ' primary'), onclick: () => qrLogin(u) }, u.signedIn ? t('conn.resignIn') : t('conn.signIn')),
+        manage && k?.hasLogin && u.signedIn && h('button', { class: 'btn sm', onclick: () => signOutUpstream(u) }, t('conn.signOut')),
+        h('button', { class: 'btn sm', title: t('org.memo'), onclick: () => memoDialog(u.id, u.name, t('org.memoHintConn')) }, icon('note')),
+        mine && h('button', { class: 'btn sm', onclick: () => shareUpstream(u) }, icon('share'), t('conn.share')),
+        manage && k && h('button', { class: 'btn sm', onclick: () => editUpstream(k, u) }, t('common.edit')),
+        mine && h('button', { class: 'btn sm danger', onclick: () => removeUpstream(u) }, t('common.remove'))));
   })));
 }
 
 function pickKind() {
-  dialog('Add a connection', h('div', { class: 'kindpick' }, [...state.kinds].sort(byKind).map((k) =>
-    h('button', { type: 'button', onclick: () => { $('#dlg').close(); setTimeout(() => addUpstream(k.kind), 0); } }, h('div', { class: `kicon ${k.kind}` }, icon(KIND_ICON[k.kind] || 'plug')), h('b', {}, k.label), h('span', {}, k.description || KIND_DESC[k.kind] || '')))), { wide: true });
+  dialog(t('conn.addTitle'), h('div', { class: 'kindpick' }, [...state.kinds].sort(byKind).map((k) =>
+    h('button', { type: 'button', onclick: () => { $('#dlg').close(); setTimeout(() => addUpstream(k.kind), 0); } }, h('div', { class: `kicon ${k.kind}` }, icon(KIND_ICON[k.kind] || 'plug')), h('b', {}, k.label), h('span', {}, k.description || KIND_DESC(k.kind) || '')))), { wide: true });
 }
 
 function fieldInput(f, value, editing) {
   const name = 'f_' + f.key;
   if (f.type === 'checkbox') return h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked: !!(value ?? f.default) }), f.label);
-  const ph = f.secret && editing ? 'Unchanged. Leave blank to keep.' : '';
+  if (f.type === 'select') return h('label', { class: 'field' }, f.label, h('select', { name }, (f.options || []).map((o) => h('option', { value: o.value, selected: (value ?? f.default) === o.value }, o.label))));
+  const ph = f.secret && editing ? t('field.unchanged') : '';
   const input = f.type === 'textarea'
     ? h('textarea', { name, placeholder: ph, spellcheck: 'false', required: f.required && !editing })
     : h('input', { name, type: f.type === 'password' ? 'password' : f.type === 'number' ? 'number' : 'text', placeholder: ph || (f.default ?? ''), autocomplete: 'off', spellcheck: 'false', required: f.required && !(f.secret && editing) });
@@ -349,21 +433,21 @@ function collect(k, fd) { const v = {}; for (const f of k.fields) v[f.key] = f.t
 
 function addUpstream(kind) {
   const k = kindOf(kind);
-  dialog(`Add ${k.label}`, [
-    h('label', { class: 'field' }, 'Name *', h('input', { name: 'name', required: true, autocomplete: 'off', placeholder: kind === 'uu' ? 'e.g. UU personal' : 'e.g. Office' })),
+  dialog(t('conn.addKind', { kind: k.label }), [
+    h('label', { class: 'field' }, t('common.name') + ' *', h('input', { name: 'name', required: true, autocomplete: 'off', placeholder: kind === 'uu' ? t('conn.phUu') : t('conn.phOther') })),
     ...k.fields.filter((f) => !(kind === 'uu' && f.key === 'name')).map((f) => fieldInput(f, undefined, false)),
-    k.hasLogin && h('p', { class: 'muted small' }, 'Next you will scan a QR code with the official app on your phone. Nothing is typed on this computer.'),
-  ], { submit: k.hasLogin ? 'Continue' : 'Add', onSubmit: async (fd) => {
+    k.hasLogin && h('p', { class: 'muted small' }, t('conn.qrNext')),
+  ], { submit: k.hasLogin ? t('common.continue') : t('common.add'), onSubmit: async (fd) => {
     const u = await api('upstreams', { method: 'POST', body: { kind, name: fd.get('name'), values: { ...collect(k, fd), ...(kind === 'uu' ? { name: fd.get('name') } : {}) } } });
     await loadUpstreams();
     if (k.hasLogin) setTimeout(() => qrLogin(u), 50);
   } });
 }
 function editUpstream(k, u) {
-  dialog(`Edit ${u.name}`, [
-    h('label', { class: 'field' }, 'Name', h('input', { name: 'name', value: u.name, autocomplete: 'off' })),
+  dialog(t('conn.editTitle', { name: u.name }), [
+    h('label', { class: 'field' }, t('common.name'), h('input', { name: 'name', value: u.name, autocomplete: 'off' })),
     ...k.fields.filter((f) => !(u.kind === 'uu' && f.key === 'name')).map((f) => fieldInput(f, u.config[f.key], true)),
-    u.secretsSet.length > 0 && h('p', { class: 'muted small' }, `Stored securely on the gateway: ${u.secretsSet.join(', ')}.`),
+    u.secretsSet.length > 0 && h('p', { class: 'muted small' }, t('conn.stored', { list: u.secretsSet.join(', ') })),
   ], { onSubmit: async (fd) => { await api(`upstreams/${u.id}`, { method: 'PUT', body: { name: fd.get('name'), values: collect(k, fd) } }); await loadUpstreams(); } });
 }
 async function shareUpstream(u) {
@@ -371,67 +455,129 @@ async function shareUpstream(u) {
   try { people = await api('directory'); } catch {}
   let shares = (u.shares || []).map((x) => ({ ...x }));
   const listEl = h('div', { class: 'sharelist' });
-  const label = (to) => (to === 'everyone' ? 'Everyone on this gateway' : to.slice(5));
+  const label = (to) => (to === 'everyone' ? t('share.everyone') : to.slice(5));
   const draw = () => listEl.replaceChildren(...(shares.length ? shares.map((x, i) => h('div', { class: 'row' },
     h('div', { class: 'avatar' }, x.to === 'everyone' ? '★' : x.to.slice(5, 6).toUpperCase()), h('div', { class: 'grow' }, h('b', {}, label(x.to))),
-    h('select', { onchange: (e) => { x.role = e.target.value; } }, h('option', { value: 'use', selected: x.role === 'use' }, 'Can use'), h('option', { value: 'manage', selected: x.role === 'manage' }, 'Can manage')),
-    h('button', { type: 'button', class: 'btn sm ghost', title: 'Stop sharing', onclick: () => { shares.splice(i, 1); draw(); } }, '×')))
-    : [h('p', { class: 'muted small' }, 'Only you can use this connection.')]));
-  const pick = h('select', {}, h('option', { value: '' }, 'Add a person…'), h('option', { value: 'everyone' }, 'Everyone on this gateway'), people.map((n) => h('option', { value: 'user:' + n }, n)));
+    h('select', { onchange: (e) => { x.role = e.target.value; } }, h('option', { value: 'use', selected: x.role === 'use' }, t('share.canUse')), h('option', { value: 'manage', selected: x.role === 'manage' }, t('share.canManage'))),
+    h('button', { type: 'button', class: 'btn sm ghost', title: t('share.stop'), onclick: () => { shares.splice(i, 1); draw(); } }, '×')))
+    : [h('p', { class: 'muted small' }, t('share.onlyYou'))]));
+  const pick = h('select', {}, h('option', { value: '' }, t('share.addPerson')), h('option', { value: 'everyone' }, t('share.everyone')), people.map((n) => h('option', { value: 'user:' + n }, n)));
   pick.addEventListener('change', () => { if (pick.value && !shares.some((x) => x.to === pick.value)) { shares.push({ to: pick.value, role: 'use' }); draw(); } pick.value = ''; });
   draw();
-  dialog(`Share “${u.name}”`, [
-    h('p', { class: 'muted small' }, 'People you share with connect using the credentials stored here, without ever seeing them. “Can manage” also lets them edit settings and sign the account in again. Only you can delete it or change sharing.'),
+  dialog(t('share.title', { name: u.name }), [
+    h('p', { class: 'muted small' }, t('share.desc')),
     listEl, h('div', { style: 'margin-top:10px' }, pick),
-    u.kind === 'uu' && h('p', { class: 'muted small' }, 'Note: free UU accounts allow one remote session at a time, across everyone sharing it.'),
-  ], { submit: 'Save', onSubmit: async () => { await api(`upstreams/${u.id}/shares`, { method: 'PUT', body: { shares } }); toast('Sharing updated'); loadUpstreams(); } });
+    u.kind === 'uu' && h('p', { class: 'muted small' }, t('share.uuNote')),
+  ], { submit: t('common.save'), onSubmit: async () => { await api(`upstreams/${u.id}/shares`, { method: 'PUT', body: { shares } }); toast(t('share.updated')); loadUpstreams(); } });
 }
 
-async function removeUpstream(u) { if (!confirm(`Remove “${u.name}”? Its stored credentials are deleted.`)) return; await api(`upstreams/${u.id}`, { method: 'DELETE' }); toast(`Removed ${u.name}`); loadUpstreams(); }
-async function signOutUpstream(u) { if (!confirm(`Sign “${u.name}” out? Its tokens are deleted from the gateway.`)) return; await api(`upstreams/${u.id}/login/logout`, { method: 'POST' }); loadUpstreams(); }
+async function removeUpstream(u) { if (!confirm(t('conn.removeConfirm', { name: u.name }))) return; await api(`upstreams/${u.id}`, { method: 'DELETE' }); toast(t('conn.removed', { name: u.name })); loadUpstreams(); }
+async function signOutUpstream(u) { if (!confirm(t('conn.signOutConfirm', { name: u.name }))) return; await api(`upstreams/${u.id}/login/logout`, { method: 'POST' }); loadUpstreams(); }
 
 async function qrLogin(u) {
   let stop = false;
-  const img = h('img', { class: 'qr', alt: 'Sign-in QR code', style: 'opacity:.25' });
-  const msg = h('p', { class: 'muted' }, 'Requesting a QR code…');
-  dialog(`Sign in to ${u.name}`, h('div', { class: 'qrwrap' }, img, msg, h('p', { class: 'muted small' }, 'Open the UU Remote app → scan → confirm on the phone.')), { cancel: 'Close', onClose: () => { stop = true; } });
+  const img = h('img', { class: 'qr', alt: t('qr.alt'), style: 'opacity:.25' });
+  const msg = h('p', { class: 'muted' }, t('qr.requesting'));
+  dialog(t('qr.title', { name: u.name }), h('div', { class: 'qrwrap' }, img, msg, h('p', { class: 'muted small' }, t('qr.hint'))), { cancel: t('common.close'), onClose: () => { stop = true; } });
   try {
     const { loginId, qrDataUrl } = await api(`upstreams/${u.id}/login/start`, { method: 'POST', body: {} });
-    img.src = qrDataUrl; img.style.opacity = 1; msg.textContent = 'Waiting for you to scan…';
+    img.src = qrDataUrl; img.style.opacity = 1; msg.textContent = t('qr.waiting');
     while (!stop) {
       await new Promise((r) => setTimeout(r, 2000));
       if (stop) break;
       const r = await api(`upstreams/${u.id}/login/poll`, { method: 'POST', body: { loginId } });
-      if (r.status === 'scanned') msg.textContent = 'Scanned. Confirm on your phone…';
-      if (r.status === 'done') { stop = true; $('#dlg').close(); toast(`${u.name} signed in`); loadUpstreams(); break; }
-      if (r.status === 'expired' || r.status === 'error') { msg.textContent = r.message || 'The code expired. Close and try again.'; img.style.opacity = .2; break; }
+      if (r.status === 'scanned') msg.textContent = t('qr.scanned');
+      if (r.status === 'done') { stop = true; $('#dlg').close(); toast(t('qr.done', { name: u.name })); loadUpstreams(); break; }
+      if (r.status === 'expired' || r.status === 'error') { msg.textContent = r.message || t('qr.expired'); img.style.opacity = .2; break; }
     }
   } catch (e) { msg.textContent = e.message; }
 }
 
+// ---------------- themes ----------------
+const THEMES = [
+  ['system', 'System', '#1c212c', '#f3f5f9', '#22c993'], ['light', 'Light', '#ffffff', '#f3f5f9', '#10a877'], ['dark', 'Dark', '#161a23', '#0b0d12', '#22c993'],
+  ['midnight', 'Midnight', '#111a33', '#070b18', '#6c8cff'], ['nord', 'Nord', '#3b4252', '#2e3440', '#88c0d0'], ['paper', 'Paper', '#fbf8f1', '#f6f1e7', '#b5651d'], ['contrast', 'High contrast', '#0a0a0a', '#000000', '#ffd400'],
+];
+function applyTheme(theme) {
+  if (!theme || theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = theme;
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg || '#0b0d12');
+}
+
 // ---------------- security ----------------
-const when = (t) => (t ? new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
+const when = (ts) => (ts ? new Date(ts).toLocaleDateString(lang(), { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
 async function loadSecurity() {
   const el = $('#security'); if (!el) return;
   let a;
   try { a = await api('account'); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
   const guard = async (fn) => { try { await fn(); loadSecurity(); } catch (e) { toast(e.data?.reauth ? e.message : e.data?.error || passkeyErr(e), true); } };
   el.replaceChildren(h('div', { class: 'cards' },
-    !a.fresh && h('div', { class: 'card', style: 'border-color:color-mix(in srgb,var(--warn) 45%,transparent)' }, h('b', {}, 'Changes need a recent sign-in.'), h('p', { class: 'desc', style: 'margin:4px 0 0' }, 'For safety, sign out and back in to add or remove sign-in methods.')),
-    h('div', { class: 'card' }, h('h3', {}, 'Passkeys'), h('p', { class: 'desc' }, 'Recommended. On a shared computer, pick “use a phone or tablet” and scan the QR with your phone; nothing is typed here.'),
-      a.passkeys.map((k) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('key')), h('div', { class: 'grow' }, h('b', {}, k.name), h('span', {}, `Added ${when(k.createdAt)} · last used ${when(k.lastUsed)}${k.synced ? ' · synced' : ''}`)),
-        h('div', { class: 'acts' }, h('button', { class: 'btn sm danger', onclick: () => confirm(`Remove “${k.name}”?`) && guard(() => api(`account/passkeys/${encodeURIComponent(k.id)}`, { method: 'DELETE' })) }, 'Remove')))),
-      h('div', { class: 'row' }, h('button', { class: 'btn primary sm', disabled: !passkeysSupported(), onclick: () => guard(async () => { await addPasskey(); toast('Passkey added'); }) }, icon('plus'), 'Add a passkey'))),
-    h('div', { class: 'card' }, h('h3', {}, 'Google'), h('p', { class: 'desc' }, a.googleAvailable ? 'Sign in with a linked Google account. Each sign-in asks which account to use.' : 'Not turned on for this gateway. An admin can set it up under Admin.'),
-      a.google.map((g) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('google')), h('div', { class: 'grow' }, h('b', {}, g.email), h('span', {}, `Linked ${when(g.linkedAt)} · last used ${when(g.lastUsed)}`)),
-        h('div', { class: 'acts' }, h('button', { class: 'btn sm danger', onclick: () => confirm(`Unlink ${g.email}?`) && guard(() => api(`account/google/${encodeURIComponent(g.sub)}`, { method: 'DELETE' })) }, 'Unlink')))),
-      a.googleAvailable && h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: !a.fresh, onclick: () => { location.href = '/auth/google?mode=link'; } }, icon('google'), 'Link a Google account'))),
-    h('div', { class: 'card' }, h('h3', {}, 'Password + authenticator code'), h('p', { class: 'desc' }, 'A fallback. Avoid typing it on computers you do not trust.'),
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', {}, a.password ? 'On' : 'Off')),
-        h('div', { class: 'acts' }, h('button', { class: 'btn sm', onclick: () => setPassword().then((ok) => ok && loadSecurity()) }, a.password ? 'Change' : 'Set up'),
-          a.password && h('button', { class: 'btn sm danger', onclick: () => confirm('Turn off password sign-in?') && guard(() => api('account/password', { method: 'DELETE' })) }, 'Turn off')))),
-    h('div', { class: 'card' }, h('h3', {}, 'Sessions'), h('p', { class: 'desc' }, 'Lost track of a shared computer? End every session of your account everywhere.'),
-      h('button', { class: 'btn sm danger', onclick: () => logout(true) }, 'Sign out everywhere'))));
+    !a.fresh && h('div', { class: 'card', style: 'border-color:color-mix(in srgb,var(--warn) 45%,transparent)' }, h('b', {}, t('sec.freshTitle')), h('p', { class: 'desc', style: 'margin:4px 0 0' }, t('sec.freshDesc'))),
+    h('div', { class: 'card' }, h('h3', {}, t('sec.passkeys')), h('p', { class: 'desc' }, t('sec.passkeysDesc')),
+      a.passkeys.map((k) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('key')), h('div', { class: 'grow' }, h('b', {}, k.name), h('span', {}, t('sec.passkeyMeta', { added: when(k.createdAt), used: when(k.lastUsed) }) + (k.synced ? ' · ' + t('sec.synced') : ''))),
+        h('div', { class: 'acts' }, h('button', { class: 'btn sm danger', onclick: () => confirm(t('sec.removeConfirm', { name: k.name })) && guard(() => api(`account/passkeys/${encodeURIComponent(k.id)}`, { method: 'DELETE' })) }, t('common.remove'))))),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary sm', disabled: !passkeysSupported(), onclick: () => guard(async () => { await addPasskey(); toast(t('sec.passkeyAdded')); }) }, icon('plus'), t('passkey.add')))),
+    h('div', { class: 'card' }, h('h3', {}, t('sec.google')), h('p', { class: 'desc' }, a.googleAvailable ? t('sec.googleOn') : t('sec.googleOff')),
+      a.google.map((g) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('google')), h('div', { class: 'grow' }, h('b', {}, g.email), h('span', {}, t('sec.googleMeta', { linked: when(g.linkedAt), used: when(g.lastUsed) }))),
+        h('div', { class: 'acts' }, h('button', { class: 'btn sm danger', onclick: () => confirm(t('sec.unlinkConfirm', { email: g.email })) && guard(() => api(`account/google/${encodeURIComponent(g.sub)}`, { method: 'DELETE' })) }, t('sec.unlink'))))),
+      a.googleAvailable && h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: !a.fresh, onclick: () => { location.href = '/auth/google?mode=link'; } }, icon('google'), t('google.link')))),
+    h('div', { class: 'card' }, h('h3', {}, t('sec.password')), h('p', { class: 'desc' }, t('sec.passwordDesc')),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', {}, a.password ? t('common.on') : t('common.off'))),
+        h('div', { class: 'acts' }, h('button', { class: 'btn sm', onclick: () => setPassword().then((ok) => ok && loadSecurity()) }, a.password ? t('sec.change') : t('sec.setUp')),
+          a.password && h('button', { class: 'btn sm danger', onclick: () => confirm(t('sec.pwOffConfirm')) && guard(() => api('account/password', { method: 'DELETE' })) }, t('common.turnOff'))))),
+    h('div', { class: 'card' }, h('h3', {}, t('sec.appearance')), h('p', { class: 'desc' }, t('sec.appearanceDesc')),
+      h('div', { class: 'themes' }, THEMES.map(([id, label, panel, bg, accent]) => h('button', { type: 'button', class: 'theme' + ((state.prefs?.theme || 'system') === id ? ' on' : ''),
+        onclick: async () => { applyTheme(id); state.prefs = await api('prefs', { method: 'PUT', body: { theme: id } }); loadSecurity(); } },
+        h('div', { class: 'sw', style: `--sw-accent:${accent}` }, h('i', { style: `background:${id === 'system' ? 'linear-gradient(135deg,#161a23 50%,#ffffff 50%)' : panel}` }), h('i', { style: `background:${id === 'system' ? 'linear-gradient(135deg,#0b0d12 50%,#f3f5f9 50%)' : bg}` })), h('b', {}, t('theme.' + id))))),
+      h('label', { class: 'field', style: 'margin:14px 0 0;max-width:260px' }, t('sec.language'),
+        h('select', { name: 'lang', onchange: async (e) => { const v = e.target.value; setLang(v); state.prefs = await api('prefs', { method: 'PUT', body: { lang: v } }); renderShell(); loadSecurity(); } },
+          LANGS.map(([code, name]) => h('option', { value: code, selected: (state.prefs?.lang || 'auto') === code }, code === 'auto' ? t('lang.auto') : name))))),
+    h('div', { class: 'card', id: 'agentcard' }, h('h3', {}, t('agents.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
+    h('div', { class: 'card' }, h('h3', {}, t('sec.sessions')), h('p', { class: 'desc' }, t('sec.sessionsDesc')),
+      h('button', { class: 'btn sm danger', onclick: () => logout(true) }, t('sec.signOutAll')))));
+  loadAgents();
+}
+
+async function loadAgents() {
+  const card = $('#agentcard'); if (!card) return;
+  let data, log;
+  try { [data, log] = await Promise.all([api('agents/tokens'), api('agents/audit')]); } catch (e) { card.replaceChildren(h('h3', {}, t('agents.title')), h('p', { class: 'desc' }, e.message)); return; }
+  const names = new Map(state.upstreams.map((u) => [u.id, u.name]));
+  const endpoint = `${location.origin}/mcp`;
+  const ago = (ts) => (ts ? new Date(ts).toLocaleString(lang()) : t('agents.never'));
+  card.replaceChildren(...[h('h3', {}, t('agents.title')),
+    h('p', { class: 'desc' }, t('agents.desc')),
+    h('div', { class: 'codeline' }, endpoint),
+    data.tokens.map((tk) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('agent')),
+      h('div', { class: 'grow' }, h('b', {}, tk.name, ' ', tk.expired && h('span', { class: 'chip warn' }, t('agents.expired'))),
+        h('span', {}, [tk.perms.join(' · '), tk.connections.map((id) => names.get(id) || t('agents.removed')).join(', ') || t('agents.noConns'), t('agents.lastUsed', { when: ago(tk.lastUsed) }), t('agents.expires', { date: new Date(tk.expires).toLocaleDateString(lang()) })].join(' · '))),
+      h('div', { class: 'acts' }, h('button', { class: 'btn sm danger', onclick: async () => { if (confirm(t('agents.revokeConfirm', { name: tk.name }))) { await api(`agents/tokens/${tk.id}`, { method: 'DELETE' }); loadAgents(); } } }, t('agents.revoke'))))),
+    h('div', { class: 'row' }, h('button', { class: 'btn sm primary', disabled: state.me.publicMode, title: state.me.publicMode ? t('agents.ownDevice') : '', onclick: () => newToken(data.perms) }, icon('plus'), t('agents.new')),
+      state.me.publicMode && h('span', { class: 'muted small' }, t('agents.notShared'))),
+    log.length > 0 && h('div', { class: 'audit' }, h('h3', { style: 'margin-top:14px;font-size:13px' }, t('agents.activity')),
+      log.slice(0, 25).map((e) => h('div', { class: 'row' }, h('span', { class: e.ok ? 'ok' : 'bad' }, e.ok ? '✓' : '✕'),
+        h('div', { class: 'grow' }, h('b', { class: 'mono' }, e.tool), h('span', {}, [e.detail, e.connection && (names.get(e.connection) || e.connection), e.owner && e.owner !== state.me.user && t('agents.owner', { owner: e.owner })].filter(Boolean).join(' · '))),
+        h('span', { class: 'muted' }, new Date(e.at).toLocaleTimeString(lang())))))].flat().filter(Boolean));
+}
+
+function newToken(perms) {
+  const eligible = state.upstreams.filter((u) => (kindOf(u.kind) || {}).kind);
+  dialog(t('agents.new'), [
+    h('label', { class: 'field' }, t('common.name'), h('input', { name: 'name', required: true, placeholder: t('agents.namePh'), autocomplete: 'off' })),
+    h('div', { class: 'field' }, t('agents.conns'), h('div', { class: 'checks' }, eligible.length ? eligible.map((u) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'c', value: u.id }), `${u.name} `, h('span', { class: 'muted small' }, `${kindOf(u.kind)?.label || u.kind}${u.access !== 'owner' ? ' · ' + t('conn.sharedBy', { owner: u.owner }) : ''}`))) : h('span', { class: 'muted small' }, t('agents.noConnsYet')))),
+    h('div', { class: 'field' }, t('agents.perms'), h('div', { class: 'checks' }, Object.entries(perms).map(([k, d]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'p', value: k, checked: k === 'read' }), h('b', {}, k), ' ', h('span', { class: 'muted small' }, d))))),
+    h('label', { class: 'field' }, t('agents.days'), h('input', { name: 'days', type: 'number', min: '1', max: '365', value: '30' })),
+    h('p', { class: 'muted small' }, t('agents.sshNote')),
+  ], { submit: t('common.create'), onSubmit: async (fd) => {
+    const tk = await api('agents/tokens', { method: 'POST', body: { name: fd.get('name'), connections: fd.getAll('c'), perms: fd.getAll('p'), days: fd.get('days') } });
+    const cmd = `claude mcp add --transport http webdesk ${location.origin}/mcp --header "Authorization: Bearer ${tk.token}"`;
+    setTimeout(() => dialog(t('agents.created'), [
+      h('p', { class: 'muted' }, t('agents.copyNow')),
+      h('div', { class: 'tokbox' }, h('b', {}, t('agents.token')), h('code', {}, tk.token), h('b', {}, 'Claude Code'), h('code', {}, cmd),
+        h('b', {}, t('agents.anyClient')), h('code', {}, `URL ${location.origin}/mcp · header Authorization: Bearer ${tk.token}`)),
+      h('div', { class: 'acts', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn sm', onclick: () => copy(tk.token) }, t('agents.copyToken')), h('button', { type: 'button', class: 'btn sm', onclick: () => copy(cmd) }, t('agents.copyCmd'))),
+    ], { cancel: t('common.done'), onClose: () => loadAgents() }), 0);
+  } });
 }
 
 // ---------------- admin ----------------
@@ -439,72 +585,74 @@ async function loadAdmin() {
   const el = $('#admin'); if (!el) return;
   let users, st, pls;
   try { [users, st, pls] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
-  const methods = (m) => [m.passkeys && `${m.passkeys} passkey${m.passkeys > 1 ? 's' : ''}`, m.google && 'Google', m.password && 'password'].filter(Boolean).join(' · ') || 'no sign-in method yet';
+  const methods = (m) => [m.passkeys && (m.passkeys > 1 ? t('admin.passkeysMany', { n: m.passkeys }) : t('admin.passkeysOne', { n: m.passkeys })), m.google && 'Google', m.password && t('admin.password')].filter(Boolean).join(' · ') || t('admin.noMethod');
   el.replaceChildren(h('div', { class: 'cards' },
-    h('div', { class: 'card' }, h('h3', {}, 'Users'), h('p', { class: 'desc' }, 'Invite people with a one-time link (valid 72 hours). They add their own passkey or Google account.'),
-      users.map((u) => h('div', { class: 'row' }, h('div', { class: 'avatar' }, u.name.slice(0, 1).toUpperCase()), h('div', { class: 'grow' }, h('b', {}, u.name, ' ', u.role === 'admin' && h('span', { class: 'chip' }, 'admin')), h('span', {}, methods(u.methods))),
-        h('div', { class: 'acts' }, h('button', { class: 'btn sm', title: 'Send a new link to regain access', onclick: () => invite(u.name, u.role, true) }, 'Recovery link'),
-          u.name !== state.me.user && h('button', { class: 'btn sm danger', onclick: async () => { if (confirm(`Remove ${u.name} and all their connections?`)) { await api(`admin/users/${encodeURIComponent(u.name)}`, { method: 'DELETE' }); loadAdmin(); } } }, 'Remove')))),
-      h('div', { class: 'row' }, h('button', { class: 'btn primary sm', onclick: () => invite() }, icon('plus'), 'Invite user'))),
-    h('div', { class: 'card' }, h('h3', {}, 'Google sign-in'), h('p', { class: 'desc' }, 'Create an OAuth client (type “Web application”) in Google Cloud Console → APIs & Services → Credentials, and add this redirect URI:'),
-      h('div', { class: 'linkbox' }, h('input', { readonly: true, value: st.redirectUri }), h('button', { class: 'btn sm', onclick: () => copy(st.redirectUri) }, 'Copy')),
-      st.googleFromEnv ? h('p', { class: 'desc', style: 'margin-top:12px' }, 'Configured by environment variables.') :
-        h('form', { onsubmit: async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('admin/settings', { method: 'PUT', body: { googleClientId: f.get('id'), googleClientSecret: f.get('secret') } }); toast('Google sign-in saved'); state.methods.google = !!f.get('id'); loadAdmin(); } catch (x) { toast(x.message, true); } } },
-          h('label', { class: 'field' }, 'Client ID', h('input', { name: 'id', value: st.googleClientId, autocomplete: 'off', spellcheck: 'false' })),
-          h('label', { class: 'field' }, 'Client secret', h('input', { name: 'secret', type: 'password', placeholder: st.googleSecretSet ? 'Saved. Leave blank to keep.' : '', autocomplete: 'off' })),
-          h('button', { class: 'btn primary sm', type: 'submit' }, 'Save'))),
-    h('div', { class: 'card' }, h('h3', {}, 'Plugins'), h('p', { class: 'desc' }, 'Every protocol is a plugin. Drop more into /data/plugins and restart; see PLUGINS.md. Turning one off hides its connections at once.'),
+    h('div', { class: 'card' }, h('h3', {}, t('admin.users')), h('p', { class: 'desc' }, t('admin.usersDesc')),
+      users.map((u) => h('div', { class: 'row' }, h('div', { class: 'avatar' }, u.name.slice(0, 1).toUpperCase()), h('div', { class: 'grow' }, h('b', {}, u.name, ' ', u.role === 'admin' && h('span', { class: 'chip' }, t('admin.admin'))), h('span', {}, methods(u.methods))),
+        h('div', { class: 'acts' }, h('button', { class: 'btn sm', title: t('admin.recoveryTitle'), onclick: () => invite(u.name, u.role, true) }, t('admin.recovery')),
+          u.name !== state.me.user && h('button', { class: 'btn sm danger', onclick: async () => { if (confirm(t('admin.removeConfirm', { name: u.name }))) { await api(`admin/users/${encodeURIComponent(u.name)}`, { method: 'DELETE' }); loadAdmin(); } } }, t('common.remove'))))),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary sm', onclick: () => invite() }, icon('plus'), t('admin.invite')))),
+    h('div', { class: 'card' }, h('h3', {}, t('admin.google')), h('p', { class: 'desc' }, t('admin.googleDesc')),
+      h('div', { class: 'linkbox' }, h('input', { readonly: true, value: st.redirectUri }), h('button', { class: 'btn sm', onclick: () => copy(st.redirectUri) }, t('common.copy'))),
+      st.googleFromEnv ? h('p', { class: 'desc', style: 'margin-top:12px' }, t('admin.googleEnv')) :
+        h('form', { onsubmit: async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('admin/settings', { method: 'PUT', body: { googleClientId: f.get('id'), googleClientSecret: f.get('secret') } }); toast(t('admin.googleSaved')); state.methods.google = !!f.get('id'); loadAdmin(); } catch (x) { toast(x.message, true); } } },
+          h('label', { class: 'field' }, t('admin.clientId'), h('input', { name: 'id', value: st.googleClientId, autocomplete: 'off', spellcheck: 'false' })),
+          h('label', { class: 'field' }, t('admin.clientSecret'), h('input', { name: 'secret', type: 'password', placeholder: st.googleSecretSet ? t('admin.secretSaved') : '', autocomplete: 'off' })),
+          h('button', { class: 'btn primary sm', type: 'submit' }, t('common.save')))),
+    h('div', { class: 'card' }, h('h3', {}, t('admin.plugins')), h('p', { class: 'desc' }, t('admin.pluginsDesc')),
       pls.map((p) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('plug')),
-        h('div', { class: 'grow' }, h('b', {}, p.name, ' ', h('span', { class: 'muted small' }, p.version), ' ', !p.builtin && h('span', { class: 'chip' }, 'external'), p.error && h('span', { class: 'chip warn' }, 'failed')),
-          h('span', {}, p.error || [p.description, p.protocols.length && `protocols: ${p.protocols.join(', ')}`, p.license].filter(Boolean).join(' · '))),
+        h('div', { class: 'grow' }, h('b', {}, p.name, ' ', h('span', { class: 'muted small' }, p.version), ' ', !p.builtin && h('span', { class: 'chip' }, t('admin.external')), p.error && h('span', { class: 'chip warn' }, t('admin.failed'))),
+          h('span', {}, p.error || [p.description, p.protocols.length && t('admin.protocols', { list: p.protocols.join(', ') }), p.license].filter(Boolean).join(' · '))),
         h('div', { class: 'acts' },
-          p.settings && h('button', { class: 'btn sm', onclick: () => pluginSettings(p) }, 'Settings'),
-          !p.error && h('button', { class: 'btn sm' + (p.enabled ? ' danger' : ''), onclick: async () => { await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { enabled: !p.enabled } }); state.kinds = await api('kinds'); loadAdmin(); } }, p.enabled ? 'Turn off' : 'Turn on')))))));
+          p.settings && h('button', { class: 'btn sm', onclick: () => pluginSettings(p) }, t('admin.settings')),
+          !p.error && h('button', { class: 'btn sm' + (p.enabled ? ' danger' : ''), onclick: async () => { await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { enabled: !p.enabled } }); state.kinds = await api('kinds'); loadAdmin(); } }, p.enabled ? t('common.turnOff') : t('common.turnOn'))))))));
 }
 function pluginSettings(p) {
-  dialog(`${p.name} settings`, p.settings.map((f) => fieldInput(f, p.values?.[f.key], p.secretsSet.includes(f.key))),
-    { onSubmit: async (fd) => { const values = {}; for (const f of p.settings) values[f.key] = f.type === 'checkbox' ? fd.get('f_' + f.key) === 'on' : fd.get('f_' + f.key) ?? ''; await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { values } }); toast('Saved'); loadAdmin(); } });
+  dialog(t('admin.pluginSettings', { name: p.name }), p.settings.map((f) => fieldInput(f, p.values?.[f.key], p.secretsSet.includes(f.key))),
+    { onSubmit: async (fd) => { const values = {}; for (const f of p.settings) values[f.key] = f.type === 'checkbox' ? fd.get('f_' + f.key) === 'on' : fd.get('f_' + f.key) ?? ''; await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { values } }); toast(t('common.saved')); loadAdmin(); } });
 }
 function invite(name = '', role = 'user', recover = false) {
-  dialog(recover ? `Recovery link for ${name}` : 'Invite a user', [
-    h('label', { class: 'field' }, 'User name', h('input', { name: 'name', value: name, required: true, readonly: recover, autocomplete: 'off', spellcheck: 'false', placeholder: 'e.g. alice' })),
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'admin', checked: role === 'admin' }), 'Admin (can invite users and change gateway settings)'),
-  ], { submit: 'Create link', onSubmit: async (fd) => {
+  dialog(recover ? t('admin.recoveryFor', { name }) : t('admin.inviteTitle'), [
+    h('label', { class: 'field' }, t('admin.userName'), h('input', { name: 'name', value: name, required: true, readonly: recover, autocomplete: 'off', spellcheck: 'false', placeholder: t('admin.userPh') })),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'admin', checked: role === 'admin' }), t('admin.adminCheck')),
+  ], { submit: t('admin.createLink'), onSubmit: async (fd) => {
     const r = await api('admin/users', { method: 'POST', body: { name: fd.get('name'), role: fd.get('admin') === 'on' ? 'admin' : 'user', recover } });
-    setTimeout(() => dialog('Invite link', [h('p', { class: 'muted' }, `Send this to ${fd.get('name')}. It works once and expires in ${r.expiresInHours} hours.`),
-      h('div', { class: 'linkbox' }, h('input', { readonly: true, value: r.link }), h('button', { type: 'button', class: 'btn sm', onclick: () => copy(r.link) }, 'Copy'))], { cancel: 'Done' }), 0);
+    setTimeout(() => dialog(t('admin.inviteLink'), [h('p', { class: 'muted' }, t('admin.sendThis', { name: fd.get('name'), hours: r.expiresInHours })),
+      h('div', { class: 'linkbox' }, h('input', { readonly: true, value: r.link }), h('button', { type: 'button', class: 'btn sm', onclick: () => copy(r.link) }, t('common.copy')))], { cancel: t('common.done') }), 0);
     loadAdmin();
   } });
 }
-function copy(t) { navigator.clipboard?.writeText(t).then(() => toast('Copied'), () => toast('Copy failed. Select and copy manually.', true)); }
+function copy(text) { navigator.clipboard?.writeText(text).then(() => toast(t('common.copied')), () => toast(t('common.copyFailed'), true)); }
 
 // ---------------- sessions ----------------
 async function openSession(u, d, mode = '') {
   const key = `s:${u.id}:${d.id}:${mode}`;
   if (state.sessions.has(key)) return go(key);
   const stage = h('div', { class: 'stage' });
-  const ovText = h('div', {}, `Connecting to ${d.name}…`);
-  const overlay = h('div', { class: 'overlay' }, h('div', {}, h('div', { class: 'spin' }), ovText, h('div', { class: 'muted small', style: 'margin-top:6px' }, `via ${u.name}`)));
+  const ovText = h('div', {}, t('sess.connecting', { name: d.name }));
+  const overlay = h('div', { class: 'overlay' }, h('div', {}, h('div', { class: 'spin' }), ovText, h('div', { class: 'muted small', style: 'margin-top:6px' }, t('sess.via', { name: u.name }))));
   const stat = h('span', { class: 'stat' });
   const btn = (ic, label, title, fn, cls = '') => h('button', { title, onclick: fn, class: cls }, icon(ic), label && h('span', {}, label));
-  const cadBtn = btn('cad', '', 'Send Ctrl+Alt+Del', () => handle?.ctrlAltDel?.());
+  const cadBtn = btn('cad', '', t('sess.cad'), () => handle?.ctrlAltDel?.());
   const kbd = softKeyboard(() => handle);
-  const kbdBtn = btn('keyboard', '', 'Keyboard', () => kbd.toggle());
+  const kbdBtn = btn('keyboard', '', t('sess.keyboard'), () => kbd.toggle());
   kbdBtn.hidden = true;
   const capsule = h('div', { class: 'capsule tucked' },
-    btn('back', '', 'Back to devices (keeps the session open)', () => go('devices')),
+    btn('back', '', t('sess.back'), () => go('devices')),
     h('span', { class: 'sep' }), stat,
     cadBtn, kbdBtn,
-    btn('expand', '', 'Fullscreen', () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())),
+    btn('expand', '', t('sess.fullscreen'), () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())),
     h('span', { class: 'sep' }),
-    btn('x', 'End', 'Disconnect', () => sess.close(), 'end'));
+    btn('x', t('sess.end'), t('sess.disconnect'), () => sess.close(), 'end'));
   const el = h('section', { class: 'session' + (mode && mode !== 'desktop' ? ' term' : '') + (mode === 'files' ? ' files' : '') }, stage, overlay, capsule, kbd.el);
-  let handle = null, statTimer = null;
+  let handle = null, statTimer = null, snapTimer = null;
+  // Remote desktops: keep a small snapshot of the screen for the device card (every minute and on close).
+  const takeSnapshot = () => { if (mode && mode !== 'desktop') return; const img = snapshotOf(handle, stage); if (img) { state.thumbs[orgKey(u, d)] = { at: Date.now(), image: img }; api(`thumbs/${u.id}/${encodeURIComponent(d.id)}`, { method: 'POST', body: { image: img }, bg: true }).catch(() => {}); } };
   const sess = {
     el, title: mode && mode !== 'desktop' ? `${d.name} · ${(kindOf(u.kind)?.actions || []).find((x) => x.id === mode)?.label.toLowerCase() || mode}` : d.name, mode,
     focus() { handle?.focus?.(); },
     close() {
-      clearInterval(statTimer); kbd.dispose();
+      clearInterval(statTimer); clearInterval(snapTimer); takeSnapshot(); kbd.dispose();
       try { handle?.dispose(); } catch {}
       handle = null; el.remove(); state.sessions.delete(key);
       if (state.view === key) state.view = 'devices';
@@ -519,9 +667,10 @@ async function openSession(u, d, mode = '') {
     const { viewer, viewerConfig, upstream } = await api(`upstreams/${u.id}/devices/${encodeURIComponent(d.id)}/viewer${mode ? '?mode=' + mode : ''}`);
     const mod = await import(viewer); // a URL under /plugins/<id>/
     const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/session/${u.id}/${encodeURIComponent(d.id)}`;
+    snapTimer = setInterval(takeSnapshot, 60_000); setTimeout(takeSnapshot, 8000);
     handle = await mod.mount(stage, { upstream, device: d, viewerConfig, wsUrl, publicMode: state.me.publicMode,
-      onStatus: (t) => { overlay.hidden = !t; ovText.textContent = t || ''; },
-      onClose: (why) => { overlay.hidden = false; overlay.classList.add('failed'); ovText.textContent = why || 'Disconnected.'; if (!overlay.querySelector('.btn')) overlay.firstChild.append(h('button', { class: 'btn', onclick: () => sess.close() }, 'Close')); } });
+      onStatus: (s) => { overlay.hidden = !s; ovText.textContent = s || ''; },
+      onClose: (why) => { overlay.hidden = false; overlay.classList.add('failed'); ovText.textContent = why || t('sess.disconnected'); if (!overlay.querySelector('.btn')) overlay.firstChild.append(h('button', { class: 'btn', onclick: () => sess.close() }, t('common.close'))); } });
     cadBtn.hidden = !handle?.ctrlAltDel;
     kbdBtn.hidden = !(matchMedia('(pointer: coarse)').matches && (handle?.typeText || handle?.keyTarget));
     if (handle?.stats) {
@@ -533,7 +682,7 @@ async function openSession(u, d, mode = '') {
         stat.replaceChildren(s.route ? h('b', {}, s.route) : '', s.rttMs != null ? ` ${s.rttMs} ms` : '', s.fps != null ? ` · ${Math.round(s.fps)} fps` : '', mbps ? ` · ${mbps.toFixed(1)} Mb/s` : '', s.width ? ` · ${s.width}×${s.height}` : '');
       }, 1000);
     } else stat.textContent = kindOf(u.kind)?.label || '';
-  } catch (e) { overlay.classList.add('failed'); ovText.textContent = 'Could not connect: ' + e.message; }
+  } catch (e) { overlay.classList.add('failed'); ovText.textContent = t('sess.failed', { msg: e.message }); }
 }
 
 // ---------------- soft keyboard for desktop sessions on phones ----------------
@@ -556,7 +705,7 @@ function synth(target, code, key, shift) {
   if (shift) fire('keyup', 'ShiftLeft', 'Shift');
 }
 function softKeyboard(getHandle) {
-  const ta = h('textarea', { class: 'softkbd', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Type into the remote computer' });
+  const ta = h('textarea', { class: 'softkbd', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': t('sess.typeRemote') });
   const type = (text) => {
     const hd = getHandle(); if (!hd) return;
     if (hd.typeText) return hd.typeText(text);
@@ -572,10 +721,25 @@ function softKeyboard(getHandle) {
   return { el: ta, toggle() { if (document.activeElement === ta) ta.blur(); else ta.focus(); }, dispose() { ta.blur(); ta.remove(); } };
 }
 
+function snapshotOf(handle, stage) {
+  try {
+    let src = handle?.snapshot?.() || null, w, hgt;
+    const v = stage.querySelector('video');
+    if (!src && v && v.videoWidth) src = v;
+    if (!src) return null;
+    w = src.videoWidth || src.width; hgt = src.videoHeight || src.height;
+    if (!w || !hgt) return null;
+    const scale = Math.min(1, 480 / w), c = document.createElement('canvas');
+    c.width = Math.round(w * scale); c.height = Math.round(hgt * scale);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.68);
+  } catch { return null; }
+}
+
 // ---------------- sign-out, idle ----------------
-function signedOut(msg = 'You were signed out.') { for (const s of [...state.sessions.values()]) s.close(); state.me = null; state.devices.clear(); showLogin(msg); }
+function signedOut(msg) { applyTheme('system'); setLang('auto'); msg ??= t('auth.signedOut'); for (const s of [...state.sessions.values()]) s.close(); state.me = null; state.devices.clear(); showLogin(msg); }
 async function logout(all = false) {
-  if (all && !confirm('End every session of your account, on every computer?')) return;
+  if (all && !confirm(t('auth.endAllConfirm'))) return;
   for (const s of [...state.sessions.values()]) s.close();
   try { await api(all ? 'logout-all' : 'logout', { method: 'POST' }); } catch {}
   state.me = null; location.replace('/');
@@ -586,12 +750,13 @@ setInterval(() => {
   if (!state.me || state.me.enrolling) return;
   const left = state.me.idleMs - (Date.now() - lastActivity);
   const idle = $('#idle');
-  if (idle && state.me.publicMode && !state.sessions.size && left < 5 * 60_000) idle.textContent = `Signing out in ${Math.max(0, Math.ceil(left / 60000))} min`;
+  if (idle && state.me.publicMode && !state.sessions.size && left < 5 * 60_000) idle.textContent = t('idle.countdown', { n: Math.max(0, Math.ceil(left / 60000)) });
   if ((left <= 0 && !state.sessions.size) || Date.now() > state.me.expiresAt) logout(false);
 }, 5000);
 addEventListener('pagehide', () => { for (const s of [...state.sessions.values()]) s.close(); });
 
 // ---------------- boot ----------------
+setLang('auto'); // before sign-in there are no prefs
 async function start() {
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get('invite')) return showInvite(hash.get('invite'));
@@ -602,7 +767,10 @@ async function start() {
   try { state.methods = await (await fetch('/api/auth/methods', { cache: 'no-store' })).json(); } catch {}
   if (state.me.enrolling) return showEnroll();
   if (!state.me.modeAsked) return showModePrompt();
+  try { state.prefs = await api('prefs'); applyTheme(state.prefs.theme); setLang(state.prefs.lang || 'auto'); } catch {}
   state.kinds = await api('kinds');
+  try { state.org = await api('organizer'); } catch {}
+  api('thumbs', { bg: true }).then((x) => { state.thumbs = x; if (state.view === 'devices' && !activeSession()) renderShell(); }).catch(() => {});
   lastActivity = Date.now();
   state.view = goSecurity ? 'security' : 'devices';
   if (authErr) setTimeout(() => toast(authErr, true), 100);

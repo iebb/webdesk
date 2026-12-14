@@ -28,8 +28,16 @@ const KEYS = [
   ['|', '|'], ['~', '~'], ['/', '/'], ['-', '-'], ['Home', '\x1b[H'], ['End', '\x1b[F'], ['PgUp', '\x1b[5~'], ['PgDn', '\x1b[6~'],
 ];
 
+// Terminal colors follow the active webdesk theme (CSS variables).
+function themeColors() {
+  const v = (n, d) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || d;
+  const bg = v('--bg', '#0b0d12'), ink = v('--ink', '#e6e9ef');
+  return { background: bg, foreground: ink, cursor: v('--accent', '#22c993'), cursorAccent: bg, selectionBackground: v('--line2', '#2b4a6f') };
+}
+
 export async function createTerminal(container, { onData, onResize, onBinary, publicMode = true, title = '' } = {}) {
   await loadXterm();
+  await document.fonts?.load('14px "Google Sans Code"').catch(() => {}); // xterm measures glyphs once
   const { Terminal } = window.Terminal ? window : {};
   const wrap = document.createElement('div');
   wrap.className = 'termwrap';
@@ -44,9 +52,9 @@ export async function createTerminal(container, { onData, onResize, onBinary, pu
   const small = innerWidth < 520;
   const term = new Terminal({
     cursorBlink: true, allowProposedApi: true, scrollback: 5000, macOptionIsMeta: true,
-    fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace',
+    fontFamily: '"Google Sans Code", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace',
     fontSize: small ? 12 : 14, lineHeight: 1.15,
-    theme: { background: '#0b0d12', foreground: '#e6e9ef', cursor: '#22c993', selectionBackground: '#2b4a6f', black: '#1a1e27', brightBlack: '#5b6475' },
+    theme: themeColors(),
     rightClickSelectsWord: true,
   });
   const fitAddon = new window.FitAddon.FitAddon();

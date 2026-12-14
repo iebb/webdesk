@@ -6,7 +6,7 @@
   "description": "Self-hosted web remote desktop for shared PCs: UU Remote, RustDesk, RDP, VNC and SSH in one browser tab",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test server/ plugins/"
+    "test": "node --test server/ plugins/ public/i18n/"
   },
   "engines": {
     "node": ">=18"

@@ -343,6 +343,7 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
 
 export const adapter = {
   kind: 'uu',
+  category: 'desktop', monogram: 'UU',
   label: 'UU Remote account (网易UU远程)',
   description: 'Sign in with the UU app on your phone and reach every device on the account.',
   actions: { desktop: 'viewer.js', terminal: 'terminal.js' },

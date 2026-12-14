@@ -102,6 +102,7 @@ const clamp = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n)
 function make(proto, label, extraFields) {
   return {
     kind: proto,
+    category: 'desktop', monogram: proto.toUpperCase(),
     label,
     actions: { desktop: 'viewer.js' },
     fields: [

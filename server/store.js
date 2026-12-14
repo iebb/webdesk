@@ -111,3 +111,20 @@ export const Settings = {
 export const UsersAdmin = {
   remove(name) { delete users.data[name]; users.save(); for (const u of Object.values(upstreams.data)) if (u.owner === name) Upstreams.remove(u); Upstreams.forgetUser(name); },
 };
+
+// Last-screen snapshots of remote desktops, per user and device. Sealed like secrets (they show the user's screen).
+const thumbs = new JsonFile('thumbs.json', {});
+const tkey = (user, up, dev) => `${user}\n${up}:${dev}`;
+export const Thumbs = {
+  put(user, up, dev, image) { const k = tkey(user, up, dev); thumbs.data[k] = { at: Date.now(), sealed: seal({ image }, 'thumb:' + k) }; thumbs.save(); },
+  forUser(user) {
+    const out = {};
+    for (const [k, v] of Object.entries(thumbs.data)) {
+      const [u, key] = k.split('\n'); if (u !== user) continue;
+      const up = key.split(':')[0];
+      if (!Upstreams.get(up, user)) { delete thumbs.data[k]; continue; }
+      try { out[key] = { at: v.at, image: unseal(v.sealed, 'thumb:' + k).image }; } catch {}
+    }
+    return out;
+  },
+};

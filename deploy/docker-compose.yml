@@ -11,7 +11,7 @@ services:
       WEBREMOTE_TRUST_PROXY: "1"
       # WEBREMOTE_MASTER_KEY: ""        # 32 random bytes, base64; else generated into the volume
       # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET can also be set in the Admin page
-    volumes: ["webdesk-data:/data"]
+    volumes: ["webdesk-data:/data", "webdesk-workspaces:/workspaces"]
     expose: ["8080"]
   caddy:
     image: caddy:2-alpine
@@ -22,4 +22,5 @@ services:
     volumes: ["caddy-data:/data"]
 volumes:
   webdesk-data: {}
+  webdesk-workspaces: {}
   caddy-data: {}

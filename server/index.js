@@ -11,7 +11,8 @@ import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import * as plugins from './plugins.js';
 import * as hooks from './hooks.js';
-import { Upstreams, Users } from './store.js';
+import * as agents from './agents.js';
+import { Upstreams, Users, Thumbs } from './store.js';
 import * as auth from './auth.js';
 import * as identity from './identity.js';
 
@@ -58,7 +59,7 @@ function ctxFor(u, s) {
   return {
     upstream: { id: u.id, kind: u.kind, name: u.name, config: { ...u.config } },
     get secrets() { return Upstreams.secrets(u); },
-    session: { user: s.user, csrf: s.csrf, publicMode: s.publicMode },
+    session: { user: s.user, csrf: s.csrf, publicMode: s.publicMode, viaAgent: s.viaAgent || null, role: Users.get(s.user)?.role === 'user' ? 'user' : 'admin' },
     access: Upstreams.access(u, s.user), // 'owner' | 'manage' | 'use'
     owner: u.owner,
     saveSecrets: async (o) => { Upstreams.update(u, { secrets: o }); },
@@ -127,6 +128,60 @@ async function api(req, res, url, s) {
     return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(), 'Clear-Site-Data': '"cache", "cookies", "storage"' });
   }
   if (parts[0] === 'kinds' && m === 'GET') return json(res, 200, plugins.publicKinds());
+  // Personal preferences (theme, …), stored on the server because the browser keeps nothing.
+  if (parts[0] === 'prefs') {
+    const PREF_LANGS = ['auto', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko'];
+    if (m === 'GET') return json(res, 200, rec?.prefs || {});
+    if (m === 'PUT') {
+      // Merge: a PUT may carry theme, lang, or both; omitted fields keep their stored value.
+      const b = await readJson(req, 4096); const next = {};
+      if (b.theme !== undefined) next.theme = String(b.theme || 'system').replace(/[^a-z-]/g, '').slice(0, 30);
+      if (b.lang !== undefined) { if (!PREF_LANGS.includes(b.lang)) return json(res, 400, { error: 'Unsupported language' }); next.lang = b.lang; }
+      let prefs = {};
+      Users.update(s.user, (r) => { r.prefs = { ...(r.prefs || {}), ...next }; prefs = r.prefs; });
+      return json(res, 200, prefs);
+    }
+  }
+  // Screen snapshots of remote desktops (small JPEGs taken by the viewer), shown on device cards.
+  if (parts[0] === 'thumbs') {
+    if (m === 'GET') return json(res, 200, Thumbs.forUser(s.user));
+    if (m === 'POST' && parts[1] && parts[2]) {
+      if (!Upstreams.get(parts[1], s.user)) return json(res, 404, { error: 'Not found' });
+      const b = await readJson(req, 400 << 10);
+      if (typeof b.image !== 'string' || !/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(b.image) || b.image.length > 300_000) return json(res, 400, { error: 'Bad image' });
+      Thumbs.put(s.user, parts[1], decodeURIComponent(parts[2]).slice(0, 200), b.image);
+      return json(res, 200, { ok: true });
+    }
+  }
+  // Organizer: the user's own folder tree, where each device/connection sits, and memos.
+  //   { folders: [{ id, name, parent|null }], place: { "<upstream>:<device>": folderId }, memos: { "<upstream>" | "<upstream>:<device>": text } }
+  if (parts[0] === 'organizer') {
+    if (m === 'GET') return json(res, 200, rec?.organizer || { folders: [], place: {}, memos: {} });
+    if (m === 'PUT') {
+      const b = await readJson(req, 512 << 10);
+      const folders = (Array.isArray(b.folders) ? b.folders : []).slice(0, 500).map((f) => ({ id: String(f.id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24), name: String(f.name || 'Folder').slice(0, 80), parent: f.parent ? String(f.parent).slice(0, 24) : null, collapsed: !!f.collapsed })).filter((f) => f.id);
+      const ids = new Set(folders.map((f) => f.id));
+      for (const f of folders) { // drop dangling parents and cycles
+        if (f.parent && !ids.has(f.parent)) f.parent = null;
+        let p = f.parent, n = 0; while (p && n++ < 64) { if (p === f.id) { f.parent = null; break; } p = folders.find((x) => x.id === p)?.parent; }
+      }
+      const clean = (o, max, valid) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 5000).filter(([k, v]) => k.length <= 200 && valid(v)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, max) : v]));
+      const organizer = { folders, place: clean(b.place, 24, (v) => typeof v === 'string' && ids.has(v)), memos: clean(b.memos, 4000, (v) => typeof v === 'string' && v.trim()) };
+      Users.update(s.user, (r) => { r.organizer = organizer; });
+      return json(res, 200, organizer);
+    }
+  }
+  // Agent access tokens and the audit log.
+  if (parts[0] === 'agents') {
+    if (parts[1] === 'tokens' && m === 'GET') return json(res, 200, { tokens: agents.listTokens(s.user), perms: agents.PERMS });
+    if (parts[1] === 'tokens' && m === 'POST') {
+      if (s.publicMode) return json(res, 403, { error: 'Create agent tokens on your own device, not a shared computer.' });
+      if (!auth.isFresh(s)) return json(res, 403, { error: 'For safety, sign out and sign in again (within 10 minutes) to create a token.', reauth: true });
+      return json(res, 201, agents.createToken(s.user, await readJson(req, 16 << 10)));
+    }
+    if (parts[1] === 'tokens' && parts[2] && m === 'DELETE') return json(res, agents.revokeToken(s.user, parts[2]) ? 200 : 404, { ok: true });
+    if (parts[1] === 'audit' && m === 'GET') return json(res, 200, agents.auditFor(s.user, 100));
+  }
   // Names of the other users, for the share picker.
   if (parts[0] === 'directory' && m === 'GET') return json(res, 200, Users.list().filter((n) => n !== s.user).sort());
   if (parts[0] === 'admin' && parts[1] === 'plugins') {
@@ -263,6 +318,7 @@ async function handler(req, res) {
       if (r.error) return json(res, 401, { error: r.error });
       return json(res, 200, { user: r.session.user, csrf: r.session.csrf, publicMode: r.session.publicMode }, { 'Set-Cookie': auth.cookieFor(r.sid) });
     }
+    if (url.pathname === '/mcp') return await agents.mcpHandler(req, res, { readJson, publicOrigin: identity.originOf });
     if (url.pathname.startsWith('/auth/google')) { if ((await identity.googleRoute(req, res, url)) !== false) return; }
     if (url.pathname.startsWith('/api/auth/') && (await identity.publicApi(req, res, url, { json, readJson, clientIp }))) return;
     if (url.pathname.startsWith('/api/')) {
@@ -324,5 +380,6 @@ setInterval(() => {
 
 const PORT = Number(process.env.WEBREMOTE_PORT || 8443);
 const BIND = process.env.WEBREMOTE_BIND || '127.0.0.1';
+agents.init({ ctxFor });
 await plugins.loadAll();
 server.listen(PORT, BIND, () => { identity.bootstrap(); console.log(`[webdesk] ${TLS ? 'https' : 'http'}://${BIND}:${PORT}  protocols: ${plugins.enabledProtocols().map((a) => a.kind).join(', ')}`); });

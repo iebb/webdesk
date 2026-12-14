@@ -65,6 +65,7 @@ export async function mount(container, { wsUrl, viewerConfig, onStatus, onClose 
   return {
     ctrlAltDel: viewerConfig.protocol === 'ssh' ? undefined : function ctrlAltDel() { for (const k of [0xffe3, 0xffe9, 0xffff]) client.sendKeyEvent(1, k); for (const k of [0xffff, 0xffe9, 0xffe3]) client.sendKeyEvent(0, k); },
     focus() { holder.focus(); },
+    snapshot() { try { return display.flatten(); } catch { return null; } }, // a canvas of the whole remote screen
     // Soft keyboards: type text as keysyms (Latin-1 maps 1:1, everything else is 0x01000000 + code point).
     typeText(text) {
       for (const ch of text) {

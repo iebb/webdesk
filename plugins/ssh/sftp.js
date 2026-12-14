@@ -69,13 +69,18 @@ export function serveSftp(ctx, ws, conn) {
       return new Promise((res) => sftp.close(u.handle, () => { ctx.log(`sftp upload ${u.size} bytes`); res({ done: true }); }));
     };
 
-    ws.on('message', async (data, bin) => {
+    ws.on('message', (data, bin) => onMessage(data, bin).catch((e) => console.error('[ssh] sftp message failed:', e.message)));
+    const onMessage = async (data, bin) => {
       if (bin) {
+        if (data.length < 4) return;
         const id = data.readUInt32BE(0); const chunk = data.subarray(4);
         const u = uploads.get(id); if (!u) return;
+        // Writes are chained; refuse to queue more than 64 MB ahead of the SSH server.
+        if ((u.queued = (u.queued || 0) + chunk.length) - (u.written || 0) > 64 << 20) { uploads.delete(id); u.chain.then(() => sftp.close(u.handle, () => {})).catch(() => {}); return send({ id, error: 'Upload too fast for the host; try again' }); }
         const at = u.offset; u.offset += chunk.length;
         if (u.offset > u.size) { uploads.delete(id); u.chain.then(() => sftp.close(u.handle, () => {})); return send({ id, error: 'Upload larger than announced' }); }
         u.chain = u.chain.then(() => call('write', u.handle, chunk, 0, chunk.length, at)).then(async () => {
+          u.written = (u.written || 0) + chunk.length;
           if (at + chunk.length === u.size) send({ id, ok: true, ...(await finishUpload(id)) });
         }).catch((e) => { uploads.delete(id); send({ id, error: errMsg(e) }); });
         return;
@@ -85,7 +90,7 @@ export function serveSftp(ctx, ws, conn) {
       for (const k of ['path', 'from', 'to']) if (k in m && (typeof m[k] !== 'string' || !m[k].startsWith('/'))) return send({ id: m.id, error: 'Paths must be absolute' });
       try { const r = await ops[m.op](m); if (r) send({ id: m.id, ok: true, ...r }); }
       catch (e) { send({ id: m.id, error: errMsg(e) }); }
-    });
+    };
     ws.on('close', () => { for (const u of uploads.values()) u.chain.finally(() => u.handle && sftp.close(u.handle, () => {})).catch(() => {}); });
   });
 }

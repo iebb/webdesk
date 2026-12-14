@@ -30,6 +30,7 @@
 //   git.clone    {url, dir}                -> {dir}                          url: https://, ssh:// or git@host:path
 // Git never prompts (GIT_TERMINAL_PROMPT=0, no stdin); pull/push use the host's own SSH keys / credential helper.
 // Nothing here logs file contents or commit messages.
+import crypto from 'node:crypto';
 import path from 'node:path';
 
 const p = path.posix;
@@ -262,9 +263,9 @@ export function serveEditor(ctx, ws, conn) {
           if (e.code !== 2) throw e; // new file
           if (expectMtime != null) { const c = new Error('The file was deleted on the host since you opened it.'); c.conflict = true; c.mtime = null; throw c; }
         }
-        const tmp = p.join(p.dirname(target), `.${p.basename(target)}.webdesk-${process.pid}-${Date.now().toString(36)}.tmp`);
+        const tmp = p.join(p.dirname(target), `.${p.basename(target)}.webdesk-${crypto.randomBytes(8).toString('hex')}.tmp`);
         try {
-          await call('writeFile', tmp, data, { mode });
+          await call('writeFile', tmp, data, { mode, flag: 'wx' }); // exclusive: never follow a planted file or symlink
           await call('chmod', tmp, mode); // writeFile's mode is masked by the umask
           await rename(tmp, target);
         } catch (e) { sftp.unlink(tmp, () => {}); throw e; }

@@ -4,13 +4,16 @@ FROM guacamole/guacd:1.6.0
 ARG WEBDESK_REVISION=dev
 
 USER root
-RUN apk add --no-cache nodejs npm tini tmux util-linux-misc sudo git openssh-client bash curl ca-certificates \
+RUN apk add --no-cache nodejs npm tini su-exec tmux util-linux-misc sudo git openssh-client bash curl ca-certificates coreutils \
     libstdc++ libgcc ripgrep \
  && mkdir -p /app /data/plugins /workspaces /tools \
  && chown -R guacd:guacd /data && chmod 700 /data \
- # Agents run as their own user, with their own volume, and cannot read /data.
- && adduser -D -h /workspaces -s /bin/bash webdesk-ws \
- && chown webdesk-ws:webdesk-ws /workspaces && chmod 711 /workspaces
+ # guacd (RDP/VNC protocol code) runs as its own user: it cannot read /data even if it is exploited
+ # or driven by someone who reaches its loopback port.
+ && adduser -D -H -s /sbin/nologin guacproc \
+ # Each agent workspace and headless browser runs as its own user in group wdsand (docker/sandbox.sh).
+ && addgroup -S wdsand \
+ && chown root:root /workspaces && chmod 711 /workspaces
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
@@ -20,23 +23,23 @@ COPY public ./public
 COPY plugins ./plugins
 COPY docker/start.sh /usr/local/bin/webdesk-start
 COPY docker/tools.sh /usr/local/sbin/webdesk-tools
-RUN chown root:root /usr/local/sbin/webdesk-tools && chmod 0755 /usr/local/sbin/webdesk-tools /usr/local/bin/webdesk-start /app/plugins/workspace/ws-run.sh /app/plugins/browser/browser-run.sh && find server plugins -name '*.test.js' -delete \
- # The gateway may start exactly one program as webdesk-ws, keeping only these variables.
+COPY docker/sandbox.sh /usr/local/sbin/webdesk-sandbox
+RUN chown root:root /usr/local/sbin/webdesk-tools /usr/local/sbin/webdesk-sandbox && chmod 0755 /usr/local/sbin/webdesk-tools /usr/local/sbin/webdesk-sandbox /usr/local/bin/webdesk-start /app/plugins/workspace/ws-run.sh /app/plugins/browser/browser-run.sh && find server plugins -name '*.test.js' -delete \
+ # The gateway may start the two runners as sandbox users (group wdsand), keeping only these variables.
  && printf '%s\n' \
     'Defaults:guacd !requiretty' \
     'Defaults!/app/plugins/workspace/ws-run.sh env_keep="WEBDESK_MCP_URL WEBDESK_MCP_TOKEN ANTHROPIC_API_KEY OPENAI_API_KEY WEBDESK_WS_ROOT LANG PATH"' \
-    'guacd ALL=(webdesk-ws) NOPASSWD: /app/plugins/workspace/ws-run.sh' \
-    'Defaults!/app/plugins/browser/browser-run.sh env_keep="WEBDESK_WS_ROOT LANG PATH"' \
-    'guacd ALL=(webdesk-ws) NOPASSWD: /app/plugins/browser/browser-run.sh' \
-    'Defaults!/usr/local/sbin/webdesk-tools env_keep="WEBDESK_TOOLS"' \
-    'guacd ALL=(root) NOPASSWD: /usr/local/sbin/webdesk-tools' > /etc/sudoers.d/webdesk && chmod 440 /etc/sudoers.d/webdesk
+    'guacd ALL=(%wdsand) NOPASSWD: /app/plugins/workspace/ws-run.sh' \
+    'Defaults!/app/plugins/browser/browser-run.sh env_keep="WEBDESK_WS_ROOT WEBDESK_CHROME LANG PATH", closefrom_override' \
+    'guacd ALL=(%wdsand) NOPASSWD: /app/plugins/browser/browser-run.sh' \
+    'guacd ALL=(root) NOPASSWD: /usr/local/sbin/webdesk-tools, /usr/local/sbin/webdesk-sandbox' > /etc/sudoers.d/webdesk && chmod 440 /etc/sudoers.d/webdesk
 
 ENV WEBREMOTE_DATA_DIR=/data \
     WEBREMOTE_BIND=0.0.0.0 \
     WEBREMOTE_PORT=8080 \
     GUACD_HOST=127.0.0.1 \
     GUACD_PORT=4822 \
-    WEBDESK_WS_USER=webdesk-ws \
+    WEBDESK_SANDBOX=/usr/local/sbin/webdesk-sandbox \
     WEBDESK_WS_ROOT=/workspaces \
     WEBDESK_WS_RUNNER=/app/plugins/workspace/ws-run.sh \
     WEBDESK_BROWSER_RUNNER=/app/plugins/browser/browser-run.sh \
@@ -48,7 +51,7 @@ ENV WEBREMOTE_DATA_DIR=/data \
     USE_BUILTIN_RIPGREP=0 \
     WEBDESK_REVISION=$WEBDESK_REVISION \
     NODE_ENV=production
-USER guacd
+# Starts as root only to drop into the two service users (docker/start.sh).
 VOLUME /data /workspaces /tools
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://127.0.0.1:8080/api/auth/methods >/dev/null || exit 1

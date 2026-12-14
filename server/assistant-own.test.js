@@ -50,7 +50,7 @@ const secret = otplib.authenticator.generateSecret();
 Users.set('bo', { password: hashPassword('pw-bo-1234567890'), totp: secret, role: 'admin', createdAt: Date.now() });
 const port = 20000 + Math.floor(Math.random() * 20000);
 const B = `http://127.0.0.1:${port}`;
-const srv = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.js')], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, WEBDESK_ALLOW_HTTP_BASEURL: '1', WEBDESK_ALLOW_PRIVATE_BASEURL: '1', WEBDESK_WS_RUNNER: '', WEBDESK_WS_USER: '', WEBREMOTE_DATA_DIR: dir, WEBREMOTE_PORT: String(port), WEBREMOTE_INSECURE_COOKIE: '1', ANTHROPIC_API_KEY: '', ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.js')], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, WEBDESK_ALLOW_HTTP_BASEURL: '1', WEBDESK_ALLOW_PRIVATE_BASEURL: '1', WEBDESK_WS_RUNNER: '', WEBDESK_SANDBOX: '', WEBREMOTE_DATA_DIR: dir, WEBREMOTE_PORT: String(port), WEBREMOTE_INSECURE_COOKIE: '1', ANTHROPIC_API_KEY: '', ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; srv.stdout.on('data', (d) => { log += d; }); srv.stderr.on('data', (d) => { log += d; });
 process.on('exit', () => srv.kill());
 await new Promise((res, rej) => { const t = setInterval(() => { if (log.includes('[webdesk]')) { clearInterval(t); res(); } }, 50); setTimeout(() => { clearInterval(t); rej(new Error(log)); }, 10_000); });

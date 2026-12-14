@@ -2,7 +2,7 @@
 // AI agents control through webdesk's MCP tools, in the same tab, so the user can watch the agent work.
 //
 // One upstream = one browser profile. mode 'local' spawns Chromium on the gateway (through
-// browser-run.sh, as the unprivileged WEBDESK_WS_USER via sudo in the container); mode 'cdp'
+// browser-run.sh, as its own sandbox user via sudo in the container, DevTools over a pipe); mode 'cdp'
 // connects to an existing DevTools endpoint (browserless, a remote Chrome). One browser per
 // upstream, reused by every viewer and tool call, shut down after 15 minutes without either.
 //
@@ -23,14 +23,16 @@ import * as addons from '../../server/addons.js';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
+import net from 'node:net';
+import dns from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import { CDP, resolveEndpoint } from './cdp.js';
+import * as sandbox from '../../server/sandbox.js';
 import { checkUrl, netVerdict, parseAllowlist, hostAllowed, normalizeInput, resolvesPrivate, isPrivateHost } from './policy.js';
 import { collectSnapshot, locate, selectionText } from './snapshot.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNNER = process.env.WEBDESK_BROWSER_RUNNER || path.join(HERE, 'browser-run.sh');
-const SUDO_USER = process.env.WEBDESK_WS_USER || '';
 const ROOT = process.env.WEBDESK_WS_ROOT || process.env.WEBREMOTE_DATA_DIR || path.join(HERE, '..', '..', 'data');
 const NO_SANDBOX = process.env.WEBDESK_BROWSER_NO_SANDBOX === '1';
 const IDLE_MS = Number(process.env.WEBDESK_BROWSER_IDLE_MS) || 15 * 60_000;
@@ -92,8 +94,7 @@ class Browser {
       this.broadcast({ t: 'notice', message: `Downloading ${addons.CATALOG.chromium.label} (${addons.CATALOG.chromium.size}, first use only)…` });
       await addons.ensure('chromium');
     }
-    const wsUrl = this.mode === 'cdp' ? await this.remoteUrl() : await this.spawnLocal();
-    this.cdp = await CDP.connect(wsUrl);
+    this.cdp = this.mode === 'cdp' ? await CDP.connect(await this.remoteUrl()) : await this.spawnLocal();
     this.cdp.on('disconnected', () => this.close('The browser connection closed.'));
     this.cdp.on('event', (e) => this.onEvent(e));
     const ver = await this.cdp.send('Browser.getVersion');
@@ -117,6 +118,12 @@ class Browser {
   async remoteUrl() {
     const url = String(this.secrets.cdpUrl || '').trim();
     if (!url) throw new Error('This browser has no DevTools URL. Edit the connection and paste a ws://…/devtools/browser/… or browserless URL.');
+    // Never the gateway's own host (loopback, link-local/metadata): that is where other users' processes live.
+    let host; try { host = new URL(url).hostname.replace(/^\[|\]$/g, ''); } catch { throw new Error('The DevTools URL is not a valid URL.'); }
+    if (process.env.WEBDESK_BROWSER_ALLOW_LOCAL_CDP !== '1') {
+      const addrs = net.isIP(host) ? [host] : /^localhost$|\.localhost$/i.test(host) ? ['127.0.0.1'] : (await dns.promises.lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
+      if (addrs.some((a) => /^(127\.|0\.|169\.254\.)/.test(a) || /^(::1?|::ffff:(127|0|169\.254)\.|fe[89ab])/i.test(a))) throw new Error('The DevTools URL must not point at this server or a link-local address.');
+    }
     return resolveEndpoint(url);
   }
 
@@ -125,27 +132,26 @@ class Browser {
     const args = ['start', id, String(this.viewport.w), String(this.viewport.h), ...(NO_SANDBOX ? ['nosandbox'] : [])];
     const chrome = process.env.WEBDESK_CHROME || addons.binPath('chromium');
     const env = { PATH: addons.pathWith(), LANG: process.env.LANG || 'C.UTF-8', WEBDESK_WS_ROOT: ROOT, ...(chrome ? { WEBDESK_CHROME: chrome } : {}) };
-    if (!SUDO_USER) fs.mkdirSync(path.join(ROOT, 'browsers'), { recursive: true, mode: 0o700 });
-    const child = SUDO_USER
-      ? spawn('sudo', ['-n', '-u', SUDO_USER, RUNNER, ...args], { env, stdio: ['ignore', 'ignore', 'pipe'] })
-      : spawn('sh', [RUNNER, ...args], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+    if (!sandbox.enabled()) fs.mkdirSync(path.join(ROOT, 'browsers'), { recursive: true, mode: 0o700 });
+    // DevTools runs over a pipe (fds 3 and 4), never a TCP port another process on this host could reach.
+    const stdio = ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'];
+    const child = sandbox.enabled()
+      ? spawn('sudo', ['-n', '-C', '5', '-u', sandbox.userFor('br', id), RUNNER, ...args], { env, stdio })
+      : spawn('sh', [RUNNER, ...args], { env, stdio });
     this.child = child;
+    const cdp = CDP.fromPipe(child.stdio[3], child.stdio[4]);
     return new Promise((resolve, reject) => {
       let buf = '', done = false;
       const fin = (e, v) => { if (done) return; done = true; clearTimeout(t); e ? reject(e) : resolve(v); };
       const t = setTimeout(() => { fin(new Error('Chromium did not start within 30 seconds.')); try { child.kill('SIGKILL'); } catch {} }, 30_000);
-      child.stderr.on('data', (d) => {
-        if (done) return; // keep draining
-        buf = (buf + d).slice(-8192);
-        const m = /DevTools listening on (ws:\/\/\S+)/.exec(buf);
-        if (m) fin(null, m[1]);
-      });
+      child.stderr.on('data', (d) => { buf = (buf + d).slice(-8192); }); // keep draining
       child.on('error', (e) => fin(new Error('Could not start Chromium: ' + e.message)));
       child.on('exit', (code) => {
         const last = buf.split('\n').map((l) => l.trim()).filter(Boolean).slice(-3).join(' ').slice(0, 400);
         fin(new Error(code === 127 || /not installed/.test(last) ? 'Chromium is not installed on this server.' : `Chromium exited (${code}). ${last}`));
         this.child = null; this.close('The browser process exited.');
       });
+      cdp.send('Browser.getVersion', {}, undefined, { timeout: 29_000 }).then(() => fin(null, cdp), (e) => fin(e));
     });
   }
 
@@ -462,8 +468,10 @@ class Browser {
       this.cdp.close();
     }
     if (child) {
-      const t1 = setTimeout(() => { try { child.kill('SIGTERM'); } catch {} }, 3000);
-      const t2 = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 8000);
+      const id = this.id.replace(/[^A-Za-z0-9_-]/g, '');
+      const stop = () => sandbox.enabled() ? spawn('sudo', ['-n', '-u', sandbox.userFor('br', id), RUNNER, 'stop', id], { stdio: 'ignore' }).on('error', () => {}) : child.kill('SIGTERM');
+      const t1 = setTimeout(() => { try { stop(); } catch {} }, 3000);
+      const t2 = setTimeout(() => { try { sandbox.enabled() ? stop() : child.kill('SIGKILL'); } catch {} }, 8000);
       child.once('exit', () => { clearTimeout(t1); clearTimeout(t2); });
     }
     this.log('closed:', reason);
@@ -706,7 +714,8 @@ const adapter = {
   async wsSession(ctx, ws, { query }) {
     const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
     const o = query.get('origin');
-    try { if (o && SELF_ORIGINS.size < 20) { const u = new URL(o); if (/^https?:$/.test(u.protocol)) SELF_ORIGINS.add(u.origin); } } catch {}
+    // Without WEBREMOTE_PUBLIC_URL (development) the viewer tells us the gateway's origin; never trust it in production.
+    try { if (o && !process.env.WEBREMOTE_PUBLIC_URL && SELF_ORIGINS.size < 20) { const u = new URL(o); if (/^https?:$/.test(u.protocol)) SELF_ORIGINS.add(u.origin); } } catch {}
     let b;
     try { b = await getBrowser(ctx); } catch (e) { send({ t: 'error', message: e.message }); if (ws.readyState <= 1) ws.close(1000); return; }
     if (ws.readyState !== 1) return;
@@ -727,8 +736,8 @@ export default function setup(webdesk) {
     const b = browsers.get(id);
     Promise.resolve(b?.close('This browser was deleted.')).then(() => {
       const env = { PATH: process.env.PATH, WEBDESK_WS_ROOT: ROOT };
-      const p = SUDO_USER ? spawn('sudo', ['-n', '-u', SUDO_USER, RUNNER, 'wipe', id], { env, stdio: 'ignore' }) : spawn('sh', [RUNNER, 'wipe', id], { env, stdio: 'ignore' });
-      p.on('error', () => {});
+      const p = sandbox.enabled() ? sandbox.wipeBrowser(id) : spawn('sh', [RUNNER, 'wipe', id], { env, stdio: 'ignore' });
+      p?.on('error', () => {});
     });
   });
   webdesk.on('upstream.update', (e) => { const b = browsers.get(e.upstream?.id); if (b) b.touch(); });

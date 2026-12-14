@@ -13,6 +13,22 @@ import WebSocket from 'ws';
 
 const TIMEOUT = 30_000;
 
+class PipeTransport extends EventEmitter {
+  constructor(w, r) {
+    super(); this.w = w; let buf = '', closed = false;
+    const end = () => { if (!closed) { closed = true; this.emit('close'); } };
+    r.setEncoding('utf8');
+    r.on('data', (d) => {
+      buf += d;
+      if (buf.length > (256 << 20)) { buf = ''; this.close(); return; }
+      let i; while ((i = buf.indexOf('\0')) >= 0) { const msg = buf.slice(0, i); buf = buf.slice(i + 1); this.emit('message', msg); }
+    });
+    r.on('end', end); r.on('close', end); r.on('error', end); w.on('error', end);
+  }
+  send(data, cb) { this.w.write(data + '\0', cb); }
+  close() { try { this.w.end(); } catch {} }
+}
+
 export class Session extends EventEmitter {
   constructor(cdp, sessionId, targetId) { super(); this.cdp = cdp; this.id = sessionId; this.targetId = targetId; this.closed = false; }
   send(method, params = {}, opts) { return this.closed ? Promise.reject(new Error('Tab closed')) : this.cdp.send(method, params, this.id, opts); }
@@ -28,6 +44,9 @@ export class CDP extends EventEmitter {
       ws.once('open', () => { ws.removeListener('error', fail); resolve(new CDP(ws)); });
     });
   }
+
+  /** CDP over Chromium's --remote-debugging-pipe: write to its fd 3, read from its fd 4 (NUL-separated JSON). */
+  static fromPipe(toChrome, fromChrome) { return new CDP(new PipeTransport(toChrome, fromChrome)); }
 
   constructor(ws) {
     super();

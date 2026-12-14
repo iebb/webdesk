@@ -2,9 +2,9 @@
 // webdesk server, with webdesk's MCP server preconfigured so the agent can reach the remote
 // servers this workspace is allowed to use (ssh_exec, file tools, …).
 //
-// Isolation: in the container every workspace runs as the unprivileged `webdesk-ws` user through a
-// fixed sudo rule (see Dockerfile), with its own volume (/workspaces). It cannot read /data (master
-// key, tokens, other users' secrets). Its only path to your machines is the scoped MCP token.
+// Isolation: in the container every workspace runs as its own unprivileged sandbox user (server/sandbox.js,
+// docker/sandbox.sh) through a fixed sudo rule. It cannot read /data (master key, tokens, other users'
+// secrets) or other workspaces and browsers. Its only path to your machines is the scoped MCP token.
 // All workspaces share that one OS user, so by default only admins may create them (plugin setting).
 //
 // Browser <-> gateway: binary frames = terminal bytes; JSON {t:'resize', cols, rows}; gateway sends {t:'ready'} / {t:'error', message}.
@@ -15,21 +15,24 @@ import { fileURLToPath } from 'node:url';
 import * as agents from '../../server/agents.js';
 import { Upstreams } from '../../server/store.js';
 import * as addons from '../../server/addons.js';
+import * as sandbox from '../../server/sandbox.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNNER = process.env.WEBDESK_WS_RUNNER || path.join(HERE, 'ws-run.sh');
-const SUDO_USER = process.env.WEBDESK_WS_USER || ''; // set in the image: run as this user via sudo
 const ROOT = process.env.WEBDESK_WS_ROOT || path.join(process.env.WEBREMOTE_DATA_DIR || path.join(HERE, '..', '..', 'data'), 'workspaces');
 const PORT = process.env.WEBREMOTE_PORT || 8443;
 const AGENTS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', shell: 'Shell' };
 let settings = () => ({});
 /** Used by the assistant to run one CLI turn in a workspace (same isolation as interactive sessions). */
 export const runAgent = (args, env) => run(args, env);
+/** Stop a one-turn run (the gateway cannot signal sudo'd processes directly). */
+export const stopAgent = (id) => { try { run(['stop', id], {}).on('error', () => {}); } catch {} };
 export const canUse = (role) => settings().adminsOnly === false || role === 'admin';
 
 function run(args, env) {
   const full = { PATH: addons.pathWith(), LANG: process.env.LANG || 'C.UTF-8', WEBDESK_WS_ROOT: ROOT, ...env };
-  if (SUDO_USER) return spawn("sudo", ["-n", "-u", SUDO_USER, RUNNER, ...args], { env: full }); // env passes via the sudoers env_keep list
+  // In the image each workspace runs as its own sandbox user; env passes via the sudoers env_keep list.
+  if (sandbox.enabled()) return spawn('sudo', ['-n', '-u', sandbox.userFor('ws', String(args[1])), RUNNER, ...args], { env: full });
   if (!fs.existsSync(ROOT)) fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
   return spawn('sh', [RUNNER, ...args], { env: full });
 }
@@ -108,7 +111,7 @@ const adapter = {
       if (m.t === 'resize') { size = [Math.min(500, Math.max(10, m.cols | 0)), Math.min(300, Math.max(4, m.rows | 0))]; resize(); }
     });
     // Closing the tab detaches; the agent keeps running in tmux.
-    ws.on('close', () => { try { child.kill('SIGHUP'); } catch {} });
+    ws.on('close', () => { try { child.stdin.end(); child.kill('SIGHUP'); } catch {} }); // EOF ends the tmux client
   },
 };
 

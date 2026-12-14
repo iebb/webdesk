@@ -161,14 +161,14 @@ export async function handleSocket(ws, s, { origin }) {
   if (resolve(s.user).error) { send({ t: 'error', message: resolve(s.user).error }); return ws.close(1000); }
   const st = { messages: [], busy: false, abort: null, pending: new Map(), uiPending: new Map(), cliSession: null, child: null };
   sessions.set(ws, st);
-  ws.on('close', () => { st.abort?.abort(); try { st.child?.kill('SIGTERM'); } catch {} for (const p of st.pending.values()) p(false); sessions.delete(ws); });
+  ws.on('close', () => { st.abort?.abort(); try { st.child?.kill('SIGTERM'); } catch {} if (st.child && st.cliWs) import('../plugins/workspace/server.js').then((w) => w.stopAgent(st.cliWs), () => {}); for (const p of st.pending.values()) p(false); sessions.delete(ws); });
 
   ws.on('message', async (raw, bin) => {
     if (bin) return;
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'approve') { st.pending.get(m.id)?.(!!m.ok); st.pending.delete(m.id); return; }
     if (m.t === 'ui_result') { st.uiPending.get(m.id)?.(String(m.result ?? 'done').slice(0, 4000)); st.uiPending.delete(m.id); return; }
-    if (m.t === 'stop') { st.abort?.abort(); try { st.child?.kill('SIGTERM'); } catch {} for (const p of st.pending.values()) p(false); st.pending.clear(); return; }
+    if (m.t === 'stop') { st.abort?.abort(); try { st.child?.kill('SIGTERM'); } catch {} if (st.child && st.cliWs) import('../plugins/workspace/server.js').then((w) => w.stopAgent(st.cliWs), () => {}); for (const p of st.pending.values()) p(false); st.pending.clear(); return; }
     if (m.t === 'reset') { st.messages = []; st.cliSession = null; return; }
     if (m.t !== 'send' || st.busy) return;
     const text = String(m.text || '').trim().slice(0, 20000);
@@ -281,7 +281,7 @@ async function turnCli(ws, s, st, text, scope, send, r) {
   try {
     await new Promise((resolve) => {
       const child = wmod.runAgent(['run', id, r.agent, text, st.cliSession || ''], env);
-      st.child = child;
+      st.child = child; st.cliWs = id;
       child.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
       child.on('error', (e) => { failed = e.message; resolve(); });
       readline.createInterface({ input: child.stdout }).on('line', (line) => {

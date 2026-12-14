@@ -18,10 +18,13 @@ function peers(secrets) {
 function backendUrl(cfg, name) {
   const host = name === 'relay' ? cfg.relayHost || cfg.idHost : cfg.idHost;
   const port = name === 'relay' ? cfg.relayWsPort || 21119 : cfg.idWsPort || 21118;
-  if (!host) return null;
+  if (!host || !/^[A-Za-z0-9.:\[\]-]{1,253}$/.test(host)) return null;
+  if (cfg.wsPath && !/^\/[\w/.-]{0,100}$/.test(cfg.wsPath)) return null;
+  if (process.env.WEBDESK_RUSTDESK_ALLOW_LOCAL !== '1' && /^(localhost|127\.|0\.|169\.254\.|\[?::1?\]?$|\[?fe[89ab])/i.test(host)) return null; // never the gateway's own host
   return `${cfg.tls ? 'wss' : 'ws'}://${host.includes(':') && !host.startsWith('[') ? `[${host}]` : host}:${port}${cfg.wsPath && name === 'id' ? cfg.wsPath : ''}`;
 }
 
+const hashCalls = new Map(); // user -> recent rd-hash timestamps
 const adapter = {
   kind: 'rustdesk',
   category: 'desktop', monogram: 'RD',
@@ -66,7 +69,9 @@ const adapter = {
     if (name !== 'rd-hash') throw Object.assign(new Error('Unknown action'), { status: 404 });
     const p = peers(ctx.secrets).find((x) => x.id === String(body?.id || ''));
     const salt = String(body?.salt || '');
-    if (!p?.password || !salt || salt.length > 256) throw Object.assign(new Error('No password stored for this device'), { status: 404 });
+    const now = Date.now(); hashCalls.set(ctx.session.user, (hashCalls.get(ctx.session.user) || []).filter((t) => t > now - 60_000).concat(now));
+    if (hashCalls.get(ctx.session.user).length > 30) throw Object.assign(new Error('Too many requests'), { status: 429 });
+    if (!p?.password || salt.length < 8 || salt.length > 256) throw Object.assign(new Error('No password stored for this device'), { status: 404 });
     ctx.log(`issued login hash for one device`);
     return { hash: crypto.createHash('sha256').update(p.password).update(salt).digest('hex') };
   },

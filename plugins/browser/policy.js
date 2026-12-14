@@ -50,16 +50,16 @@ export function isPrivateHost(host) {
     || h === 'metadata' || h.endsWith('.home.arpa') || !h.includes('.');
 }
 
-// Hostname → does it resolve to a private address? Cached for a minute; lookup failures count as public
-// (the browser will fail to connect anyway).
+// Hostname → does it resolve to a private address? Cached for a minute. A failed lookup counts as
+// private and is not cached (fail closed: a name that resolves only for Chromium could be a rebinding trick).
 const dnsCache = new Map();
 export async function resolvesPrivate(host, lookup = dns.promises.lookup) {
   const h = bare(host);
   if (net.isIP(h)) return isPrivateIp(h);
   const hit = dnsCache.get(h);
   if (hit && hit.at > Date.now() - 60_000) return hit.v;
-  let v = false;
-  try { v = (await lookup(h, { all: true, verbatim: true })).some((a) => isPrivateIp(a.address)); } catch {}
+  let v;
+  try { v = (await lookup(h, { all: true, verbatim: true })).some((a) => isPrivateIp(a.address)); } catch { return true; }
   if (dnsCache.size > 2000) dnsCache.clear();
   dnsCache.set(h, { v, at: Date.now() });
   return v;

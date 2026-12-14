@@ -38,6 +38,22 @@ folder with a manifest and a couple of files.
   gets an **Agent** button. It runs in a named tmux session, so the agent keeps working after you close the tab and you
   can reattach from another computer.
 
+**Assistant: chat with an agent inside webdesk**
+- **What it is:** a Claude-powered assistant panel in the web UI. Ask it to check your servers, fix things, edit
+  files, drive a headless browser, open sessions for you, or organize your resources into folders.
+- **Same tools as MCP agents:** it uses the same audited tools as external agents. Commands and file changes wait for
+  your approval in the chat, unless you turn on auto-approve on your own device.
+- **Setup:** an admin adds an Anthropic API key under **Admin → Assistant**. The default model is Claude Opus 5.5,
+  with refusal fallback on.
+
+**Headless browsers**
+- **What it is:** a **Browser** resource is a headless Chromium on the server, or any DevTools endpoint. Watch and
+  drive it live in a tab.
+- **Agents:** you can let agents control it through `browser_navigate`, `browser_snapshot`, `browser_click`,
+  `browser_type` and similar tools.
+- **Safety:** agents can be limited to a domain allowlist. The browser can't reach private networks or the gateway
+  itself unless you allow it.
+
 **Agent workspaces: AI agents running on the webdesk server**
 - **What it is:** an **Agent workspace** connection runs Claude Code, Codex, OpenCode or a plain shell **on the webdesk
   server itself**, in a tmux session that keeps running after you close the tab.
@@ -156,6 +172,7 @@ gateway.
 | [`rustdesk`](plugins/rustdesk) | RustDesk servers | Desktop · Terminal |
 | [`guacamole`](plugins/guacamole) | RDP, VNC hosts | Desktop |
 | [`ssh`](plugins/ssh) | SSH hosts | Terminal · Editor (git) · Files (SFTP) · Agent |
+| [`browser`](plugins/browser) | Headless Chromium or a DevTools endpoint | Browser (live view; agent tools) |
 | [`workspace`](plugins/workspace) | Agent workspaces on the server | Open (Claude Code / Codex / OpenCode / shell). Off by default. |
 
 To add your own, drop a folder into `/data/plugins` and restart. A plugin can add:

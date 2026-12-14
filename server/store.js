@@ -64,8 +64,19 @@ export const Users = {
 // The AAD binds each secret blob to its upstream id and owner, so blobs cannot be swapped.
 const aadOf = (u) => `upstream:${u.id}:${u.owner}`;
 export const Upstreams = {
-  listFor: (owner) => Object.values(upstreams.data).filter((u) => u.owner === owner),
-  get(id, owner) { const u = upstreams.data[id]; return u && u.owner === owner ? u : undefined; },
+  // Own connections plus those shared with this user (or with everyone).
+  listFor: (user) => Object.values(upstreams.data).filter((u) => Upstreams.access(u, user)),
+  get(id, user) { const u = upstreams.data[id]; return u && Upstreams.access(u, user) ? u : undefined; },
+  // 'owner' | 'manage' | 'use' | null. Shares: [{ to: 'user:<name>' | 'everyone', role: 'use' | 'manage' }]
+  access(u, user) {
+    if (u.owner === user) return 'owner';
+    let best = null;
+    for (const sh of u.shares || []) if (sh.to === 'everyone' || sh.to === `user:${user}`) best = best === 'manage' || sh.role === 'manage' ? 'manage' : 'use';
+    return best;
+  },
+  setShares(u, shares) { u.shares = shares; u.updatedAt = Date.now(); upstreams.save(); return u; },
+  // Drop shares that point at a removed user.
+  forgetUser(name) { let changed = false; for (const u of Object.values(upstreams.data)) { const n = (u.shares || []).filter((x) => x.to !== `user:${name}`); if (n.length !== (u.shares || []).length) { u.shares = n; changed = true; } } if (changed) upstreams.save(); },
   create(owner, kind, name, config, secrets) {
     const id = crypto.randomBytes(9).toString('base64url');
     const u = { id, owner, kind, name, config: config || {}, createdAt: Date.now(), updatedAt: Date.now() };
@@ -98,5 +109,5 @@ export const Settings = {
 };
 
 export const UsersAdmin = {
-  remove(name) { delete users.data[name]; users.save(); for (const u of Upstreams.listFor(name)) Upstreams.remove(u); },
+  remove(name) { delete users.data[name]; users.save(); for (const u of Object.values(upstreams.data)) if (u.owner === name) Upstreams.remove(u); Upstreams.forgetUser(name); },
 };

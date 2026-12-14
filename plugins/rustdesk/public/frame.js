@@ -13,9 +13,9 @@ if (window.parent === window) {
     if (e.data?.t === 'rd-dispose') { wipe(); return; }
     if (e.data?.t !== 'rd-config' || window.__RD__) return;
     const rd = e.data.rd;
-    window.__RD__ = { ...rd, workerUrl: '/vendor/rdclient/session.worker.js' };
+    window.__RD__ = { ...rd, workerUrl: '/plugins/rustdesk/vendor/rdclient/session.worker.js' };
     try {
-      await import('/vendor/rdclient/app.js');
+      await import('/plugins/rustdesk/vendor/rdclient/app.js');
       parent.postMessage({ t: 'rd-started' }, location.origin);
     } catch (err) {
       parent.postMessage({ t: 'rd-error', message: 'RustDesk client failed to load: ' + err.message }, location.origin);

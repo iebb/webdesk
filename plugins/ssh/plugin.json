@@ -1,0 +1,8 @@
+{
+  "id": "ssh",
+  "name": "SSH",
+  "version": "1.0.0",
+  "description": "Web SSH terminal and SFTP file browser, with host-key pinning.",
+  "server": "server.js",
+  "license": "AGPL-3.0"
+}

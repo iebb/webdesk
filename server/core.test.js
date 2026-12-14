@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 process.env.WEBREMOTE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-test-'));
-const { encode, scan } = await import('./adapters/guac.js');
+const { encode, scan } = await import('../plugins/guacamole/server.js');
 const { seal, unseal, Upstreams } = await import('./store.js');
 
 test('guacamole encode counts code points', () => {

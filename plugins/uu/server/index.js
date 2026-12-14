@@ -26,11 +26,27 @@
 // Query: ?force=1 sends force_join=true (take over the host from another controller);
 //        ?relay=1 prefers the cloud's TURN relay when one is listed (UU_VIEWER_FORCE_RELAY).
 //        ?framing=raw sends the control attachment without the legacy 0x04 prefix.
+//        ?mode=terminal opens the UU terminal tool instead of the desktop (see below).
+//
+// Terminal mode (?mode=terminal; port of viewer_main.rs tool_command "terminal", GPL-3.0)
+// -----------------------------------------------------------------------------------------
+// Same signaling and message set as the desktop, with these differences:
+//   * the `control` event carries the terminal tool shape (wire.js TERMINAL_SHAPE: capture_type 8,
+//     no decoders/displays/codecs/feature flags), so the host starts no capture;
+//   * ice-config gains `mode:'terminal'`; `keyboard` is null and `h264Only` false. The browser
+//     creates the same data channels and NO media transceivers; the offer is munged without the
+//     UU video header extensions;
+//   * the TERM protocol (OPEN/STDIN/RESIZE/CLOSE/STDOUT/EXIT/ERROR/OPEN_RESP and UNLOCK_REQ/RESP,
+//     framing in plugins/uu/public/terminal.js) runs browser <-> host on BINARY_DATA_CHANNEL, and
+//     the check_env RPC on CONTROL_DATA_CHANNEL. None of it passes through this gateway.
+//   * Host system password: if the host refuses OPEN, the browser asks the user and sends
+//     UNLOCK_REQ {"password"} on BINARY_DATA_CHANNEL (DTLS, end to end with the host). The gateway
+//     never receives, stores or logs it; there is deliberately no WebSocket message carrying it.
 import { randomBytes } from 'node:crypto';
 import * as api from './api.js';
 import { UUError, userMessage } from './api.js';
 import { Signal } from './signal.js';
-import { BROWSER_SHAPE, CHANNELS, connectOptions, controlHeader, uuid } from './wire.js';
+import { BROWSER_SHAPE, TERMINAL_SHAPE, CHANNELS, connectOptions, controlHeader, uuid } from './wire.js';
 import * as sdp from './sdp.js';
 import { redact, tokenLifetime, DEFAULT_SIGN_KEY } from './sign.js';
 
@@ -189,8 +205,16 @@ async function listDevices(ctx) {
 
 // ---- session -------------------------------------------------------------------------------
 
+/** The gateway passes URLSearchParams; tests pass plain objects. */
+function param(query, key) {
+  if (!query) return undefined;
+  if (typeof query.get === 'function') { const v = query.get(key); return v == null ? undefined : v; }
+  return query[key];
+}
+
 async function wsSession(ctx, ws, { deviceId, query = {} }) {
-  const log = (...a) => ctx.log(`[uu ${redact(deviceId)}]`, ...a);
+  const terminal = param(query, 'mode') === 'terminal';
+  const log = (...a) => ctx.log(`[uu${terminal ? '-term' : ''} ${redact(deviceId)}]`, ...a);
   let signal = null; let closed = false; let offerTimer = null;
   const send = (msg) => { if (!closed && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
   const close = (reason) => {
@@ -228,7 +252,7 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
     let room;
     try {
       room = await api.join(creds, deviceId, {
-        force: query.force === '1' || query.force === 'true', retry: true, signal: abort.signal,
+        force: param(query, 'force') === '1' || param(query, 'force') === 'true', retry: true, signal: abort.signal,
         onRetry: (n, e) => { log(`join retry ${n}: code=${e.code}`); send({ t: 'state', phase: 'retrying', message: `Retrying (${n}/5)…` }); },
       });
     } catch (e) { await onAuthError(ctx, e); throw e; }
@@ -239,11 +263,13 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
     if (platform == null) {
       try { platform = api.devicePlatform(await api.deviceList(creds), deviceId); } catch (e) { await onAuthError(ctx, e); log(`device platform lookup failed: ${e.message}`); }
     }
-    const keyboard = api.keyboardForPlatform(platform);
+    // The terminal sends no keyboard events (TERM STDIN carries bytes).
+    const keyboard = terminal ? null : api.keyboardForPlatform(platform);
 
     send({ t: 'state', phase: 'signaling' });
     const timeoutMs = room.ws_connect_timeout_ms > 0 ? room.ws_connect_timeout_ms : CONTROL_TIMEOUT_MS;
-    signal = await Signal.connect(room.signaling_list, room.token, { timeoutMs, legacyPrefix: query.framing !== 'raw', log });
+    // tool_command: legacy_prefix:true, like the desktop UI path.
+    signal = await Signal.connect(room.signaling_list, room.token, { timeoutMs, legacyPrefix: param(query, 'framing') !== 'raw', log });
     if (closed) { signal.close('session closed'); return; }
     signal.on('close', (reason) => { if (!closed) fail(new UUError('transport', reason)); });
 
@@ -274,7 +300,7 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
     };
     signal.on('event', (ev) => { try { handleEvent(ev); } catch (e) { fail(e); } });
 
-    const shape = BROWSER_SHAPE;
+    const shape = terminal ? TERMINAL_SHAPE : BROWSER_SHAPE;
     const result = await signal.control(controlHeader(shape, app), connectOptions(shape, creds.device_id, false), CONTROL_TIMEOUT_MS);
     if (closed) return;
     if (result.app_control_id !== undefined && result.app_control_id !== app) throw new UUError('api', 'Control acknowledgement belongs to another session', -1);
@@ -282,8 +308,8 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
     if (typeof result.ice_id === 'string' && result.ice_id && result.ice_id.length <= 128) route.ice = result.ice_id;
     if (typeof result.client_id !== 'string' || !result.client_id) throw new UUError('api', 'Control acknowledgement missing peer route', -1);
     route.remote = result.client_id;
-    const ice = sdp.iceConfig(result, { preferRelay: query.relay === '1' || process.env.UU_VIEWER_FORCE_RELAY === '1' });
-    log(`control ok: ice_servers=${ice.iceServers.length} policy=${ice.iceTransportPolicy} keyboard=${keyboard || 'unknown'}`);
+    const ice = sdp.iceConfig(result, { preferRelay: param(query, 'relay') === '1' || process.env.UU_VIEWER_FORCE_RELAY === '1' });
+    log(`control ok: ice_servers=${ice.iceServers.length} policy=${ice.iceTransportPolicy} ${terminal ? 'tool=terminal' : `keyboard=${keyboard || 'unknown'}`}`);
 
     let mid = null;
     onBrowser = (m) => {
@@ -291,7 +317,7 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
         if (route.offered) return;
         route.offered = true; clearTimeout(offerTimer);
         mid = sdp.firstMid(m.sdp);
-        const munged = sdp.mungeOffer(m.sdp);
+        const munged = sdp.mungeOffer(m.sdp, { extensions: !terminal });
         signal.soac(sdp.offerEnvelope(route, munged));
         log(`offer sent (${munged.length} bytes)`);
         send({ t: 'state', phase: 'negotiating' });
@@ -300,10 +326,12 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
         signal.soac(sdp.candidateEnvelope(route, m, mid));
       }
     };
-    send({
+    const cfg = {
       t: 'ice-config', iceServers: ice.iceServers, iceTransportPolicy: ice.iceTransportPolicy,
-      keyboard, platform: api.platformName(platform), channels: CHANNELS, h264Only: true,
-    });
+      keyboard, platform: api.platformName(platform), channels: CHANNELS, h264Only: !terminal,
+    };
+    if (terminal) cfg.mode = 'terminal';
+    send(cfg);
     offerTimer = setTimeout(() => { if (!route.offered) fail(new UUError('transport', 'Browser did not send an offer in time')); }, OFFER_TIMEOUT_MS);
     for (const m of early.splice(0)) onBrowser(m);
     for (const ev of pendingEvents.splice(0)) handleEvent(ev);
@@ -313,10 +341,11 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
   }
 }
 
-export default {
+export const adapter = {
   kind: 'uu',
   label: 'UU Remote account (网易UU远程)',
-  viewer: 'uu',
+  description: 'Sign in with the UU app on your phone and reach every device on the account.',
+  actions: { desktop: 'viewer.js', terminal: 'terminal.js' },
   fields: [{ key: 'name', label: 'Name', type: 'text', required: true, default: 'UU account' }],
   login,
   listDevices,
@@ -326,3 +355,5 @@ export default {
 
 // Exported for tests.
 export const _internal = { logins, credsFrom };
+
+export default function setup(webdesk) { webdesk.protocol(adapter); }

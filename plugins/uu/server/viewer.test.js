@@ -1,7 +1,7 @@
-// Tests for public/viewers/uu.js input encoders, ported from VallierDev/uu-remote-linux src/viewer/input.rs tests (GPL-3.0)
+// Tests for plugins/uu/public/viewer.js input encoders, ported from VallierDev/uu-remote-linux src/viewer/input.rs tests (GPL-3.0)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { InputState, windowsVk, macKeycode, contentRect, motion, wheel, heartbeat, preferH264 } from '../../../public/viewers/uu.js';
+import { InputState, windowsVk, macKeycode, contentRect, motion, wheel, heartbeat, preferH264 } from '../public/viewer.js';
 
 test('windows VK mapping (input.rs mappings_encoding_and_focus)', () => {
   for (const [scan, vk] of [[4, 65], [29, 90], [39, 48], [58, 112], [80, 37], [224, 162], [230, 165], [52, 222]]) assert.equal(windowsVk(scan), vk);

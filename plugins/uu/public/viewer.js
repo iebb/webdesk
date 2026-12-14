@@ -1,7 +1,7 @@
 // Port of VallierDev/uu-remote-linux src/viewer/rtc.rs + wire.rs + input.rs + sdl.rs (GPL-3.0)
 //
 // Browser viewer for UU Remote. The gateway relays signaling over `wsUrl` (message set documented
-// in server/adapters/uu/index.js); media and input go directly between this RTCPeerConnection and
+// in plugins/uu/server/index.js); media and input go directly between this RTCPeerConnection and
 // the UU host. All input is JSON sent as BINARY messages on CONTROL_DATA_CHANNEL (webrtc-rs
 // `RTCDataChannel::send(&Bytes)`), protobuf control messages likewise.
 
@@ -9,7 +9,7 @@ const CHANNELS = ['CONTROL_DATA_CHANNEL', 'TEXT_DATA_CHANNEL', 'STREAMER_DATA_CH
 const HEARTBEAT_MS = 30; // input.rs: official Mac sends every 30 ms; hosts release held input after 200 ms
 const ECHO_TIMEOUT_MS = 30000; // session.rs: "CONTROL echo timed out"
 
-// ---- protobuf wire (copy of server/adapters/uu/wire.js channel encoders) -------------------
+// ---- protobuf wire (copy of plugins/uu/server/wire.js channel encoders) -------------------
 
 function varint(n, out) {
   let v = BigInt(n);
@@ -434,6 +434,7 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
   return {
     ctrlAltDel() { if (!cad.disabled) onCad(); },
     focus() { root.focus(); },
+    keyTarget: root, // the app's soft-keyboard bridge dispatches synthetic key events here
     // Same idea as UU's network panel: latency, frame rate, bitrate, P2P vs relay.
     async stats() {
       if (!pc) return null;

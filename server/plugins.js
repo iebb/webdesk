@@ -1,0 +1,138 @@
+// Plugin host. Everything protocol-specific lives in plugins: built-ins in ./plugins, extra ones in
+// $WEBREMOTE_DATA_DIR/plugins (or WEBDESK_PLUGIN_DIRS, colon-separated). A plugin is a folder:
+//
+//   plugin.json   { id, name, version, description, server?: "server.js", license?, csp?: { "connect-src": ["data:"] } }
+//   server.js     export default function setup(webdesk) { ... }   (see PLUGINS.md for the API)
+//   public/       browser files, served at /plugins/<id>/...
+//
+// Plugins run inside the gateway with full privileges: install only code you trust.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Settings } from './store.js';
+import * as hooks from './hooks.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIRS = [path.join(ROOT, 'plugins'), ...(process.env.WEBDESK_PLUGIN_DIRS || path.join(process.env.WEBREMOTE_DATA_DIR || path.join(ROOT, 'data'), 'plugins')).split(':').filter(Boolean)];
+const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
+const DEFAULT_ACTIONS = { desktop: ['Desktop', 'monitor'], terminal: ['Terminal', 'terminal'], files: ['Files', 'folder'] };
+
+export const plugins = new Map();   // id -> { manifest, dir, publicDir, protocols, routes, settings, error, builtin }
+const protocols = new Map();        // kind -> adapter (with .plugin)
+
+const enabledMap = () => Settings.get().plugins || {};
+export const isEnabled = (id) => enabledMap()[id] !== false;
+export function setEnabled(id, on) { Settings.update({ config: { plugins: { ...enabledMap(), [id]: !!on } } }); }
+
+function pluginApi(p) {
+  const log = (...a) => console.log(`[plugin:${p.manifest.id}]`, ...a);
+  return {
+    id: p.manifest.id,
+    log,
+    /** Add a protocol. See PLUGINS.md for the adapter shape. */
+    protocol(adapter) {
+      if (!adapter?.kind || !Array.isArray(adapter.fields) || typeof adapter.listDevices !== 'function') throw new Error('protocol() needs kind, fields and listDevices');
+      if (protocols.has(adapter.kind)) throw new Error(`protocol kind "${adapter.kind}" is already registered by ${protocols.get(adapter.kind).plugin}`);
+      // actions: { desktop: 'viewer.js', terminal: { viewer: 'term.js', label, icon } } -> resolved viewer URLs
+      const actions = {};
+      for (const [id, v] of Object.entries(adapter.actions || {})) {
+        const spec = typeof v === 'string' ? { viewer: v } : v;
+        const [label, icon] = DEFAULT_ACTIONS[id] || [id[0].toUpperCase() + id.slice(1), 'monitor'];
+        actions[id] = { label: spec.label || label, icon: spec.icon || icon, viewer: spec.viewer.startsWith('/') ? spec.viewer : `/plugins/${p.manifest.id}/${spec.viewer.replace(/^\.?\//, '')}` };
+      }
+      if (!Object.keys(actions).length) throw new Error(`protocol "${adapter.kind}" declares no actions`);
+      const a = Object.assign(Object.create(adapter), { plugin: p.manifest.id, resolvedActions: actions, defaultAction: Object.keys(actions)[0] });
+      protocols.set(adapter.kind, a); p.protocols.push(adapter.kind);
+      return a;
+    },
+    /** JSON API route for signed-in users: /api/plugins/<id><path>. handler(ctx, body, req) -> object */
+    route(method, routePath, handler) { p.routes.push({ method: method.toUpperCase(), path: routePath, handler }); },
+    /** Subscribe to gateway events (see hooks.js for names). */
+    on: (event, fn) => hooks.on(event, fn, p.manifest.id),
+    /** Admin-editable settings for this plugin; secret fields are encrypted at rest. */
+    settings(fields) { p.settings = fields; },
+    getSettings() {
+      const all = Settings.get().pluginSettings?.[p.manifest.id] || {};
+      return { ...all, ...(Settings.secrets()[`plugin:${p.manifest.id}`] || {}) };
+    },
+  };
+}
+
+export async function loadAll() {
+  for (const dir of DIRS) {
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir).sort()) {
+      const pdir = path.join(dir, name);
+      const mf = path.join(pdir, 'plugin.json');
+      if (!fs.existsSync(mf)) continue;
+      const p = { dir: pdir, publicDir: path.join(pdir, 'public'), protocols: [], routes: [], settings: null, builtin: dir === DIRS[0] };
+      try {
+        p.manifest = JSON.parse(fs.readFileSync(mf, 'utf8'));
+        if (!ID.test(p.manifest.id || '')) throw new Error('invalid id in plugin.json');
+        if (plugins.has(p.manifest.id)) throw new Error(`duplicate plugin id ${p.manifest.id}`);
+        plugins.set(p.manifest.id, p);
+        if (p.manifest.server) {
+          const mod = await import(pathToFileURL(path.join(pdir, p.manifest.server)).href);
+          await (mod.default || mod.setup)(pluginApi(p));
+        }
+        console.log(`[plugins] loaded ${p.manifest.id}@${p.manifest.version || '0'}${p.builtin ? '' : ' (external)'}${p.protocols.length ? ' protocols: ' + p.protocols.join(', ') : ''}`);
+      } catch (e) {
+        p.error = e.message;
+        if (p.manifest?.id && !plugins.has(p.manifest.id)) plugins.set(p.manifest.id, p);
+        console.warn(`[plugins] failed to load ${name}: ${e.message}`);
+      }
+    }
+  }
+}
+
+/** Protocol adapter for a kind, or undefined if missing or its plugin is disabled. */
+export function protocol(kind) { const a = protocols.get(kind); return a && isEnabled(a.plugin) ? a : undefined; }
+export const enabledProtocols = () => [...protocols.values()].filter((a) => isEnabled(a.plugin));
+
+export function publicKinds() {
+  return enabledProtocols().map((a) => ({
+    kind: a.kind, label: a.label, description: a.description || '', icon: a.icon || null, plugin: a.plugin,
+    hasLogin: !!a.login,
+    actions: Object.entries(a.resolvedActions).map(([id, x]) => ({ id, label: x.label, icon: x.icon })),
+    fields: a.fields.map(({ key, label, type, secret, required, default: def, help }) => ({ key, label, type, secret: !!secret, required: !!required, default: def, help })),
+  }));
+}
+
+/** Static file under a plugin's public/ dir (null if not found). */
+export function staticFile(id, rel) {
+  const p = plugins.get(id);
+  if (!p || p.error || !isEnabled(id)) return null;
+  const file = path.resolve(p.publicDir, '.' + path.posix.normalize('/' + rel));
+  if (!file.startsWith(p.publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return null;
+  return file;
+}
+/** Extra CSP sources a plugin asked for, applied only to its own /plugins/<id>/ responses. */
+export const cspExtra = (id) => plugins.get(id)?.manifest?.csp || null;
+
+export function findRoute(id, method, subpath) {
+  const p = plugins.get(id);
+  if (!p || p.error || !isEnabled(id)) return null;
+  return p.routes.find((r) => r.method === method && r.path === subpath) || null;
+}
+
+export function adminList() {
+  return [...plugins.values()].map((p) => ({
+    id: p.manifest?.id, name: p.manifest?.name || p.manifest?.id, version: p.manifest?.version || '', description: p.manifest?.description || '',
+    license: p.manifest?.license || '', builtin: p.builtin, enabled: isEnabled(p.manifest?.id), error: p.error || null,
+    protocols: p.protocols, routes: p.routes.length, settings: p.settings ? p.settings.map(({ key, label, type, secret }) => ({ key, label, type, secret: !!secret })) : null,
+    values: p.settings ? Object.fromEntries(p.settings.filter((f) => !f.secret).map((f) => [f.key, (Settings.get().pluginSettings?.[p.manifest.id] || {})[f.key] ?? ''])) : null,
+    secretsSet: p.settings ? Object.keys(Settings.secrets()[`plugin:${p.manifest.id}`] || {}) : [],
+  }));
+}
+export function saveSettings(id, values = {}) {
+  const p = plugins.get(id);
+  if (!p?.settings) throw Object.assign(new Error('This plugin has no settings'), { status: 404 });
+  const config = {}, secrets = {};
+  for (const f of p.settings) {
+    if (!(f.key in values)) continue;
+    const v = f.type === 'checkbox' ? !!values[f.key] : String(values[f.key] ?? '').slice(0, 8192);
+    if (f.secret) { if (v) secrets[f.key] = v; } else config[f.key] = v;
+  }
+  const cur = Settings.get().pluginSettings || {};
+  Settings.update({ config: { pluginSettings: { ...cur, [id]: { ...(cur[id] || {}), ...config } } }, secrets: Object.keys(secrets).length ? { [`plugin:${id}`]: { ...(Settings.secrets()[`plugin:${id}`] || {}), ...secrets } } : undefined });
+}

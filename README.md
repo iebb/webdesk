@@ -1,114 +1,175 @@
-# webdesk
+<p align="center"><img src="public/icon.svg" width="72" alt=""></p>
 
-Self-hosted web remote desktop for shared computers. Open a browser on any PC, sign in with a passkey on your phone,
-and control your machines over **UU Remote, RustDesk, RDP, VNC or SSH**. All of them sit in one device list, and you
-can add as many accounts and servers per protocol as you like.
+<h1 align="center">webdesk</h1>
 
-| Protocol | One connection is… | How it works |
-|---|---|---|
-| **UU Remote** (网易UU远程) | one UU account, signed in by scanning a QR code with the UU phone app | The gateway talks to the UU cloud. Video goes directly from the host to your browser over WebRTC (P2P or UU's TURN relay). |
-| **RustDesk** | one self-hosted RustDesk server (hbbs/hbbr) plus a device list | The CortenDesk TypeScript client runs in the browser. Its ID and relay WebSockets go through the gateway. |
-| **RDP / VNC / SSH** | one host | The bundled Apache guacd draws the session in the browser. |
+<p align="center"><b>Every remote computer you own, in one browser tab: from any PC, phone or foldable.</b><br>
+UU Remote · RustDesk · RDP · VNC · SSH · SFTP · AI coding agents, behind passkey sign-in, built for shared computers.</p>
 
-## Run it
+---
 
-One container holds everything (gateway + guacd), for amd64 and arm64:
+You're at a hotel business center, a friend's laptop or the office kiosk, and all you have is a browser. Open your
+webdesk and sign in with the passkey on your phone. Every machine you can reach appears in one list: Macs signed in to
+UU Remote, PCs on your RustDesk server, RDP boxes at work, a Linux server over SSH. Click one and it opens in a tab.
+When you sign out, nothing is left behind.
+
+webdesk is a single self-hosted container. Every protocol is a [plugin](PLUGINS.md), so adding another one is a
+folder with a manifest and a couple of files.
+
+## Highlights
+
+**One list, many protocols, many accounts**
+- **UU Remote (网易UU远程):** add any number of accounts by scanning a QR code with the UU phone app.
+  - Desktop video goes **straight from your machine to the browser over WebRTC**; the gateway only handles signaling.
+  - There's also a remote terminal.
+- **RustDesk:** connect any number of self-hosted servers (OSS or Pro). The bundled CortenDesk web client gives you
+  desktop and terminal, and the ID/relay ports stay private behind the gateway.
+- **RDP and VNC:** through the bundled Apache guacd.
+- **SSH:**
+  - A real terminal (xterm.js, with a phone key bar for Esc, Tab, Ctrl and arrows).
+  - An **SFTP file browser**.
+  - Host keys pinned on first use.
+  - Optional per-session password and 2FA prompts.
+- **AI agents:** give an SSH connection an agent command (`claude`, `codex`, `orca`, `goose`, `aider`…) and its device
+  gets an **Agent** button. It runs in a named tmux session, so the agent keeps working after you close the tab and you
+  can reattach from another computer.
+
+**Safe on computers you don't trust**
+- **Passkeys:** choose "use a phone or tablet", scan the QR code, and nothing secret is typed on the shared keyboard.
+  Google sign-in (linked accounts only) and password + TOTP are also available.
+- **"Whose computer is this?"** is asked after every sign-in.
+  - **Shared computer:** clipboard and file transfer are off, and you're signed out after 15 idle minutes.
+  - You can tighten a trusted session to shared later, but not loosen it.
+- **Credentials never reach the browser.** UU tokens, host passwords and RustDesk device passwords are AES-256-GCM
+  encrypted on the gateway.
+- **Signing out** closes every remote session and clears the site's browser data. **Sign out everywhere** also ends
+  sessions on other computers.
+- **Request checks and headers:** strict CSP, a CSRF token plus `Origin` check on every write, and a cookie and
+  `Origin` check on every WebSocket.
+
+**Multi-user**
+- **Users:** admins invite people with one-time links. Lost a passkey? Send a recovery link.
+- **Sharing:** share a connection with chosen users or everyone. **Can use** means connect only. **Can manage** also
+  allows editing it and signing the account in again. Shared users connect with the owner's stored credentials but never
+  see them.
+- **Audit trail:** the gateway logs each session's user and connection owner. Plugins can subscribe to
+  `session.open` / `session.close` events to build audit logs or notifications.
+
+**Phones and foldables**
+- **Folded phone:** a bottom tab bar, full-screen sessions, and the session toolbar within thumb reach. Tuned for the
+  iPhone Duo: ≈466 pt wide folded, ≈626 pt unfolded.
+- **Unfolded or tablet:** an icon rail. In landscape, sessions take the whole screen.
+- **Typing:** a soft-keyboard bridge for remote desktops, and terminal sizing that follows the on-screen keyboard.
+- **Install:** add to the Home Screen for a full-screen app.
+
+## Quick start
 
 ```bash
 docker run -d --name webdesk -p 8080:8080 -v webdesk-data:/data \
   -e WEBREMOTE_PUBLIC_URL=https://desk.example.com -e WEBREMOTE_TRUST_PROXY=1 \
   ghcr.io/iebb/webdesk:latest
-docker logs webdesk     # prints a one-time first-run setup link
+docker logs webdesk        # prints a one-time setup link
 ```
 
-Put it behind HTTPS. Passkeys need a real certificate, and session cookies are `Secure`. The simplest setup is
-[deploy/docker-compose.yml](deploy/docker-compose.yml), which runs webdesk behind Caddy and gets certificates
-automatically:
+Put it behind HTTPS: passkeys need a real certificate. The simplest setup is the bundled
+[Caddy compose file](deploy/docker-compose.yml), which gets certificates automatically:
 
 ```bash
 cd deploy && echo "DOMAIN=desk.example.com" > .env && docker compose up -d && docker compose logs webdesk
 ```
 
-Open the setup link and add a passkey: that account is the admin. Invite more people from **Admin**.
+Open the setup link, add a passkey (that account becomes the admin), then:
+1. **Connections → Add connection** for each account or server you have.
+2. **Admin → Users** to invite people.
+3. **Admin → Google sign-in** if you want it.
 
-### Hosting
+### Where to host it
 
-The gateway needs:
-- one always-on container
-- long-lived WebSockets
-- a small volume
-- HTTPS on your own domain
+webdesk needs one always-on container, long-lived WebSockets, a small volume and HTTPS on your domain. UU sessions send
+video browser-to-host, so they barely use gateway bandwidth. RDP/VNC/SSH and RustDesk traffic does go through the
+gateway.
 
-UU sessions send video browser-to-host, so they use almost no gateway bandwidth. RDP/VNC/SSH and RustDesk traffic does
-pass through the gateway.
-
-| Option | Fit | Notes |
-|---|---|---|
-| **Vultr / Linode Tokyo, ~$5/mo VPS** | Best | Low latency to Japan and China, no WebSocket limits, ~1 TB transfer. Install Tailscale on the host to reach home or office machines. |
-| **Fly.io, Tokyo region** | Good | Managed container with a volume and a custom domain. Egress is billed per GB, and sessions reconnect on redeploy. |
-| **Oracle Cloud free ARM (Tokyo/Osaka)** | Free if you can get it | Capacity is scarce, and idle machines can be reclaimed. |
-| Sakura / ConoHa VPS | Good | Japanese billing and support. |
-| Home server + Cloudflare Tunnel | Works, with caveats | Cloudflare's terms restrict video-like traffic on free plans. |
-| Cloud Run, Render free, Tailscale Funnel | Avoid | Cloud Run cuts requests at 60 minutes, Render free sleeps, and Funnel can't use a custom domain (passkeys need one). |
-
-To reach machines on a private network, run the gateway on a host that is on that network or on a Tailscale/WireGuard
-VPN, and use the private address as the RDP/VNC/SSH host or RustDesk server.
-
-## Sign-in
-
-- **Passkeys** (recommended): on a shared PC, pick "use a phone or tablet" and scan the QR code. Nothing secret is
-  typed on the shared keyboard.
-- **Google**: an admin pastes an OAuth client ID and secret into **Admin** (or sets `GOOGLE_CLIENT_ID` and
-  `GOOGLE_CLIENT_SECRET`). Each user links their Google account under **Sign-in & security**. A Google account that
-  isn't linked can't sign in, and every sign-in asks which Google account to use.
-- **Password + authenticator code**: a fallback.
-- **Invite links**: one use, 72 hours. An admin can send a recovery link to a user who lost their passkey.
-
-## Built for shared PCs
-
-- **Shared computer mode** (on by default): clipboard and file transfer are off, and you are signed out after 15 idle
-  minutes. Every session ends after 8 hours.
-- **Signing out** closes all remote sessions and clears the site's browser data. **Sign out everywhere** also ends
-  sessions on other computers.
-- **Credentials stay on the gateway:**
-  - UU tokens, host passwords and RustDesk device passwords are encrypted (AES-256-GCM) and never sent to the browser.
-  - RustDesk logins get only a one-time `SHA256(password‖salt)`.
-- **Changing sign-in methods** needs a sign-in within the last 10 minutes, and you can't remove your last method.
-- **Request checks:** API writes need a CSRF token and a same-origin `Origin`. WebSocket upgrades need the session
-  cookie and a same-origin `Origin`.
-- **Headers:** strict CSP with no inline scripts.
+| Option | Verdict |
+|---|---|
+| **Vultr / Linode Tokyo, ~$5/month VPS** | Best fit. Low latency to Japan and China, no WebSocket limits. Install Tailscale on the host to reach machines on private networks. |
+| **Fly.io (Tokyo)** | Good managed option. Outbound traffic is billed per GB, and sessions reconnect on redeploy. |
+| **Oracle Cloud free ARM (Tokyo/Osaka)** | Free when capacity exists. The image runs on arm64. |
+| Sakura / ConoHa VPS | Good, with Japanese billing. |
+| Home server + Cloudflare Tunnel | Works, but Cloudflare's free-plan terms restrict video-like traffic. |
+| Cloud Run, Render free, Tailscale Funnel | Avoid. Cloud Run cuts connections at 60 minutes, Render free sleeps, and Funnel can't use your own domain (passkeys need one). |
 
 ## Configuration
 
 | Variable | Default | |
 |---|---|---|
-| `WEBREMOTE_PUBLIC_URL` | (from request) | Public origin. Set it in production; passkeys and Google redirects use it. |
+| `WEBREMOTE_PUBLIC_URL` | (from request) | Public origin. Set it in production; passkeys and Google sign-in use it. |
 | `WEBREMOTE_TRUST_PROXY` | off | Trust `X-Forwarded-*` headers. Turn it on only behind your own proxy. |
 | `WEBREMOTE_MASTER_KEY` | generated in `/data` | 32 bytes, base64. Encrypts the stored secrets. |
 | `WEBREMOTE_IDLE_MIN` / `WEBREMOTE_ABSOLUTE_HOURS` | 15 / 8 | Session timeouts. |
-| `WEBREMOTE_RECORDING_DIR` | off | guacd session recordings. |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | none | Alternative to setting Google up in Admin. |
+| `WEBDESK_PLUGIN_DIRS` | `/data/plugins` | Extra plugin folders, colon-separated. |
+| `WEBDESK_SFTP_MAX_UPLOAD_MB` | 2048 | SFTP upload limit. |
+| `WEBREMOTE_RECORDING_DIR` | off | guacd session recordings for RDP/VNC. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | none | Or set them in **Admin**. |
+
+## Plugins
+
+| Plugin | Protocols | Actions |
+|---|---|---|
+| [`uu`](plugins/uu) | UU Remote accounts | Desktop · Terminal |
+| [`rustdesk`](plugins/rustdesk) | RustDesk servers | Desktop · Terminal |
+| [`guacamole`](plugins/guacamole) | RDP, VNC hosts | Desktop |
+| [`ssh`](plugins/ssh) | SSH hosts | Terminal · Files (SFTP) · Agent |
+
+To add your own, drop a folder into `/data/plugins` and restart. A plugin can add:
+- protocols with any number of actions;
+- JSON API routes;
+- event hooks (audit, notifications, metering);
+- admin settings;
+- extra CSP sources for its own pages.
+
+The browser SDK gives you a terminal, a file browser and prompt cards. See **[PLUGINS.md](PLUGINS.md)**.
+
+## How it works
+
+```
+ browser (any PC / phone)                         webdesk container                          your machines
+ ───────────────────────                ──────────────────────────────────────         ─────────────────────
+ UI + plugin viewers  ── HTTPS / WSS ──▶  Node gateway: auth, users, sharing,  ──────▶  UU cloud signaling
+                                          encrypted secrets, plugin host                (video: browser ⇄ host P2P/TURN)
+                                               ├─ uu        ─────────────────────────▶  RustDesk hbbs/hbbr
+                                               ├─ rustdesk  (WebSocket proxy)          RDP / VNC hosts
+                                               ├─ guacamole ─▶ guacd (in container) ─▶  SSH hosts (terminal, SFTP, agents)
+                                               └─ ssh       (ssh2, pure JS)
+```
 
 ## Development
 
 ```bash
 npm install
-docker compose -f dev/docker-compose.yml up -d     # guacd + SSH target + RustDesk server
+docker compose -f dev/docker-compose.yml up -d     # guacd, an SSH target (127.0.0.1:2222), a RustDesk server
 WEBREMOTE_INSECURE_COOKIE=1 npm start              # http://127.0.0.1:8443, prints a setup link
-npm test
+npm test                                           # unit tests + end-to-end auth, passkey, sharing, plugin tests
 ```
 
-To add a protocol, follow [ADAPTERS.md](ADAPTERS.md).
+## Limits and notes
 
-## License and notes
+- **UU Remote:** the adapter is an unofficial implementation (a port of
+  [VallierDev/uu-remote-linux](https://github.com/VallierDev/uu-remote-linux)) and isn't affiliated with NetEase.
+  - Use it only with your own accounts.
+  - Free UU accounts allow one remote session at a time, shared across everyone using that account.
+  - Signing in registers the gateway as a Windows device on your account.
+  - UU file transfer and clipboard aren't ported yet.
+  - The soft keyboard on phones sends ASCII only for UU sessions.
+- **Orca and similar tools:** Orca (stablyai/orca) has no public web client or documented protocol, so it is supported
+  by running `orca` as an SSH **Agent**. The same goes for Claude Code, Codex, Goose and Aider.
 
-**AGPL-3.0**. If you run a modified webdesk for other people, offer them its source. Bundled components:
+## License
+
+**AGPL-3.0.** If you run a modified webdesk for other people, offer them its source. Bundled components:
 
 | Component | License |
 |---|---|
-| CortenDesk web client (`public/vendor/rdclient`, pinned commit in `SOURCE_COMMIT`) | AGPL-3.0 |
-| UU adapter (a port of [VallierDev/uu-remote-linux](https://github.com/VallierDev/uu-remote-linux)) | GPL-3.0 |
-| Apache Guacamole | Apache-2.0 |
-
-The UU adapter is an unofficial implementation and isn't affiliated with NetEase. Use it only with your own accounts.
-NetEase can change the protocol at any time. Signing in registers the gateway as a Windows device on your UU account.
+| CortenDesk web client (`plugins/rustdesk/public/vendor/rdclient`) | AGPL-3.0 |
+| UU plugin | GPL-3.0 |
+| Apache Guacamole client | Apache-2.0 |
+| xterm.js | MIT |
+| ssh2 | MIT |

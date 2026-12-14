@@ -1,5 +1,5 @@
 // RDP / VNC / SSH viewer: Apache guacamole-common-js over the gateway's guacd tunnel.
-import Guacamole from '/vendor/guacamole/guacamole-common.js';
+import Guacamole from './vendor/guacamole/guacamole-common.js';
 
 export async function mount(container, { wsUrl, viewerConfig, onStatus, onClose }) {
   const tunnel = new Guacamole.WebSocketTunnel(wsUrl);
@@ -65,6 +65,15 @@ export async function mount(container, { wsUrl, viewerConfig, onStatus, onClose 
   return {
     ctrlAltDel: viewerConfig.protocol === 'ssh' ? undefined : function ctrlAltDel() { for (const k of [0xffe3, 0xffe9, 0xffff]) client.sendKeyEvent(1, k); for (const k of [0xffff, 0xffe9, 0xffe3]) client.sendKeyEvent(0, k); },
     focus() { holder.focus(); },
+    // Soft keyboards: type text as keysyms (Latin-1 maps 1:1, everything else is 0x01000000 + code point).
+    typeText(text) {
+      for (const ch of text) {
+        const cp = ch.codePointAt(0);
+        const ks = ch === '\n' ? 0xff0d : cp < 0x100 ? cp : 0x01000000 + cp;
+        client.sendKeyEvent(1, ks); client.sendKeyEvent(0, ks);
+      }
+    },
+    pressKey(name) { const ks = { Backspace: 0xff08, Enter: 0xff0d, Tab: 0xff09, Escape: 0xff1b }[name]; if (ks) { client.sendKeyEvent(1, ks); client.sendKeyEvent(0, ks); } },
     dispose() { ro.disconnect(); kb.reset(); try { client.disconnect(); } catch {} holder.remove(); },
   };
 }

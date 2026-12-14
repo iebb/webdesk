@@ -1,0 +1,167 @@
+# Writing webdesk plugins
+
+Everything protocol-specific in webdesk is a plugin, including the built-ins: [`plugins/uu`](plugins/uu),
+[`plugins/rustdesk`](plugins/rustdesk), [`plugins/guacamole`](plugins/guacamole) (RDP/VNC) and
+[`plugins/ssh`](plugins/ssh) (terminal + SFTP). Use them as worked examples.
+
+> Plugins run inside the gateway process with full access to it. Install only code you trust.
+
+## Where plugins live
+
+| Location | Use |
+|---|---|
+| `plugins/` in the image | Built-ins |
+| `/data/plugins/` (the data volume) | Your own plugins. Restart to load. |
+| `WEBDESK_PLUGIN_DIRS=/a:/b` | Replaces the `/data/plugins` default |
+
+Admins can turn any plugin on or off under **Admin → Plugins**. The change applies immediately: the plugin's protocols,
+routes and files disappear until you turn it back on. A plugin that fails to load is listed with its error and doesn't
+affect the others.
+
+## Layout
+
+```
+my-plugin/
+  plugin.json        manifest
+  server.mjs         gateway side (ESM; use .mjs, or add package.json {"type":"module"})
+  public/            browser side, served at /plugins/<id>/...
+    viewer.js
+```
+
+```json
+{
+  "id": "my-plugin",
+  "name": "My plugin",
+  "version": "1.0.0",
+  "description": "One line shown in Admin → Plugins",
+  "server": "server.mjs",
+  "license": "MIT",
+  "csp": { "connect-src": ["data:"] }
+}
+```
+
+`csp` is optional. It adds sources to the Content-Security-Policy only for responses under `/plugins/<id>/`. Only
+`data:`, `blob:`, `'wasm-unsafe-eval'` and explicit `https://` or `wss://` hosts are accepted; anything else is
+ignored.
+
+## Server API
+
+```js
+export default function setup(webdesk) {
+  webdesk.protocol({ ... });                   // add a protocol (below)
+  webdesk.route('GET', '/stats', async (ctx, query, req) => ({ ... }));   // → /api/plugins/<id>/stats
+  webdesk.on('session.open', (e) => { ... });  // gateway events (below)
+  webdesk.settings([{ key: 'apiKey', label: 'API key', type: 'password', secret: true }]);
+  const { apiKey } = webdesk.getSettings();    // admin-edited values; secrets are decrypted for you
+  webdesk.log('hello');
+}
+```
+
+### Routes
+
+`route(method, path, handler)` adds a JSON endpoint at `/api/plugins/<id><path>` for signed-in users.
+- **Writes are protected:** they go through the gateway's CSRF and same-origin checks.
+- **Inputs:** the handler gets `ctx = { user, role, publicMode, upstreams() }`, then the parsed JSON body (or the query
+  string for GET), then the raw request.
+- **Output:** return a JSON-serializable value. To fail, throw an error with a `status` property.
+
+### Events
+
+`webdesk.on(name, fn)` subscribes to gateway events. Handlers run asynchronously, and their errors are logged but never
+break the gateway.
+
+| Event | Payload |
+|---|---|
+| `auth.login` | `{ user, method, ip, ua }` |
+| `auth.logout` | `{ user, all }` |
+| `session.open` | `{ user, owner, upstream: { id, kind, name }, deviceId, action }`. `owner` differs from `user` on shared connections. |
+| `session.close` | same as `session.open`, plus `durationMs` |
+| `upstream.create` / `upstream.update` / `upstream.delete` | `{ user, upstream }` |
+
+These are enough for an audit log, a Slack notifier, usage metering, and similar.
+
+### Protocols
+
+A **protocol** is a kind of connection. Each configured account or server is an **upstream**: users can add as many as
+they like and share them with other users. Each upstream lists **devices**, and each device offers **actions**.
+
+```js
+webdesk.protocol({
+  kind: 'myproto',                      // unique id
+  label: 'My protocol',                 // shown in "Add connection"
+  description: 'One line for the picker',
+  actions: {                            // first one is the default; viewers resolve to /plugins/<id>/<file>
+    desktop:  'viewer.js',
+    terminal: { viewer: 'term.js', label: 'Shell', icon: 'terminal' },
+    files:    'files.js',
+  },
+  fields: [                             // the add/edit form. secret: true → encrypted at rest, never sent to browsers
+    { key: 'host', label: 'Host', type: 'text', required: true },
+    { key: 'password', label: 'Password', type: 'password', secret: true },
+  ],                                    // types: text | password | number | textarea | checkbox
+
+  async listDevices(ctx) { return [{ id: 'a', name: 'Box A', online: true, platform: 'Linux', actions: ['desktop'] }]; },
+  async viewerConfig(ctx, deviceId, req, action) { return { /* non-secret data for the viewer */ }; },
+  async wsSession(ctx, ws, { deviceId, action, query }) { /* one browser WebSocket per session */ },
+  async wsProxy(ctx, ws, { name, query }) { /* raw proxies at /ws/proxy/<upstream>/<name> */ },
+  async action(ctx, name, body) { /* POST /api/upstreams/<id>/x/<name> */ },
+
+  login: {                              // optional QR sign-in (see the UU plugin)
+    async start(ctx) { return { qr: 'text to encode', state: {} }; },
+    async poll(ctx, state) { return { status: 'pending' | 'scanned' | 'done' | 'expired' | 'error', secrets, config }; },
+    async logout(ctx) {},
+  },
+});
+```
+
+`ctx` contains:
+
+| Field | |
+|---|---|
+| `upstream` | `{ id, kind, name, config }` |
+| `secrets` | decrypted secret fields, server side only |
+| `session` | `{ user, csrf, publicMode }` |
+| `access` | `'owner' \| 'manage' \| 'use'`: how the user holds this upstream |
+| `owner` | name of the user who owns the upstream |
+| `saveSecrets(obj)`, `saveConfig(obj)` | shallow-merge and persist |
+| `log(...)` | logger |
+
+Rules every protocol should follow:
+- **Shared computers:** when `ctx.session.publicMode` is true, the user said this is a shared computer. Don't offer
+  clipboard or file transfer.
+- **Shared upstreams:** someone with `ctx.access === 'use'` uses the owner's credentials but shouldn't change
+  trust-on-first-use state (such as pinning a new SSH host key).
+- **Credentials:** keep them on the gateway. If a browser-side component needs to prove knowledge of a password, hand
+  it a one-time derived value (see the RustDesk plugin's `rd-hash`), not the password.
+
+## Browser API
+
+A viewer is an ES module served from your plugin's `public/` folder:
+
+```js
+export async function mount(container, { upstream, device, viewerConfig, wsUrl, publicMode, onStatus, onClose }) {
+  // container: positioned element filling the session tab
+  // wsUrl: wss://…/ws/session/<upstream>/<device>; add ?mode=<action> for non-default actions
+  // onStatus(text) shows a connecting overlay ('' hides it); onClose(reason) reports the end
+  return {
+    dispose() {},          // required: close sockets, drop buffers
+    focus() {},            // optional
+    ctrlAltDel() {},       // optional: shows the Ctrl+Alt+Del button
+    stats: async () => ({ rttMs, fps, bytes, width, height, route }),  // optional: live readout in the toolbar
+    typeText(text) {},     // optional: phone soft keyboard support (or expose keyTarget: element)
+  };
+}
+```
+
+Shared building blocks under `/sdk/`:
+
+| Module | Gives you |
+|---|---|
+| `/sdk/term.js` | `createTerminal(container, { onData, onResize, publicMode })`: xterm.js with a phone key bar and sizing that tracks the on-screen keyboard |
+| `/sdk/files.js` | `createFileBrowser(container, provider)`: file manager UI. You supply `list`, `download`, `upload`, `mkdir`, `rename` and `remove`. |
+| `/sdk/prompts.js` | `handlePrompt(container, ws, msg)`: host-key trust and password / two-factor prompt cards |
+
+## Testing
+
+Put `*.test.js` files next to your code; `npm test` runs `node --test server/ plugins/`. For the plugin host itself,
+`server/plugins.test.js` loads a throwaway external plugin. Copy it as a starting point.

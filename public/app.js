@@ -35,6 +35,11 @@ const P = {
   back: 'M15 18l-6-6 6-6',
   cad: 'M4 7h16v10H4zM7 11h2M11 11h2M15 11h2M8 14h8',
   x: 'M6 6l12 12M18 6L6 18',
+  keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
+  agent: 'M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9zM5 15l.7 1.6L7 17l-1.3.6L5 19l-.7-1.4L3 17l1.3-.4z',
+  folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  plug: 'M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5',
+  share: 'M18 8a3 3 0 1 0-2.8-4M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
   phone: 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2',
   google: 'M21 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.1a4.4 4.4 0 0 1-1.9 2.9v2.4h3.1c1.8-1.7 2.7-4.1 2.7-7.1zM12 21c2.6 0 4.7-.9 6.3-2.3l-3.1-2.4c-.9.6-2 .9-3.2.9-2.5 0-4.6-1.7-5.3-3.9H3.5v2.5A9.5 9.5 0 0 0 12 21zM6.7 13.3a5.7 5.7 0 0 1 0-3.6V7.2H3.5a9.5 9.5 0 0 0 0 8.6zM12 6.8c1.4 0 2.6.5 3.6 1.4l2.7-2.7A9.5 9.5 0 0 0 3.5 7.2l3.2 2.5C7.4 8.5 9.5 6.8 12 6.8z',
 };
@@ -80,11 +85,6 @@ const passkeyErr = (e) => (e?.name === 'NotAllowedError' ? 'Passkey request was 
 
 // ---------------- sign-in screens ----------------
 function brand() { return h('div', { class: 'brandmark' }, h('img', { src: '/icon.svg', alt: '' }), h('b', {}, 'webdesk')); }
-function publicBox() {
-  return h('div', { class: 'public-box' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'pub', checked: true }),
-    h('span', {}, h('b', {}, 'This is a shared or public computer'), h('br'), h('span', { class: 'muted small' }, 'Clipboard and file transfer stay off, and you are signed out after 15 idle minutes.'))));
-}
-const isPublic = () => $('#pub')?.checked !== false;
 
 async function showLogin(msg = '') {
   state.me = null;
@@ -93,7 +93,7 @@ async function showLogin(msg = '') {
   const pwForm = h('form', { class: 'stack', hidden: true, autocomplete: 'off', onsubmit: async (e) => {
     e.preventDefault();
     const f = new FormData(e.target); err.textContent = '';
-    const r = await fetch('/api/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: f.get('user'), password: f.get('password'), totp: f.get('totp'), publicMode: isPublic() }) });
+    const r = await fetch('/api/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: f.get('user'), password: f.get('password'), totp: f.get('totp')}) });
     e.target.reset();
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { err.textContent = d.error || 'Sign-in failed'; return; }
@@ -111,15 +111,15 @@ async function showLogin(msg = '') {
         try {
           const { flow, options } = await api('auth/passkey/options', { method: 'POST', body: {} });
           const response = await passkeyGet(options);
-          await api('auth/passkey/verify', { method: 'POST', body: { flow, response, publicMode: isPublic() } });
+          await api('auth/passkey/verify', { method: 'POST', body: { flow, response} });
           start();
         } catch (e) { err.textContent = e.data?.error || passkeyErr(e); }
       } }, icon('key'), 'Sign in with a passkey'),
-      state.methods.google && h('button', { class: 'btn block', onclick: () => { location.href = `/auth/google?public=${isPublic() ? 1 : 0}`; } }, icon('google'), 'Continue with Google')),
+      state.methods.google && h('button', { class: 'btn block', onclick: () => { location.href = '/auth/google'; } }, icon('google'), 'Continue with Google')),
     h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'On a shared computer, choose “use a phone or tablet” in the passkey prompt and scan the QR code with your phone.'),
     h('div', { class: 'divider' }, 'or'),
     h('button', { class: 'btn ghost block', onclick: (e) => { e.target.hidden = true; pwForm.hidden = false; pwForm.user.focus(); } }, 'Use password and authenticator code'),
-    pwForm, err, publicBox())));
+    pwForm, err)));
 }
 
 async function showInvite(token) {
@@ -127,9 +127,25 @@ async function showInvite(token) {
   root().replaceChildren(h('main', { class: 'auth' }, h('div', { class: 'auth-card' }, brand(),
     h('h1', {}, 'Welcome'), h('p', { class: 'sub' }, 'You were invited to webdesk. Continue, then add a passkey or another way to sign in.'),
     h('button', { class: 'btn primary block', onclick: async () => {
-      try { await api('auth/invite', { method: 'POST', body: { token, publicMode: isPublic() } }); history.replaceState(null, '', '/'); start(); }
+      try { await api('auth/invite', { method: 'POST', body: { token} }); history.replaceState(null, '', '/'); start(); }
       catch (e) { err.textContent = e.message; }
-    } }, 'Continue'), err, publicBox())));
+    } }, 'Continue'), err)));
+}
+
+// Asked once per sign-in, whatever the method. Until answered, the session counts as shared.
+function showModePrompt() {
+  const choose = async (publicMode) => {
+    try { await api('session/mode', { method: 'POST', body: { publicMode } }); state.me.publicMode = publicMode; state.me.modeAsked = true; start(); }
+    catch (e) { toast(e.message, true); }
+  };
+  const opt = (ic, title, desc, publicMode, primary) => h('button', { class: 'choice' + (primary ? ' primary' : ''), onclick: () => choose(publicMode) },
+    h('div', { class: 'kicon' }, icon(ic)), h('div', {}, h('b', {}, title), h('span', {}, desc)));
+  root().replaceChildren(h('main', { class: 'auth' }, h('div', { class: 'auth-card' }, brand(),
+    h('h1', {}, 'Whose computer is this?'), h('p', { class: 'sub' }, `Signed in as ${state.me.user}. This decides what webdesk lets this browser do.`),
+    h('div', { class: 'stack' },
+      opt('users', 'Shared or public computer', 'Hotel, office, a friend’s PC. Clipboard and file transfer stay off, and you are signed out after 15 idle minutes.', true, true),
+      opt('laptop', 'My own device', 'Your phone or laptop. Clipboard and file transfer are allowed.', false, false)),
+    h('p', { class: 'muted small', style: 'margin-top:14px' }, 'Not sure? Choose shared. You can switch to shared later, but not back.'))));
 }
 
 function showEnroll() {
@@ -205,7 +221,7 @@ function renderShell() {
     state.me.role === 'admin' && nav('admin', 'users', 'Admin'),
     h('div', { class: 'spacer' }),
     h('div', { class: 'me' }, h('div', { class: 'avatar' }, state.me.user.slice(0, 1).toUpperCase()),
-      h('div', { class: 'who' }, h('b', {}, state.me.user), h('span', { class: 'muted small', id: 'idle' }, state.me.publicMode ? 'Shared computer' : 'Trusted computer')),
+      h('div', { class: 'who' }, h('b', {}, state.me.user), state.me.publicMode ? h('span', { class: 'muted small', id: 'idle' }, 'Shared computer') : h('button', { class: 'linkish small', title: 'Turn off clipboard and file transfer for this browser', onclick: async () => { if (!confirm('Switch this browser to shared mode? Open sessions will reconnect without clipboard or file transfer.')) return; await api('session/mode', { method: 'POST', body: { publicMode: true } }); state.me.publicMode = true; for (const s of [...state.sessions.values()]) s.close(); renderShell(); toast('Switched to shared mode'); } }, 'Own device · switch to shared')),
       h('button', { class: 'btn ghost iconbtn', title: 'Sign out', onclick: () => logout(false) }, icon('logout'))));
   const strip = h('div', { class: 'sesstrip' }, [...state.sessions.entries()].map(([key, s]) =>
     h('div', { class: 'stab' + (state.view === key ? ' active' : ''), onclick: () => go(key) }, h('span', { class: 'dot on' }), s.title,
@@ -218,7 +234,7 @@ function renderShell() {
   if (sess) sess.el.hidden = false;
   // Keep live session elements attached so their video keeps playing.
   const park = h('div', { hidden: true }, [...state.sessions.values()].filter((s) => s !== sess).map((s) => s.el));
-  root().replaceChildren(h('div', { class: 'shell' }, side, main), park);
+  root().replaceChildren(h('div', { class: 'shell' + (sess ? ' in-session' : '') }, side, main), park);
   if (sess) sess.focus?.();
 }
 const activeSession = () => state.sessions.get(state.view);
@@ -256,7 +272,7 @@ function renderDevices() {
   for (const u of state.upstreams) {
     if (!['all', 'online'].includes(state.filter) && state.filter !== u.kind) continue;
     const list = state.devices.get(u.id);
-    const head = h('div', { class: 'section-h' }, h('h3', {}, u.name), h('span', { class: 'muted small' }, kindOf(u.kind)?.label || u.kind));
+    const head = h('div', { class: 'section-h' }, h('h3', {}, u.name), h('span', { class: 'muted small' }, kindOf(u.kind)?.label || u.kind), u.access !== 'owner' && h('span', { class: 'chip' }, icon('share'), `shared by ${u.owner}`));
     if (u.signedIn === false) { out.push(head, h('div', { class: 'empty' }, h('p', {}, 'This account is signed out.'), h('button', { class: 'btn primary', onclick: () => qrLogin(u) }, icon('phone'), 'Sign in with QR'))); continue; }
     if (list === undefined) { out.push(head, h('div', { class: 'grid' }, h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' }))); continue; }
     if (list instanceof Error) { out.push(head, h('div', { class: 'empty' }, h('p', {}, list.message))); continue; }
@@ -271,11 +287,17 @@ function renderDevices() {
 function deviceCard(u, d) {
   const [cls, ic, label] = platformOf(u, d);
   const off = d.online === false;
-  const connect = () => !off && openSession(u, d);
+  // Actions come from the protocol plugin (desktop, terminal, files, ...); a device may offer a subset.
+  const all = kindOf(u.kind)?.actions || [{ id: 'desktop', label: 'Connect', icon: 'monitor' }];
+  const acts = d.actions ? all.filter((x) => d.actions.includes(x.id)) : all;
+  const main = acts[0] || all[0];
+  const connect = () => !off && openSession(u, d, main.id);
+  // A strip of attached action buttons along the card's bottom edge.
+  const strip = h('div', { class: 'strip' }, acts.map((x, i) => h('button', { class: i === 0 ? 'act-main' : '', disabled: off, title: x.label, onclick: (e) => { e.stopPropagation(); openSession(u, d, x.id); } },
+    icon(i === 0 && x.id === 'desktop' ? 'play' : P[x.icon] ? x.icon : 'monitor'), h('span', {}, i === 0 && x.id === 'desktop' ? 'Connect' : x.label))));
   return h('div', { class: `dev ${cls}${off ? ' offline' : ''}`, ondblclick: connect },
-    h('div', { class: 'art' }, icon(ic), h('span', { class: 'chip' + (off ? '' : ' ok') }, h('span', { class: 'dot ' + (off ? 'off' : d.online ? 'on' : '') }), off ? 'Offline' : d.online ? 'Online' : 'Ready'),
-      !off && h('button', { class: 'play', onclick: connect, 'aria-label': `Connect to ${d.name}` }, h('span', {}, icon('play'), 'Connect'))),
-    h('div', { class: 'body' }, h('div', { class: 'name' }, h('span', { title: d.name }, d.name)), h('div', { class: 'via' }, `${label} · ${u.name}`)));
+    h('div', { class: 'art', onclick: connect, title: off ? 'Offline' : `${main.label}: ${d.name}` }, icon(ic), h('span', { class: 'chip' + (off ? '' : ' ok') }, h('span', { class: 'dot ' + (off ? 'off' : d.online ? 'on' : '') }), off ? 'Offline' : d.online ? 'Online' : 'Ready')),
+    h('div', { class: 'body' }, h('div', { class: 'name' }, h('span', { title: d.name }, d.name)), h('div', { class: 'via' }, `${label} · ${u.name}`)), strip);
 }
 
 async function loadUpstreams() {
@@ -294,19 +316,23 @@ function renderConnections() {
   return h('div', { class: 'cards' }, h('div', { class: 'card' }, state.upstreams.map((u) => {
     const k = kindOf(u.kind), n = state.devices.get(u.id);
     const status = !u.available ? 'Not available on this gateway' : u.signedIn === false ? 'Signed out' : n instanceof Error ? n.message : Array.isArray(n) ? `${n.length} device${n.length === 1 ? '' : 's'}${n.some((d) => d.online) ? ` · ${n.filter((d) => d.online).length} online` : ''}` : 'Loading…';
-    return h('div', { class: 'row' }, h('div', { class: `kicon ${u.kind}` }, icon(KIND_ICON[u.kind] || 'monitor')),
-      h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, `${k?.label || u.kind} · ${status}`)),
+    const mine = u.access === 'owner', manage = mine || u.access === 'manage';
+    const shareNote = mine ? (u.shares?.length ? `shared with ${u.shares.map((x) => (x.to === 'everyone' ? 'everyone' : x.to.slice(5)) + (x.role === 'manage' ? ' (manage)' : '')).join(', ')}` : '')
+      : `shared by ${u.owner}${u.access === 'manage' ? ' · you can manage' : ''}`;
+    return h('div', { class: 'row' }, h('div', { class: `kicon ${u.kind}` }, icon(KIND_ICON[u.kind] || 'plug')),
+      h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, [`${k?.label || u.kind} · ${status}`, shareNote].filter(Boolean).join(' · '))),
       h('div', { class: 'acts' },
-        k?.hasLogin && h('button', { class: 'btn sm' + (u.signedIn ? '' : ' primary'), onclick: () => qrLogin(u) }, u.signedIn ? 'Re-sign in' : 'Sign in'),
-        k?.hasLogin && u.signedIn && h('button', { class: 'btn sm', onclick: () => signOutUpstream(u) }, 'Sign out'),
-        k && h('button', { class: 'btn sm', onclick: () => editUpstream(k, u) }, 'Edit'),
-        h('button', { class: 'btn sm danger', onclick: () => removeUpstream(u) }, 'Remove')));
+        manage && k?.hasLogin && h('button', { class: 'btn sm' + (u.signedIn ? '' : ' primary'), onclick: () => qrLogin(u) }, u.signedIn ? 'Re-sign in' : 'Sign in'),
+        manage && k?.hasLogin && u.signedIn && h('button', { class: 'btn sm', onclick: () => signOutUpstream(u) }, 'Sign out'),
+        mine && h('button', { class: 'btn sm', onclick: () => shareUpstream(u) }, icon('share'), 'Share'),
+        manage && k && h('button', { class: 'btn sm', onclick: () => editUpstream(k, u) }, 'Edit'),
+        mine && h('button', { class: 'btn sm danger', onclick: () => removeUpstream(u) }, 'Remove')));
   })));
 }
 
 function pickKind() {
   dialog('Add a connection', h('div', { class: 'kindpick' }, [...state.kinds].sort(byKind).map((k) =>
-    h('button', { type: 'button', onclick: () => { $('#dlg').close(); setTimeout(() => addUpstream(k.kind), 0); } }, h('div', { class: `kicon ${k.kind}` }, icon(KIND_ICON[k.kind] || 'monitor')), h('b', {}, k.label), h('span', {}, KIND_DESC[k.kind] || '')))), { wide: true });
+    h('button', { type: 'button', onclick: () => { $('#dlg').close(); setTimeout(() => addUpstream(k.kind), 0); } }, h('div', { class: `kicon ${k.kind}` }, icon(KIND_ICON[k.kind] || 'plug')), h('b', {}, k.label), h('span', {}, k.description || KIND_DESC[k.kind] || '')))), { wide: true });
 }
 
 function fieldInput(f, value, editing) {
@@ -340,6 +366,27 @@ function editUpstream(k, u) {
     u.secretsSet.length > 0 && h('p', { class: 'muted small' }, `Stored securely on the gateway: ${u.secretsSet.join(', ')}.`),
   ], { onSubmit: async (fd) => { await api(`upstreams/${u.id}`, { method: 'PUT', body: { name: fd.get('name'), values: collect(k, fd) } }); await loadUpstreams(); } });
 }
+async function shareUpstream(u) {
+  let people = [];
+  try { people = await api('directory'); } catch {}
+  let shares = (u.shares || []).map((x) => ({ ...x }));
+  const listEl = h('div', { class: 'sharelist' });
+  const label = (to) => (to === 'everyone' ? 'Everyone on this gateway' : to.slice(5));
+  const draw = () => listEl.replaceChildren(...(shares.length ? shares.map((x, i) => h('div', { class: 'row' },
+    h('div', { class: 'avatar' }, x.to === 'everyone' ? '★' : x.to.slice(5, 6).toUpperCase()), h('div', { class: 'grow' }, h('b', {}, label(x.to))),
+    h('select', { onchange: (e) => { x.role = e.target.value; } }, h('option', { value: 'use', selected: x.role === 'use' }, 'Can use'), h('option', { value: 'manage', selected: x.role === 'manage' }, 'Can manage')),
+    h('button', { type: 'button', class: 'btn sm ghost', title: 'Stop sharing', onclick: () => { shares.splice(i, 1); draw(); } }, '×')))
+    : [h('p', { class: 'muted small' }, 'Only you can use this connection.')]));
+  const pick = h('select', {}, h('option', { value: '' }, 'Add a person…'), h('option', { value: 'everyone' }, 'Everyone on this gateway'), people.map((n) => h('option', { value: 'user:' + n }, n)));
+  pick.addEventListener('change', () => { if (pick.value && !shares.some((x) => x.to === pick.value)) { shares.push({ to: pick.value, role: 'use' }); draw(); } pick.value = ''; });
+  draw();
+  dialog(`Share “${u.name}”`, [
+    h('p', { class: 'muted small' }, 'People you share with connect using the credentials stored here, without ever seeing them. “Can manage” also lets them edit settings and sign the account in again. Only you can delete it or change sharing.'),
+    listEl, h('div', { style: 'margin-top:10px' }, pick),
+    u.kind === 'uu' && h('p', { class: 'muted small' }, 'Note: free UU accounts allow one remote session at a time, across everyone sharing it.'),
+  ], { submit: 'Save', onSubmit: async () => { await api(`upstreams/${u.id}/shares`, { method: 'PUT', body: { shares } }); toast('Sharing updated'); loadUpstreams(); } });
+}
+
 async function removeUpstream(u) { if (!confirm(`Remove “${u.name}”? Its stored credentials are deleted.`)) return; await api(`upstreams/${u.id}`, { method: 'DELETE' }); toast(`Removed ${u.name}`); loadUpstreams(); }
 async function signOutUpstream(u) { if (!confirm(`Sign “${u.name}” out? Its tokens are deleted from the gateway.`)) return; await api(`upstreams/${u.id}/login/logout`, { method: 'POST' }); loadUpstreams(); }
 
@@ -390,8 +437,8 @@ async function loadSecurity() {
 // ---------------- admin ----------------
 async function loadAdmin() {
   const el = $('#admin'); if (!el) return;
-  let users, st;
-  try { [users, st] = await Promise.all([api('admin/users'), api('admin/settings')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
+  let users, st, pls;
+  try { [users, st, pls] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
   const methods = (m) => [m.passkeys && `${m.passkeys} passkey${m.passkeys > 1 ? 's' : ''}`, m.google && 'Google', m.password && 'password'].filter(Boolean).join(' · ') || 'no sign-in method yet';
   el.replaceChildren(h('div', { class: 'cards' },
     h('div', { class: 'card' }, h('h3', {}, 'Users'), h('p', { class: 'desc' }, 'Invite people with a one-time link (valid 72 hours). They add their own passkey or Google account.'),
@@ -405,7 +452,18 @@ async function loadAdmin() {
         h('form', { onsubmit: async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('admin/settings', { method: 'PUT', body: { googleClientId: f.get('id'), googleClientSecret: f.get('secret') } }); toast('Google sign-in saved'); state.methods.google = !!f.get('id'); loadAdmin(); } catch (x) { toast(x.message, true); } } },
           h('label', { class: 'field' }, 'Client ID', h('input', { name: 'id', value: st.googleClientId, autocomplete: 'off', spellcheck: 'false' })),
           h('label', { class: 'field' }, 'Client secret', h('input', { name: 'secret', type: 'password', placeholder: st.googleSecretSet ? 'Saved. Leave blank to keep.' : '', autocomplete: 'off' })),
-          h('button', { class: 'btn primary sm', type: 'submit' }, 'Save')))));
+          h('button', { class: 'btn primary sm', type: 'submit' }, 'Save'))),
+    h('div', { class: 'card' }, h('h3', {}, 'Plugins'), h('p', { class: 'desc' }, 'Every protocol is a plugin. Drop more into /data/plugins and restart; see PLUGINS.md. Turning one off hides its connections at once.'),
+      pls.map((p) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('plug')),
+        h('div', { class: 'grow' }, h('b', {}, p.name, ' ', h('span', { class: 'muted small' }, p.version), ' ', !p.builtin && h('span', { class: 'chip' }, 'external'), p.error && h('span', { class: 'chip warn' }, 'failed')),
+          h('span', {}, p.error || [p.description, p.protocols.length && `protocols: ${p.protocols.join(', ')}`, p.license].filter(Boolean).join(' · '))),
+        h('div', { class: 'acts' },
+          p.settings && h('button', { class: 'btn sm', onclick: () => pluginSettings(p) }, 'Settings'),
+          !p.error && h('button', { class: 'btn sm' + (p.enabled ? ' danger' : ''), onclick: async () => { await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { enabled: !p.enabled } }); state.kinds = await api('kinds'); loadAdmin(); } }, p.enabled ? 'Turn off' : 'Turn on')))))));
+}
+function pluginSettings(p) {
+  dialog(`${p.name} settings`, p.settings.map((f) => fieldInput(f, p.values?.[f.key], p.secretsSet.includes(f.key))),
+    { onSubmit: async (fd) => { const values = {}; for (const f of p.settings) values[f.key] = f.type === 'checkbox' ? fd.get('f_' + f.key) === 'on' : fd.get('f_' + f.key) ?? ''; await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { values } }); toast('Saved'); loadAdmin(); } });
 }
 function invite(name = '', role = 'user', recover = false) {
   dialog(recover ? `Recovery link for ${name}` : 'Invite a user', [
@@ -421,8 +479,8 @@ function invite(name = '', role = 'user', recover = false) {
 function copy(t) { navigator.clipboard?.writeText(t).then(() => toast('Copied'), () => toast('Copy failed. Select and copy manually.', true)); }
 
 // ---------------- sessions ----------------
-async function openSession(u, d) {
-  const key = `s:${u.id}:${d.id}`;
+async function openSession(u, d, mode = '') {
+  const key = `s:${u.id}:${d.id}:${mode}`;
   if (state.sessions.has(key)) return go(key);
   const stage = h('div', { class: 'stage' });
   const ovText = h('div', {}, `Connecting to ${d.name}…`);
@@ -430,20 +488,23 @@ async function openSession(u, d) {
   const stat = h('span', { class: 'stat' });
   const btn = (ic, label, title, fn, cls = '') => h('button', { title, onclick: fn, class: cls }, icon(ic), label && h('span', {}, label));
   const cadBtn = btn('cad', '', 'Send Ctrl+Alt+Del', () => handle?.ctrlAltDel?.());
+  const kbd = softKeyboard(() => handle);
+  const kbdBtn = btn('keyboard', '', 'Keyboard', () => kbd.toggle());
+  kbdBtn.hidden = true;
   const capsule = h('div', { class: 'capsule tucked' },
     btn('back', '', 'Back to devices (keeps the session open)', () => go('devices')),
     h('span', { class: 'sep' }), stat,
-    cadBtn,
+    cadBtn, kbdBtn,
     btn('expand', '', 'Fullscreen', () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())),
     h('span', { class: 'sep' }),
     btn('x', 'End', 'Disconnect', () => sess.close(), 'end'));
-  const el = h('section', { class: 'session' }, stage, overlay, capsule);
+  const el = h('section', { class: 'session' + (mode && mode !== 'desktop' ? ' term' : '') + (mode === 'files' ? ' files' : '') }, stage, overlay, capsule, kbd.el);
   let handle = null, statTimer = null;
   const sess = {
-    el, title: d.name,
+    el, title: mode && mode !== 'desktop' ? `${d.name} · ${(kindOf(u.kind)?.actions || []).find((x) => x.id === mode)?.label.toLowerCase() || mode}` : d.name, mode,
     focus() { handle?.focus?.(); },
     close() {
-      clearInterval(statTimer);
+      clearInterval(statTimer); kbd.dispose();
       try { handle?.dispose(); } catch {}
       handle = null; el.remove(); state.sessions.delete(key);
       if (state.view === key) state.view = 'devices';
@@ -455,13 +516,14 @@ async function openSession(u, d) {
   setTimeout(() => capsule.classList.add('tucked'), 2500);
   capsule.classList.remove('tucked');
   try {
-    const { viewer, viewerConfig, upstream } = await api(`upstreams/${u.id}/devices/${encodeURIComponent(d.id)}/viewer`);
-    const mod = await import(`/viewers/${viewer}.js`);
+    const { viewer, viewerConfig, upstream } = await api(`upstreams/${u.id}/devices/${encodeURIComponent(d.id)}/viewer${mode ? '?mode=' + mode : ''}`);
+    const mod = await import(viewer); // a URL under /plugins/<id>/
     const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/session/${u.id}/${encodeURIComponent(d.id)}`;
     handle = await mod.mount(stage, { upstream, device: d, viewerConfig, wsUrl, publicMode: state.me.publicMode,
       onStatus: (t) => { overlay.hidden = !t; ovText.textContent = t || ''; },
       onClose: (why) => { overlay.hidden = false; overlay.classList.add('failed'); ovText.textContent = why || 'Disconnected.'; if (!overlay.querySelector('.btn')) overlay.firstChild.append(h('button', { class: 'btn', onclick: () => sess.close() }, 'Close')); } });
     cadBtn.hidden = !handle?.ctrlAltDel;
+    kbdBtn.hidden = !(matchMedia('(pointer: coarse)').matches && (handle?.typeText || handle?.keyTarget));
     if (handle?.stats) {
       let lastBytes = 0, lastT = 0;
       statTimer = setInterval(async () => {
@@ -472,6 +534,42 @@ async function openSession(u, d) {
       }, 1000);
     } else stat.textContent = kindOf(u.kind)?.label || '';
   } catch (e) { overlay.classList.add('failed'); ovText.textContent = 'Could not connect: ' + e.message; }
+}
+
+// ---------------- soft keyboard for desktop sessions on phones ----------------
+// iOS only shows its keyboard for a focused text field, so a hidden textarea collects input and
+// replays it: as text when the viewer can type text (guacd), else as US-layout key events (UU).
+const US_SHIFT = { '!': 'Digit1', '@': 'Digit2', '#': 'Digit3', '$': 'Digit4', '%': 'Digit5', '^': 'Digit6', '&': 'Digit7', '*': 'Digit8', '(': 'Digit9', ')': 'Digit0', '_': 'Minus', '+': 'Equal', '{': 'BracketLeft', '}': 'BracketRight', '|': 'Backslash', ':': 'Semicolon', '"': 'Quote', '~': 'Backquote', '<': 'Comma', '>': 'Period', '?': 'Slash' };
+const US_PLAIN = { ' ': 'Space', '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', ';': 'Semicolon', "'": 'Quote', '`': 'Backquote', ',': 'Comma', '.': 'Period', '/': 'Slash', '\n': 'Enter' };
+function keyFor(ch) {
+  if (/^[a-z]$/.test(ch)) return [`Key${ch.toUpperCase()}`, false];
+  if (/^[A-Z]$/.test(ch)) return [`Key${ch}`, true];
+  if (/^[0-9]$/.test(ch)) return [`Digit${ch}`, false];
+  if (US_PLAIN[ch]) return [US_PLAIN[ch], false];
+  if (US_SHIFT[ch]) return [US_SHIFT[ch], true];
+  return null;
+}
+function synth(target, code, key, shift) {
+  const fire = (type, c, k) => target.dispatchEvent(new KeyboardEvent(type, { code: c, key: k, shiftKey: shift, bubbles: true, cancelable: true }));
+  if (shift) fire('keydown', 'ShiftLeft', 'Shift');
+  fire('keydown', code, key); fire('keyup', code, key);
+  if (shift) fire('keyup', 'ShiftLeft', 'Shift');
+}
+function softKeyboard(getHandle) {
+  const ta = h('textarea', { class: 'softkbd', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Type into the remote computer' });
+  const type = (text) => {
+    const hd = getHandle(); if (!hd) return;
+    if (hd.typeText) return hd.typeText(text);
+    for (const ch of text) { const k = keyFor(ch); if (k) synth(hd.keyTarget, k[0], ch === '\n' ? 'Enter' : ch, k[1]); }
+  };
+  const press = (name) => { const hd = getHandle(); if (hd?.pressKey) hd.pressKey(name); else if (hd?.keyTarget) synth(hd.keyTarget, name, name, false); };
+  ta.addEventListener('beforeinput', (e) => {
+    if (e.inputType === 'deleteContentBackward') { e.preventDefault(); press('Backspace'); }
+    else if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') { e.preventDefault(); press('Enter'); }
+  });
+  ta.addEventListener('input', (e) => { if (e.isComposing) return; if (ta.value) { type(ta.value); ta.value = ''; } });
+  ta.addEventListener('compositionend', () => { if (ta.value) { type(ta.value); ta.value = ''; } });
+  return { el: ta, toggle() { if (document.activeElement === ta) ta.blur(); else ta.focus(); }, dispose() { ta.blur(); ta.remove(); } };
 }
 
 // ---------------- sign-out, idle ----------------
@@ -503,6 +601,7 @@ async function start() {
   try { state.me = await api('me'); } catch { return showLogin(authErr || ''); }
   try { state.methods = await (await fetch('/api/auth/methods', { cache: 'no-store' })).json(); } catch {}
   if (state.me.enrolling) return showEnroll();
+  if (!state.me.modeAsked) return showModePrompt();
   state.kinds = await api('kinds');
   lastActivity = Date.now();
   state.view = goSecurity ? 'security' : 'devices';

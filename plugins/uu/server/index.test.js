@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
-import adapter from './index.js';
+import { adapter } from './index.js';
 import { decodeWire } from './wire.js';
 
 const payload = Buffer.from('{"csrf":"csrf-1"}').toString('base64url');

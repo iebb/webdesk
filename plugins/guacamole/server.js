@@ -103,7 +103,7 @@ function make(proto, label, extraFields) {
   return {
     kind: proto,
     label,
-    viewer: 'guac',
+    actions: { desktop: 'viewer.js' },
     fields: [
       { key: 'host', label: 'Host', type: 'text', required: true },
       { key: 'port', label: 'Port', type: 'number' },
@@ -120,16 +120,15 @@ function make(proto, label, extraFields) {
   };
 }
 
-export default [
+const ADAPTERS = [
   make('rdp', 'RDP host', [
     { key: 'domain', label: 'Domain', type: 'text' },
     { key: 'security', label: 'Security (any/nla/tls/rdp)', type: 'text', default: 'any' },
     { key: 'ignoreCert', label: 'Ignore certificate errors', type: 'checkbox' },
   ]),
   make('vnc', 'VNC host', []),
-  make('ssh', 'SSH host', [
-    { key: 'privateKey', label: 'Private key (PEM)', type: 'textarea', secret: true },
-    { key: 'passphrase', label: 'Key passphrase', type: 'password', secret: true },
-    { key: 'hostKey', label: 'Expected host key (base64, recommended)', type: 'text' },
-  ]),
 ];
+
+export default function setup(webdesk) {
+  for (const a of ADAPTERS) webdesk.protocol(a);
+}

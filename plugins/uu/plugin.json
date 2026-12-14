@@ -1,0 +1,8 @@
+{
+  "id": "uu",
+  "name": "UU Remote",
+  "version": "1.0.0",
+  "description": "\u7f51\u6613UU\u8fdc\u7a0b accounts: QR sign-in, desktop over browser WebRTC, remote terminal.",
+  "server": "server/index.js",
+  "license": "GPL-3.0 (port of VallierDev/uu-remote-linux)"
+}

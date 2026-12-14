@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import otplib from 'otplib';
 import { Users } from './store.js';
+import * as hooks from './hooks.js';
 
 const { authenticator } = otplib;
 authenticator.options = { window: 1 };
@@ -55,9 +56,11 @@ export const noteFailure = (ip) => fail('ip:' + ip);
 // Every sign-in method (password+TOTP, passkey, Google, invite) ends here.
 export function createSession(user, { publicMode = true, ip, ua, method }) {
   const sid = crypto.randomBytes(32).toString('base64url');
-  const s = { user, csrf: crypto.randomBytes(24).toString('base64url'), created: Date.now(), seen: Date.now(), publicMode: publicMode !== false, ip, ua: String(ua || '').slice(0, 200), method };
+  // Shared vs. trusted is asked by a prompt right after sign-in; until answered the session is treated as shared.
+  const s = { user, csrf: crypto.randomBytes(24).toString('base64url'), created: Date.now(), seen: Date.now(), publicMode: true, modeAsked: false, ip, ua: String(ua || '').slice(0, 200), method };
   sessions.set(sid, s);
-  console.log(`[auth] login user=${user} method=${method} ip=${ip} public=${s.publicMode}`);
+  console.log(`[auth] login user=${user} method=${method} ip=${ip}`);
+  hooks.emit('auth.login', { user, method, ip, ua: s.ua });
   return { sid, session: s };
 }
 // Changing sign-in methods needs a recent sign-in (or an enrollment session with no method yet).
@@ -85,6 +88,15 @@ export function sessionOf(req, touch = true) {
   if (expired(s)) { sessions.delete(sid); return null; }
   if (touch) s.seen = Date.now();
   return { sid, ...s, ref: s };
+}
+// Answer the "whose computer is this?" prompt once; afterwards only tightening to shared is allowed.
+export function setMode(s, publicMode) {
+  const ref = s.ref;
+  if (!ref.modeAsked) { ref.publicMode = publicMode !== false; ref.modeAsked = true; }
+  else if (publicMode === true) ref.publicMode = true;
+  else return false;
+  console.log(`[auth] user=${ref.user} computer=${ref.publicMode ? 'shared' : 'trusted'}`);
+  return true;
 }
 export function logout(req) { const sid = sidFrom(req); if (sid) sessions.delete(sid); }
 export function logoutAllFor(user) { for (const [k, s] of sessions) if (s.user === user) sessions.delete(k); }

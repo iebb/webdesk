@@ -1,9 +1,9 @@
 // Tests for the port of VallierDev/uu-remote-linux src/viewer/wire.rs + input.rs (GPL-3.0)
-// Also checks that public/viewers/uu.js (browser copy) encodes identically.
+// Also checks that plugins/uu/public/viewer.js (browser copy) encodes identically.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as wire from './wire.js';
-import * as viewer from '../../../public/viewers/uu.js';
+import * as viewer from '../public/viewer.js';
 
 // tests/fixtures/viewer/shape.json
 const SHAPE = { capture_type: 1, platform: 3, client_version: '4.42.0', width: 1280, height: 720, fps: 30, chroma: 1, decoders: [{ fps: 30, codec: 1, width: 1280, height: 720, chroma: 1 }], display_modes: [[1280, 720, 30]], displays: [{ id: 1, fps: 30, type: 0, hdr: 0 }], codecs: [] };

@@ -1,6 +1,6 @@
 // RustDesk: one upstream = one self-hosted RustDesk server (hbbs/hbbr, OSS or Pro).
 // The browser runs the CortenDesk TypeScript client (AGPL-3.0, vendored under
-// public/vendor/rdclient). Its ID and relay WebSockets go through this gateway
+// plugins/rustdesk/public/vendor/rdclient). Its ID and relay WebSockets go through this gateway
 // (/ws/proxy/<upstream>/id|relay), so every RustDesk server stays internal and only 443
 // is exposed. Device passwords stay here: the client asks /x/rd-hash for
 // h1 = SHA256(password || salt) and never sees the password itself.
@@ -22,10 +22,12 @@ function backendUrl(cfg, name) {
   return `${cfg.tls ? 'wss' : 'ws'}://${host.includes(':') && !host.startsWith('[') ? `[${host}]` : host}:${port}${cfg.wsPath && name === 'id' ? cfg.wsPath : ''}`;
 }
 
-export default {
+const adapter = {
   kind: 'rustdesk',
   label: 'RustDesk server',
-  viewer: 'rustdesk',
+  description: 'Your own RustDesk ID/relay server and its devices.',
+  // The same frame shows CortenDesk's desktop or its terminal page (terminal needs RustDesk 1.4.1+ on the device).
+  actions: { desktop: 'viewer.js', terminal: 'viewer.js' },
   fields: [
     { key: 'idHost', label: 'ID server (hbbs) host, reachable from the gateway', type: 'text', required: true },
     { key: 'idWsPort', label: 'hbbs WebSocket port', type: 'number', default: 21118 },
@@ -38,7 +40,7 @@ export default {
   async listDevices(ctx) {
     return peers(ctx.secrets).map((p) => ({ id: p.id, name: p.alias || p.id, platform: 'RustDesk', meta: { hasPassword: !!p.password } }));
   },
-  async viewerConfig(ctx, deviceId, req) {
+  async viewerConfig(ctx, deviceId, req, mode) {
     const p = peers(ctx.secrets).find((x) => x.id === deviceId);
     const proto = req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? 'wss' : 'ws';
     const host = req.headers['x-forwarded-host'] || req.headers.host;
@@ -54,6 +56,7 @@ export default {
         addressBook: { url: `/api/upstreams/${ctx.upstream.id}/x/rd-hash`, csrfToken: ctx.session.csrf, available: !!p?.password },
       },
       publicMode: ctx.session.publicMode,
+      mode: mode === 'terminal' ? 'terminal' : 'desktop',
     };
   },
   async action(ctx, name, body) {
@@ -79,3 +82,5 @@ export default {
     ws.on('close', () => { try { up.terminate(); } catch {} });
   },
 };
+
+export default function setup(webdesk) { webdesk.protocol(adapter); }

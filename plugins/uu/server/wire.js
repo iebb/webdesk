@@ -1,6 +1,6 @@
-// Port of VallierDev/uu-remote-linux src/viewer/wire.rs + src/protocol.rs (GPL-3.0)
+// Port of VallierDev/uu-remote-linux src/viewer/wire.rs + src/protocol.rs + src/viewer_main.rs (GPL-3.0)
 // Protobuf-wire encoders for the signaling `control` attachment (ConnectOptions) and the
-// CONTROL_DATA_CHANNEL messages. public/viewers/uu.js carries a copy of the channel encoders
+// CONTROL_DATA_CHANNEL messages. plugins/uu/public/viewer.js carries a copy of the channel encoders
 // (no shared imports between server and browser); wire.test.js checks both produce identical bytes.
 import { randomUuid } from './sign.js';
 
@@ -65,6 +65,16 @@ export const BROWSER_SHAPE = Object.freeze({
   feature_flag: [[1, 6], [2, 2], [3, 1], [4, 2], [6, 2], [7, 2], [8, 3], [9, 1]],
 });
 
+/**
+ * Terminal tool shape: viewer_main.rs tool_command for `terminal` (capture_type 8 = CT_TERMINAL),
+ * DEFAULT_SHAPE with feature flags, decoders, display modes, displays and codecs cleared. The peer
+ * then carries data channels only (rtc.rs adds media transceivers for capture_type 1 alone).
+ */
+export const TERMINAL_SHAPE = Object.freeze({
+  capture_type: 8, platform: 3, client_version: '4.42.0', width: 1920, height: 1080, fps: 60, chroma: 1,
+  decoders: [], display_modes: [], displays: [], codecs: [], feature_flag: [],
+});
+
 export function validateShape(s) {
   if (![1, 5, 8, 9].includes(s.capture_type) || ![3, 4].includes(s.platform) || !s.width || !s.height || !s.fps || ![1, 3].includes(s.chroma)) {
     throw new Error('Invalid explicit viewer shape');
@@ -118,7 +128,7 @@ export function controlHeader(s, id) {
 
 export const uuid = randomUuid;
 
-// ---- CONTROL channel messages (mirrored in public/viewers/uu.js) -----------------------------
+// ---- CONTROL channel messages (mirrored in plugins/uu/public/viewer.js) -----------------------------
 
 export const VIEWER_FEATURES = [[1, 6], [2, 2], [3, 1], [4, 2], [6, 2], [7, 2], [8, 3], [9, 1]];
 function sessionFeatures(clipboard) {

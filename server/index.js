@@ -1,4 +1,4 @@
-// webremote gateway: static UI + JSON API + WebSocket sessions for every protocol adapter.
+// webdesk gateway: static UI + JSON API + WebSocket sessions. Protocols come from plugins (server/plugins.js).
 //   WEBREMOTE_PORT (8443), WEBREMOTE_BIND (127.0.0.1), WEBREMOTE_TLS_CERT / WEBREMOTE_TLS_KEY (PEM paths)
 // Put it behind a TLS reverse proxy (X-Forwarded-Proto/Host), or give it the cert directly.
 import http from 'node:http';
@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
-import { adapters, publicKinds } from './adapters/index.js';
+import * as plugins from './plugins.js';
+import * as hooks from './hooks.js';
 import { Upstreams, Users } from './store.js';
 import * as auth from './auth.js';
 import * as identity from './identity.js';
@@ -22,11 +23,16 @@ const CSP = [
   "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'", "worker-src 'self' blob:",
   "frame-src 'self'", "frame-ancestors 'self'", "base-uri 'none'", "form-action 'self'", "object-src 'none'",
 ].join('; ');
-// The RustDesk frame (and its worker) loads zstd WASM from a data: URL.
-const CSP_RD = CSP.replace("connect-src 'self'", "connect-src 'self' data:");
+// A plugin may add sources to CSP directives for its own pages only (plugin.json "csp").
+function cspFor(pathname) {
+  const m = /^\/plugins\/([a-z0-9-]+)\//.exec(pathname);
+  const extra = m && plugins.cspExtra(m[1]);
+  if (!extra) return CSP;
+  return CSP.split('; ').map((d) => { const [name] = d.split(' '); const add = (extra[name] || []).filter((x) => /^(data:|blob:|'wasm-unsafe-eval'|https:\/\/[\w.-]+(:\d+)?|wss:\/\/[\w.-]+(:\d+)?)$/.test(x)); return add.length ? `${d} ${add.join(' ')}` : d; }).join('; ');
+}
 
 function secHeaders(res, pathname = '') {
-  res.setHeader('Content-Security-Policy', pathname === '/rd.html' || pathname.startsWith('/vendor/rdclient/') ? CSP_RD : CSP);
+  res.setHeader('Content-Security-Policy', cspFor(pathname));
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -53,6 +59,8 @@ function ctxFor(u, s) {
     upstream: { id: u.id, kind: u.kind, name: u.name, config: { ...u.config } },
     get secrets() { return Upstreams.secrets(u); },
     session: { user: s.user, csrf: s.csrf, publicMode: s.publicMode },
+    access: Upstreams.access(u, s.user), // 'owner' | 'manage' | 'use'
+    owner: u.owner,
     saveSecrets: async (o) => { Upstreams.update(u, { secrets: o }); },
     saveConfig: async (o) => { Upstreams.update(u, { config: o }); },
     log: (...a) => console.log(`[${u.kind}:${u.id}]`, ...a),
@@ -75,11 +83,14 @@ function splitFields(a, values = {}, partial = false) {
 }
 
 async function view(u, s) {
-  const a = adapters.get(u.kind);
+  const a = plugins.protocol(u.kind);
   const secrets = Upstreams.secrets(u);
   let signedIn = null;
   if (a?.login) signedIn = a.isSignedIn ? !!(await a.isSignedIn(ctxFor(u, s))) : Object.keys(secrets).length > 0;
-  return { id: u.id, kind: u.kind, name: u.name, config: u.config, secretsSet: Object.keys(secrets).filter((k) => secrets[k]), signedIn, available: !!a };
+  const access = Upstreams.access(u, s.user);
+  const canManage = access === 'owner' || access === 'manage';
+  return { id: u.id, kind: u.kind, name: u.name, owner: u.owner, access, config: canManage ? u.config : {}, secretsSet: canManage ? Object.keys(secrets).filter((k) => secrets[k]) : [],
+    shares: access === 'owner' ? (u.shares || []) : undefined, signedIn, available: !!a };
 }
 
 const logins = new Map(); // loginId -> { upstreamId, owner, state, expires }
@@ -92,27 +103,56 @@ async function api(req, res, url, s) {
 
   const rec = Users.get(s.user);
   const enrolling = !Users.hasMethod(rec);
-  if (parts[0] === 'me' && m === 'GET') return json(res, 200, { user: s.user, role: rec?.role === 'user' ? 'user' : 'admin', csrf: s.csrf, publicMode: s.publicMode, method: s.method, enrolling, idleMs: auth.IDLE_MS, expiresAt: s.created + auth.ABSOLUTE_MS });
+  if (parts[0] === 'me' && m === 'GET') return json(res, 200, { user: s.user, role: rec?.role === 'user' ? 'user' : 'admin', csrf: s.csrf, publicMode: s.publicMode, modeAsked: s.modeAsked, method: s.method, enrolling, idleMs: auth.IDLE_MS, expiresAt: s.created + auth.ABSOLUTE_MS });
+  if (parts[0] === 'session' && parts[1] === 'mode' && m === 'POST') {
+    const b = await readJson(req, 1024);
+    if (!auth.setMode(s, b.publicMode !== false)) return json(res, 400, { error: 'This session is already trusted; sign out to change it.' });
+    // Tightening to shared closes live sessions so their clipboard/file settings are re-applied.
+    if (b.publicMode !== false) for (const w of liveSockets.get(s.sid) || []) if (s.modeAsked) w.close(4409, 'Switched to shared mode');
+    return json(res, 200, { publicMode: s.ref.publicMode });
+  }
   if (await identity.accountApi(req, res, parts, s, { json, readJson })) return;
   // A user signed in by invite must add a sign-in method before using anything else.
   if (enrolling && parts[0] === 'upstreams') return json(res, 403, { error: 'Add a passkey, Google account or password first.', enroll: true });
   if (parts[0] === 'logout' && m === 'POST') {
     for (const w of liveSockets.get(s.sid) || []) w.close(4401, 'Signed out');
     auth.logout(req);
+    hooks.emit('auth.logout', { user: s.user, all: false });
     return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(), 'Clear-Site-Data': '"cache", "cookies", "storage"' });
   }
   if (parts[0] === 'logout-all' && m === 'POST') {
     for (const [sid, set] of liveSockets) for (const w of set) if (w._wrUser === s.user) w.close(4401, 'Signed out everywhere');
     auth.logoutAllFor(s.user);
+    hooks.emit('auth.logout', { user: s.user, all: true });
     return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(), 'Clear-Site-Data': '"cache", "cookies", "storage"' });
   }
-  if (parts[0] === 'kinds' && m === 'GET') return json(res, 200, publicKinds());
+  if (parts[0] === 'kinds' && m === 'GET') return json(res, 200, plugins.publicKinds());
+  // Names of the other users, for the share picker.
+  if (parts[0] === 'directory' && m === 'GET') return json(res, 200, Users.list().filter((n) => n !== s.user).sort());
+  if (parts[0] === 'admin' && parts[1] === 'plugins') {
+    if (rec?.role === 'user') return json(res, 403, { error: 'Admins only' });
+    if (m === 'GET' && parts.length === 2) return json(res, 200, plugins.adminList());
+    if (m === 'PUT' && parts[2]) {
+      const b = await readJson(req, 64 << 10);
+      if (!plugins.plugins.has(parts[2])) return json(res, 404, { error: 'No such plugin' });
+      if (typeof b.enabled === 'boolean') plugins.setEnabled(parts[2], b.enabled);
+      if (b.values) plugins.saveSettings(parts[2], b.values);
+      return json(res, 200, plugins.adminList().find((p) => p.id === parts[2]));
+    }
+  }
+  // Plugin JSON routes: /api/plugins/<id>/<path...>  (signed-in users; CSRF checked above for writes)
+  if (parts[0] === 'plugins' && parts[1]) {
+    const r = plugins.findRoute(parts[1], m, '/' + parts.slice(2).join('/'));
+    if (!r) return json(res, 404, { error: 'Not found' });
+    const body = m === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
+    return json(res, 200, (await r.handler({ user: s.user, role: rec?.role === 'user' ? 'user' : 'admin', publicMode: s.publicMode, upstreams: () => Upstreams.listFor(s.user).map((x) => ({ id: x.id, kind: x.kind, name: x.name })) }, body, req)) ?? { ok: true });
+  }
   if (parts[0] !== 'upstreams') return json(res, 404, { error: 'Not found' });
 
   if (parts.length === 1 && m === 'GET') return json(res, 200, await Promise.all(Upstreams.listFor(s.user).map((u) => view(u, s))));
   if (parts.length === 1 && m === 'POST') {
     const body = await readJson(req);
-    const a = adapters.get(body.kind);
+    const a = plugins.protocol(body.kind);
     if (!a) return json(res, 400, { error: 'Unknown protocol' });
     const { config, secrets } = splitFields(a, body.values);
     const missing = a.fields.filter((f) => f.required && (f.secret ? !secrets[f.key] : config[f.key] === undefined || config[f.key] === ''));
@@ -120,31 +160,56 @@ async function api(req, res, url, s) {
     const name = String(body.name || a.label).slice(0, 80);
     const u = Upstreams.create(s.user, a.kind, name, config, secrets);
     console.log(`[api] ${s.user} added ${a.kind} upstream ${u.id}`);
+    hooks.emit('upstream.create', { user: s.user, upstream: { id: u.id, kind: u.kind, name: u.name } });
     return json(res, 201, await view(u, s));
   }
 
   const u = Upstreams.get(parts[1], s.user);
   if (!u) return json(res, 404, { error: 'Upstream not found' });
-  const a = adapters.get(u.kind);
+  const a = plugins.protocol(u.kind);
   if (!a) return json(res, 503, { error: `Protocol ${u.kind} is not available on this gateway` });
   const ctx = ctxFor(u, s);
+  const canManage = ctx.access === 'owner' || ctx.access === 'manage';
+  const denied = () => json(res, 403, { error: ctx.access === 'use' ? `Only ${u.owner} or a manager can change this shared connection.` : 'Not allowed' });
+  if (parts[2] === 'shares' && m === 'PUT') {
+    if (ctx.access !== 'owner') return json(res, 403, { error: 'Only the owner can change sharing.' });
+    const b = await readJson(req, 32 << 10);
+    const seen = new Set(); const shares = [];
+    for (const x of Array.isArray(b.shares) ? b.shares : []) {
+      const to = String(x.to || ''); const role = x.role === 'manage' ? 'manage' : 'use';
+      if (seen.has(to)) continue;
+      if (to !== 'everyone' && !(to.startsWith('user:') && Users.get(to.slice(5)) && to.slice(5) !== u.owner)) return json(res, 400, { error: `Unknown user ${to.slice(5) || to}` });
+      seen.add(to); shares.push({ to, role });
+    }
+    Upstreams.setShares(u, shares);
+    ctx.log(`sharing set by ${s.user}: ${shares.map((x) => `${x.to}=${x.role}`).join(', ') || 'private'}`);
+    hooks.emit('upstream.update', { user: s.user, upstream: { id: u.id, kind: u.kind, name: u.name } });
+    return json(res, 200, await view(u, s));
+  }
 
   if (parts.length === 2 && m === 'PUT') {
+    if (!canManage) return denied();
     const body = await readJson(req);
     const { config, secrets } = splitFields(a, body.values || {}, true);
     Upstreams.update(u, { name: body.name ? String(body.name).slice(0, 80) : undefined, config, secrets });
+    hooks.emit('upstream.update', { user: s.user, upstream: { id: u.id, kind: u.kind, name: u.name } });
     return json(res, 200, await view(u, s));
   }
   if (parts.length === 2 && m === 'DELETE') {
+    if (ctx.access !== 'owner') return json(res, 403, { error: 'Only the owner can delete this connection.' });
     if (a.login?.logout) await a.login.logout(ctx).catch((e) => ctx.log('logout failed', e.message));
     Upstreams.remove(u);
+    hooks.emit('upstream.delete', { user: s.user, upstream: { id: u.id, kind: u.kind, name: u.name } });
     return json(res, 200, { ok: true });
   }
   if (parts[2] === 'devices' && parts.length === 3 && m === 'GET') return json(res, 200, await a.listDevices(ctx));
   if (parts[2] === 'devices' && parts[4] === 'viewer' && m === 'GET') {
-    return json(res, 200, { upstream: { id: u.id, kind: u.kind, name: u.name }, viewer: a.viewer, viewerConfig: a.viewerConfig ? await a.viewerConfig(ctx, decodeURIComponent(parts[3]), req) : {} });
+    // ?mode=<action> picks one of the protocol's actions (desktop, terminal, files, ...).
+    const mode = a.resolvedActions[url.searchParams.get('mode')] ? url.searchParams.get('mode') : a.defaultAction;
+    return json(res, 200, { upstream: { id: u.id, kind: u.kind, name: u.name }, viewer: a.resolvedActions[mode].viewer, mode, viewerConfig: a.viewerConfig ? await a.viewerConfig(ctx, decodeURIComponent(parts[3]), req, mode) : {} });
   }
   if (parts[2] === 'login' && a.login && m === 'POST') {
+    if (!canManage) return denied();
     if (parts[3] === 'start') {
       const { qr, state, hint } = await a.login.start(ctx);
       const loginId = crypto.randomBytes(16).toString('base64url');
@@ -179,9 +244,12 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 function serveStatic(req, res, url) {
   let p = decodeURIComponent(url.pathname);
   if (p === '/') p = '/index.html';
-  const file = path.resolve(PUBLIC, '.' + p);
-  if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('Not found'); }
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': p.startsWith('/vendor/') ? 'no-cache' : 'no-store' });
+  let file;
+  const pm = /^\/plugins\/([a-z0-9-]+)\/(.+)$/.exec(p);
+  if (pm) file = plugins.staticFile(pm[1], pm[2]);
+  else { file = path.resolve(PUBLIC, '.' + p); if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) file = null; }
+  if (!file) { res.writeHead(404); return res.end('Not found'); }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': p.startsWith('/vendor/') || p.includes('/vendor/') ? 'no-cache' : 'no-store' });
   fs.createReadStream(file).pipe(res);
 }
 
@@ -223,7 +291,7 @@ server.on('upgrade', (req, socket, head) => {
   if (!s) return reject(401, 'Unauthorized');
   if (!auth.originOk(req)) return reject(403, 'Forbidden');
   const u = Upstreams.get(id, s.user);
-  const a = u && adapters.get(u.kind);
+  const a = u && plugins.protocol(u.kind);
   const fn = a && (type === 'session' ? a.wsSession : a.wsProxy);
   if (!fn) return reject(404, 'Not Found');
   wss.handleUpgrade(req, socket, head, (ws) => {
@@ -234,7 +302,14 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('message', () => { if (Date.now() - lastTouch > 30_000) { lastTouch = Date.now(); auth.sessionOf(req); } }); // input keeps the web session alive
     ws.on('close', () => liveSockets.get(s.sid)?.delete(ws));
     const name = decodeURIComponent(rest || '');
-    const opts = type === 'session' ? { deviceId: name, query: url.searchParams } : { name, query: url.searchParams };
+    const opts = type === 'session' ? { deviceId: name, query: url.searchParams, action: url.searchParams.get('mode') || a.defaultAction } : { name, query: url.searchParams };
+    if (type === 'session') {
+      const ev = { user: s.user, owner: u.owner, upstream: { id: u.id, kind: u.kind, name: u.name }, deviceId: name, action: opts.action };
+      if (u.owner !== s.user) console.log(`[share] ${s.user} opened ${u.kind}:${u.id} (owned by ${u.owner}) ${opts.action}`);
+      const t0 = Date.now();
+      hooks.emit('session.open', ev);
+      ws.on('close', () => hooks.emit('session.close', { ...ev, durationMs: Date.now() - t0 }));
+    }
     Promise.resolve(fn.call(a, ctxFor(u, s), ws, opts)).catch((e) => { console.error(`[ws ${u.kind}]`, e.message); if (ws.readyState <= 1) ws.close(1011, 'Gateway error'); });
   });
 });
@@ -249,4 +324,5 @@ setInterval(() => {
 
 const PORT = Number(process.env.WEBREMOTE_PORT || 8443);
 const BIND = process.env.WEBREMOTE_BIND || '127.0.0.1';
-server.listen(PORT, BIND, () => { identity.bootstrap(); console.log(`[webdesk] ${TLS ? 'https' : 'http'}://${BIND}:${PORT}  protocols: ${[...adapters.keys()].join(', ')}`); });
+await plugins.loadAll();
+server.listen(PORT, BIND, () => { identity.bootstrap(); console.log(`[webdesk] ${TLS ? 'https' : 'http'}://${BIND}:${PORT}  protocols: ${plugins.enabledProtocols().map((a) => a.kind).join(', ')}`); });

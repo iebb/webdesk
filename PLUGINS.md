@@ -190,3 +190,39 @@ Shared building blocks under `/sdk/`:
 
 Put `*.test.js` files next to your code; `npm test` runs `node --test server/ plugins/`. For the plugin host itself,
 `server/plugins.test.js` loads a throwaway external plugin. Copy it as a starting point.
+
+## Translating plugins
+
+The app ships English, 简体中文, 繁體中文, 日本語, 한국어 and Español. A plugin carries its own strings and registers
+them under a namespace (by convention, the plugin id):
+
+```js
+// public/i18n.js: plain data, no imports, so tests can load it in Node
+export default {
+  en:      { connecting: 'Connecting to {name}…', failed: 'Could not connect' },
+  'zh-CN': { connecting: '正在连接 {name}…',      failed: '无法连接' },
+  ja:      { connecting: '{name} に接続中…',       failed: '接続できませんでした' },
+  es:      { connecting: 'Conectando con {name}…', failed: 'No se pudo conectar' },
+  // 'zh-TW' and ko are optional
+};
+```
+
+```js
+// public/viewer.js
+import { t, register } from '/i18n/index.js';   // absolute URL: the app's own i18n module
+import strings from './i18n.js';
+register('myplugin', strings);
+
+onStatus(t('myplugin.connecting', { name: device.name }));
+```
+
+- `t('<namespace>.<key>', vars)` uses the user's language, then `en`, then the key itself. `{name}` placeholders are
+  filled from `vars`.
+- Registering again (several viewers of one plugin) replaces the table. A namespace may not clash with the app's own
+  key prefixes (`common`, `conn`, …).
+- `en` is required. Every other language must have the same keys and the same `{placeholders}`;
+  `public/i18n/i18n.test.js` checks this for every `plugins/*/public/i18n.js`, and that each `'<ns>.key'` used in the
+  viewers exists.
+- The `/sdk/` modules translate their own UI (namespace `sdk`).
+- If a browser module is also imported by Node tests, `/i18n/index.js` won't resolve there; import it lazily and fall
+  back to English, as `plugins/uu/public/i18n.js` (`loadT()`) does.

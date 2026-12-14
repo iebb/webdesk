@@ -2,6 +2,10 @@
 //   {t:'hostkey', fingerprint}                       -> replies {t:'trust', accept}
 //   {t:'prompt', name, instructions, prompts:[...]}   -> replies {t:'answers', answers}
 // handlePrompt(container, ws, msg, { onWait }) returns true when it handled msg.
+import { t, register } from '/i18n/index.js';
+import strings from './i18n.js';
+register('sdk', strings);
+
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(Boolean)); return e; };
 
 export function card(container, title, body, actions) {
@@ -16,10 +20,10 @@ export function card(container, title, body, actions) {
 export function handlePrompt(container, ws, m, { onWait = () => {} } = {}) {
   const reply = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
   if (m.t === 'hostkey') {
-    card(container, 'Trust this server?', [
-      el('p', { textContent: 'First connection to this host. Check that its key fingerprint matches what the server admin gave you:' }),
+    card(container, t('sdk.prompt.trustTitle'), [
+      el('p', { textContent: t('sdk.prompt.trustText') }),
       el('p', { className: 'mono fp', textContent: m.fingerprint }),
-    ], [['Cancel', false, () => reply({ t: 'trust', accept: false })], ['Trust and connect', true, () => { reply({ t: 'trust', accept: true }); onWait('Connecting…'); }]]);
+    ], [[t('sdk.prompt.cancel'), false, () => reply({ t: 'trust', accept: false })], [t('sdk.prompt.trust'), true, () => { reply({ t: 'trust', accept: true }); onWait(t('sdk.prompt.connecting')); }]]);
     return true;
   }
   if (m.t === 'prompt') {
@@ -27,8 +31,8 @@ export function handlePrompt(container, ws, m, { onWait = () => {} } = {}) {
       const i = el('input', { type: q.echo ? 'text' : 'password', autocomplete: 'off', spellcheck: false });
       return [el('label', { className: 'field' }, q.prompt.replace(/:\s*$/, ''), i), i];
     });
-    const submit = () => { reply({ t: 'answers', answers: inputs.map(([, i]) => i.value) }); for (const [, i] of inputs) i.value = ''; onWait('Signing in…'); };
-    const c = card(container, m.name || 'Sign in', [m.instructions && el('p', { className: 'muted small', textContent: m.instructions }), ...inputs.map(([l]) => l)], [['Cancel', false, () => ws.close()], ['Continue', true, submit]]);
+    const submit = () => { reply({ t: 'answers', answers: inputs.map(([, i]) => i.value) }); for (const [, i] of inputs) i.value = ''; onWait(t('sdk.prompt.signingIn')); };
+    const c = card(container, m.name || t('sdk.prompt.signIn'), [m.instructions && el('p', { className: 'muted small', textContent: m.instructions }), ...inputs.map(([l]) => l)], [[t('sdk.prompt.cancel'), false, () => ws.close()], [t('sdk.prompt.continue'), true, submit]]);
     for (const [, i] of inputs) i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); c.remove(); submit(); } });
     inputs[0]?.[1].focus();
     return true;

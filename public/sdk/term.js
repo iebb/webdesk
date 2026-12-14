@@ -3,11 +3,15 @@
 // viewport so the on-screen keyboard never covers the prompt.
 //   createTerminal(container, { onData, onResize, onBinary?, publicMode, title })
 //     -> { write, focus, fit, cols, rows, dispose, setStatus }
+import { t, register } from '/i18n/index.js';
+import strings from './i18n.js';
+register('sdk', strings);
+
 let loading;
 function loadScript(src) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('Could not load ' + src));
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(t('sdk.term.loadFailed', { src })));
     document.head.append(s);
   });
 }

@@ -4,6 +4,7 @@
 // in plugins/uu/server/index.js); media and input go directly between this RTCPeerConnection and
 // the UU host. All input is JSON sent as BINARY messages on CONTROL_DATA_CHANNEL (webrtc-rs
 // `RTCDataChannel::send(&Bytes)`), protobuf control messages likewise.
+import { loadT } from './i18n.js'; // UI strings ("uu" namespace); see i18n.js for why it loads lazily
 
 const CHANNELS = ['CONTROL_DATA_CHANNEL', 'TEXT_DATA_CHANNEL', 'STREAMER_DATA_CHANNEL', 'FILE_DATA_CHANNEL', 'BINARY_DATA_CHANNEL'];
 const HEARTBEAT_MS = 30; // input.rs: official Mac sends every 30 ms; hosts release held input after 200 ms
@@ -232,6 +233,7 @@ export function preferH264(codecs) {
 
 export async function mount(container, { device, wsUrl, onStatus } = {}) {
   if (onStatus) onStatus(''); // this viewer draws its own status line
+  const tr = await loadT();
   const enc = new TextEncoder();
   const root = document.createElement('div');
   root.tabIndex = 0;
@@ -257,7 +259,7 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
   let heartbeatTimer = null; let echoTimer = null; let moveFrame = 0; let pendingMove = null;
   let remoteSet = false; const earlyCandidates = [];
   const setStatus = (text) => { status.textContent = text; status.style.display = text ? '' : 'none'; };
-  setStatus(`Connecting to ${device && device.name ? device.name : 'device'}…`);
+  setStatus(tr('uu.connecting', { name: device && device.name ? device.name : tr('uu.device') }));
 
   const sendWs = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const sendBin = (arr) => { if (control && control.readyState === 'open') control.send(Uint8Array.from(arr)); };
@@ -289,7 +291,7 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
       // rtc.rs on_open: echo request (clipboard off), then the video-track RPC for desktop sessions.
       sendBin(echoRequest(1, false));
       sendBin(requestVideoTrack());
-      echoTimer = setTimeout(() => { if (!ready) fatal('The remote host did not answer (CONTROL echo timed out)'); }, ECHO_TIMEOUT_MS);
+      echoTimer = setTimeout(() => { if (!ready) fatal(tr('uu.echoTimeout')); }, ECHO_TIMEOUT_MS);
     };
     control.onclose = () => { ready = false; stopHeartbeat(); };
     control.onmessage = (ev) => {
@@ -297,7 +299,7 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
       const data = new Uint8Array(ev.data);
       if (!ready && echoMatches(data, 1)) {
         ready = true; clearTimeout(echoTimer);
-        setStatus(input ? '' : 'View only: unknown remote keyboard platform');
+        setStatus(input ? '' : tr('uu.viewOnly'));
         cad.disabled = !input;
         startHeartbeat();
       }
@@ -318,9 +320,9 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
     pc.onconnectionstatechange = () => {
       if (!pc) return;
       const s = pc.connectionState;
-      if (s === 'connected' && !ready) setStatus('Connected; waiting for the host…');
-      if (s === 'failed') fatal('Media connection failed (no ICE route to the host)');
-      if (s === 'disconnected') setStatus('Connection interrupted…');
+      if (s === 'connected' && !ready) setStatus(tr('uu.waitingHost'));
+      if (s === 'failed') fatal(tr('uu.mediaFailed'));
+      if (s === 'disconnected') setStatus(tr('uu.interrupted'));
     };
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -354,17 +356,17 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
     if (!m || typeof m !== 'object') return;
     switch (m.t) {
       case 'state':
-        if (m.phase === 'closed') { if (!ready) setStatus(m.message || 'Session closed'); }
-        else if (!ready) setStatus({ joining: 'Contacting the remote device…', retrying: m.message || 'Retrying…', signaling: 'Establishing a secure connection…', negotiating: 'Negotiating media…', answered: 'Connecting media…' }[m.phase] || '');
+        if (m.phase === 'closed') { if (!ready) setStatus(m.message || tr('uu.sessionClosed')); }
+        else if (!ready) setStatus({ joining: tr('uu.joining'), retrying: m.message || tr('uu.retrying'), signaling: tr('uu.signaling'), negotiating: tr('uu.negotiatingMedia'), answered: tr('uu.connectingMedia') }[m.phase] || '');
         break;
-      case 'ice-config': startPeer(m).catch(() => fatal('Could not create the WebRTC connection')); break;
-      case 'answer': onAnswer(m.sdp).catch(() => fatal('The host answer was rejected by the browser')); break;
+      case 'ice-config': startPeer(m).catch(() => fatal(tr('uu.rtcFailed'))); break;
+      case 'answer': onAnswer(m.sdp).catch(() => fatal(tr('uu.answerRejected'))); break;
       case 'candidate': if (pc && typeof m.candidate === 'string') onCandidate(m).catch(() => {}); break;
-      case 'error': fatal(m.message || 'Connection failed'); break;
+      case 'error': fatal(m.message || tr('uu.connFailed')); break;
       default: break;
     }
   };
-  ws.onclose = () => { if (!disposed && !ready) setStatus(status.textContent || 'Session closed'); };
+  ws.onclose = () => { if (!disposed && !ready) setStatus(status.textContent || tr('uu.sessionClosed')); };
 
   // ---- DOM input ----
   const rectOf = () => {

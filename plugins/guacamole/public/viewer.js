@@ -1,5 +1,8 @@
 // RDP / VNC / SSH viewer: Apache guacamole-common-js over the gateway's guacd tunnel.
 import Guacamole from './vendor/guacamole/guacamole-common.js';
+import { t, register } from '/i18n/index.js';
+import strings from './i18n.js';
+register('guacamole', strings);
 
 export async function mount(container, { wsUrl, viewerConfig, onStatus, onClose }) {
   const tunnel = new Guacamole.WebSocketTunnel(wsUrl);
@@ -28,10 +31,10 @@ export async function mount(container, { wsUrl, viewerConfig, onStatus, onClose 
   let sizeTimer;
   const sendSize = () => { clearTimeout(sizeTimer); sizeTimer = setTimeout(() => client.sendSize(container.clientWidth, container.clientHeight), 250); };
 
-  const states = ['Connecting…', 'Connecting…', 'Waiting for the remote host…', '', 'Disconnecting…', 'Disconnected.'];
-  client.onstatechange = (s) => { onStatus(states[s] ?? ''); if (s === 5) onClose('Disconnected.'); };
-  client.onerror = (st) => onClose(`Error: ${st.message || 'connection failed'}`);
-  tunnel.onerror = (st) => onClose(`Tunnel error: ${st.message || 'gateway closed the connection'}`);
+  const states = [t('guacamole.connecting'), t('guacamole.connecting'), t('guacamole.waiting'), '', t('guacamole.disconnecting'), t('guacamole.disconnected')];
+  client.onstatechange = (s) => { onStatus(states[s] ?? ''); if (s === 5) onClose(t('guacamole.disconnected')); };
+  client.onerror = (st) => onClose(t('guacamole.error', { msg: st.message || t('guacamole.connFailed') }));
+  tunnel.onerror = (st) => onClose(t('guacamole.tunnelError', { msg: st.message || t('guacamole.gatewayClosed') }));
 
   // Pointer: coordinates are in remote pixels, so undo the display scale.
   const mouse = new Guacamole.Mouse(el);

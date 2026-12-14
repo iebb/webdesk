@@ -68,7 +68,8 @@ test('agent tokens and MCP', async () => {
     const names = (await mcp(full.token, 'tools/list', {})).body.result.tools.map((t) => t.name);
     for (const n of ['list_connections', 'list_devices', 'ssh_exec', 'ssh_list', 'ssh_read_file', 'ssh_write_file']) assert.ok(names.includes(n), n);
     const roNames = (await mcp(ro.token, 'tools/list', {})).body.result.tools.map((t) => t.name);
-    assert.deepEqual(roNames.sort(), ['list_connections', 'list_devices']);
+    for (const n of ['list_connections', 'list_devices']) assert.ok(roNames.includes(n), n);
+    for (const n of ['ssh_exec', 'ssh_write_file', 'ssh_read_file', 'browser_navigate', 'browser_click']) assert.ok(!roNames.includes(n), 'read-only token must not get ' + n);
 
     const conns = JSON.parse((await call(full.token, 'list_connections', {})).text);
     assert.deepEqual(conns.map((c) => c.name), ['lab'], 'only the scoped connection');

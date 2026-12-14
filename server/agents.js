@@ -105,6 +105,31 @@ function allTools() {
   return [...core, ...fromProtocols, ...standalone];
 }
 
+// ---------------- shared by MCP and the in-app assistant ----------------
+/** Tool definitions this grant may use: [{ name, description, inputSchema, perm }]. */
+export const toolsFor = (rec) => allTools().filter((t) => rec.perms.includes(t.perm)).map(({ name, description, inputSchema, perm }) => ({ name, description, inputSchema, perm }));
+export const toolPerm = (name) => allTools().find((t) => t.name === name)?.perm;
+/** Run one tool with permission checks, rate limiting and auditing. -> { text, isError, unknown? } */
+export async function callTool(rec, name, args, { ip, via = 'mcp' } = {}) {
+  const t = allTools().find((x) => x.name === name);
+  if (!t) return { unknown: true, isError: true, text: `Unknown tool ${name}` };
+  const call = { owner: undefined };
+  const entry = { user: rec.user, token: rec.id, via, tool: t.name, connection: args?.connection, ip };
+  if (!rec.perms.includes(t.perm)) { log({ ...entry, ok: false, detail: 'permission denied' }); return { isError: true, text: `This grant lacks the "${t.perm}" permission.` }; }
+  if (limited(rec.id)) return { isError: true, text: 'Rate limit: at most 120 calls per minute.' };
+  const t0 = Date.now();
+  try {
+    const out = await t.run(rec, args || {}, call);
+    log({ ...entry, owner: call.owner, ok: true, ms: Date.now() - t0, detail: call.detail });
+    hooks.emit('agent.call', { ...entry, owner: call.owner, ok: true });
+    return { text: typeof out === 'string' ? out : JSON.stringify(out, null, 2), isError: !!out?.isError };
+  } catch (e) {
+    log({ ...entry, owner: call.owner, ok: false, ms: Date.now() - t0, detail: e.message.slice(0, 200) });
+    hooks.emit('agent.call', { ...entry, owner: call.owner, ok: false });
+    return { isError: true, text: e.message };
+  }
+}
+
 // ---------------- MCP (JSON-RPC 2.0 over Streamable HTTP) ----------------
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const rpcErr = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
@@ -124,24 +149,9 @@ async function handleRpc(rec, msg, req) {
     return { jsonrpc: '2.0', id, result: { tools: allTools().filter((t) => rec.perms.includes(t.perm)).map(({ name, description, inputSchema }) => ({ name, description: `${description}`, inputSchema })) } };
   }
   if (method === 'tools/call') {
-    const t = allTools().find((x) => x.name === params.name);
-    if (!t) return rpcErr(id, -32602, `Unknown tool ${params.name}`);
-    const call = { owner: undefined };
-    const entry = { user: rec.user, token: rec.id, tool: t.name, connection: params.arguments?.connection, ip: req.socket.remoteAddress };
-    if (!rec.perms.includes(t.perm)) { log({ ...entry, ok: false, detail: 'permission denied' }); return { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: `This token lacks the "${t.perm}" permission.` }] } }; }
-    if (limited(rec.id)) return { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: 'Rate limit: at most 120 calls per minute.' }] } };
-    const t0 = Date.now();
-    try {
-      const out = await t.run(rec, params.arguments || {}, call);
-      log({ ...entry, owner: call.owner, ok: true, ms: Date.now() - t0, detail: call.detail });
-      hooks.emit('agent.call', { ...entry, owner: call.owner, ok: true });
-      const text = typeof out === 'string' ? out : JSON.stringify(out, null, 2);
-      return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }], ...(out?.isError ? { isError: true } : {}) } };
-    } catch (e) {
-      log({ ...entry, owner: call.owner, ok: false, ms: Date.now() - t0, detail: e.message.slice(0, 200) });
-      hooks.emit('agent.call', { ...entry, owner: call.owner, ok: false });
-      return { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: e.message }] } };
-    }
+    const r = await callTool(rec, params.name, params.arguments || {}, { ip: req.socket.remoteAddress, via: 'mcp' });
+    if (r.unknown) return rpcErr(id, -32602, `Unknown tool ${params.name}`);
+    return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: r.text }], ...(r.isError ? { isError: true } : {}) } };
   }
   return isNotification ? null : rpcErr(id, -32601, `Method not found: ${method}`);
 }

@@ -12,6 +12,7 @@ import { WebSocketServer } from 'ws';
 import * as plugins from './plugins.js';
 import * as hooks from './hooks.js';
 import * as agents from './agents.js';
+import * as assistant from './assistant.js';
 import { Upstreams, Users, Thumbs } from './store.js';
 import * as auth from './auth.js';
 import * as identity from './identity.js';
@@ -130,7 +131,7 @@ async function api(req, res, url, s) {
   if (parts[0] === 'kinds' && m === 'GET') return json(res, 200, plugins.publicKinds());
   // Personal preferences (theme, …), stored on the server because the browser keeps nothing.
   if (parts[0] === 'prefs') {
-    const PREF_LANGS = ['auto', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko'];
+    const PREF_LANGS = ['auto', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'es'];
     if (m === 'GET') return json(res, 200, rec?.prefs || {});
     if (m === 'PUT') {
       // Merge: a PUT may carry theme, lang, or both; omitted fields keep their stored value.
@@ -170,6 +171,14 @@ async function api(req, res, url, s) {
       Users.update(s.user, (r) => { r.organizer = organizer; });
       return json(res, 200, organizer);
     }
+  }
+  // In-app assistant: status for everyone, settings for admins.
+  if (parts[0] === 'assistant' && m === 'GET') { const c = assistant.config(); return json(res, 200, { enabled: c.enabled, model: c.model, publicMode: s.publicMode }); }
+  if (parts[0] === 'admin' && parts[1] === 'assistant') {
+    if (rec?.role === 'user') return json(res, 403, { error: 'Admins only' });
+    if (m === 'PUT') assistant.saveConfig(await readJson(req, 8192));
+    const c = assistant.config();
+    return json(res, 200, { enabled: c.enabled, configured: c.configured, model: c.model, effort: c.effort, models: assistant.MODELS, efforts: assistant.EFFORTS, keyFromEnv: !!process.env.ANTHROPIC_API_KEY && !(await import('./store.js')).Settings.secrets().anthropicApiKey });
   }
   // Agent access tokens and the audit log.
   if (parts[0] === 'agents') {
@@ -343,9 +352,18 @@ server.on('upgrade', (req, socket, head) => {
   const [, ws0, type, id, rest] = url.pathname.split('/');
   const s = auth.sessionOf(req);
   const reject = (code, why) => { socket.end(`HTTP/1.1 ${code} ${why}\r\n\r\n`); };
-  if (ws0 !== 'ws' || !['session', 'proxy'].includes(type)) return reject(404, 'Not Found');
+  if (ws0 !== 'ws' || !['session', 'proxy', 'assistant'].includes(type)) return reject(404, 'Not Found');
   if (!s) return reject(401, 'Unauthorized');
   if (!auth.originOk(req)) return reject(403, 'Forbidden');
+  if (type === 'assistant') {
+    return wss.handleUpgrade(req, socket, head, (ws) => {
+      ws._wrUser = s.user;
+      if (!liveSockets.has(s.sid)) liveSockets.set(s.sid, new Set());
+      liveSockets.get(s.sid).add(ws);
+      ws.on('close', () => liveSockets.get(s.sid)?.delete(ws));
+      assistant.handleSocket(ws, s, {}).catch((e) => { console.error('[assistant]', e.message); ws.close(1011); });
+    });
+  }
   const u = Upstreams.get(id, s.user);
   const a = u && plugins.protocol(u.kind);
   const fn = a && (type === 'session' ? a.wsSession : a.wsProxy);

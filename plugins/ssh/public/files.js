@@ -1,6 +1,9 @@
 // SFTP files viewer: the generic /sdk/files.js browser over the SSH plugin's file protocol (see ../sftp.js).
 import { createFileBrowser } from '/sdk/files.js';
 import { handlePrompt } from '/sdk/prompts.js';
+import { t, register } from '/i18n/index.js';
+import strings from './i18n.js';
+register('ssh', strings);
 
 export async function mount(container, { wsUrl, device, onStatus, onClose }) {
   const ws = new WebSocket(wsUrl + '?mode=files');
@@ -51,7 +54,7 @@ export async function mount(container, { wsUrl, device, onStatus, onClose }) {
     else if ('size' in m && !m.ok) p.size = m.size;
     else { pending.delete(m.id); p.resolve({ ...m, chunks: p.chunks }); }
   };
-  ws.onclose = () => { for (const p of pending.values()) p.reject(new Error('Disconnected')); pending.clear(); if (!disposed) onClose('Disconnected.'); };
+  ws.onclose = () => { for (const p of pending.values()) p.reject(new Error(t('ssh.disconnectedErr'))); pending.clear(); if (!disposed) onClose(t('ssh.disconnected')); };
   return {
     focus: () => browser?.focus(),
     dispose() { disposed = true; try { ws.close(); } catch {} browser?.dispose(); container.querySelectorAll('.termcard').forEach((x) => x.remove()); },

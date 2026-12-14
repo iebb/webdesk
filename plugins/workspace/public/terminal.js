@@ -1,5 +1,8 @@
 // Workspace terminal: the agent's tmux session on the webdesk server, in /sdk/term.js.
 import { createTerminal } from '/sdk/term.js';
+import { t, register } from '/i18n/index.js';
+import strings from './i18n.js';
+register('workspace', strings);
 
 export async function mount(container, { wsUrl, viewerConfig, device, onStatus, onClose }) {
   let ws, disposed = false;
@@ -11,7 +14,7 @@ export async function mount(container, { wsUrl, viewerConfig, device, onStatus, 
     onResize: (cols, rows) => ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'resize', cols, rows })),
   });
   onStatus('');
-  term.setStatus('Starting workspace…');
+  term.setStatus(t('workspace.starting'));
   ws = new WebSocket(`${wsUrl}?cols=${term.cols}&rows=${term.rows}`);
   ws.binaryType = 'arraybuffer';
   ws.onmessage = (e) => {
@@ -19,10 +22,10 @@ export async function mount(container, { wsUrl, viewerConfig, device, onStatus, 
     const m = JSON.parse(e.data);
     if (m.t === 'ready') {
       term.setStatus(''); term.focus();
-      if (!m.connections) term.write('\x1b[90m[webdesk] No connections in scope: the agent cannot reach other machines.\x1b[0m\r\n');
+      if (!m.connections) term.write(`\x1b[90m[webdesk] ${t('workspace.noConns')}\x1b[0m\r\n`);
     } else if (m.t === 'error') { term.setStatus(''); term.write(`\r\n\x1b[31m${m.message}\x1b[0m\r\n`); }
   };
-  ws.onclose = () => { if (!disposed) onClose('Detached. The agent keeps running on the server; open it again to reattach.'); };
+  ws.onclose = () => { if (!disposed) onClose(t('workspace.detached')); };
   return {
     focus: () => term.focus(),
     dispose() { disposed = true; try { ws.close(); } catch {} term.dispose(); },

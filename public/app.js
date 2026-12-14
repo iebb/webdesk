@@ -39,6 +39,10 @@ const P = {
   keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
   agent: 'M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9zM5 15l.7 1.6L7 17l-1.3.6L5 19l-.7-1.4L3 17l1.3-.4z',
   code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
+  pencil: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2M14 18h2v2h4',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
   note: 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5',
   chevD: 'M6 9l6 6 6-6',
   chevR: 'M9 6l6 6-6 6',
@@ -51,7 +55,7 @@ const P = {
 const icon = (name, attrs = {}) => h('svg', { viewBox: '0 0 24 24', fill: name === 'google' || name === 'play' ? 'currentColor' : 'none', stroke: name === 'google' || name === 'play' ? 'none' : 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', ...attrs }, h('path', { d: P[name] }));
 
 // ---------------- state, api, toast ----------------
-const state = { org: { folders: [], place: {}, memos: {} }, thumbs: {}, me: null, kinds: [], upstreams: [], devices: new Map(), sessions: new Map(), view: 'devices', filter: 'all', query: '', methods: { google: false } };
+const state = { folder: null, org: { folders: [], place: {}, memos: {} }, thumbs: {}, me: null, kinds: [], upstreams: [], devices: new Map(), sessions: new Map(), view: 'devices', filter: 'all', query: '', methods: { google: false } };
 const root = () => $('#root');
 
 async function api(path, { method = 'GET', body, bg = false } = {}) {
@@ -211,7 +215,7 @@ function dialog(title, body, { submit, onSubmit, onClose, cancel = t('common.can
 // ---------------- shell ----------------
 const kindOf = (k) => state.kinds.find((x) => x.kind === k);
 const KIND_ICON = { uu: 'monitor', rustdesk: 'devices', rdp: 'win', vnc: 'monitor', ssh: 'terminal', workspace: 'agent' };
-const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh', 'workspace'];
+const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh', 'browser', 'workspace'];
 const KIND_SHORT = { uu: 'UU Remote', rustdesk: 'RustDesk', rdp: 'RDP', vnc: 'VNC', ssh: 'SSH', get workspace() { return t('kind.agents'); } };
 const byKind = (a, b) => (KIND_ORDER.indexOf(a.kind) + 1 || 99) - (KIND_ORDER.indexOf(b.kind) + 1 || 99) || a.name.localeCompare(b.name);
 const KIND_DESC = (kind) => ({ uu: t('kind.desc.uu'), rustdesk: t('kind.desc.rustdesk'), rdp: t('kind.desc.rdp'), vnc: t('kind.desc.vnc'), ssh: t('kind.desc.ssh') })[kind];
@@ -222,6 +226,7 @@ function renderShell() {
   const side = h('aside', { class: 'side' }, brand(),
     nav('devices', 'devices', t('nav.devices'), total || null),
     nav('connections', 'links', t('nav.connections'), state.upstreams.length || null),
+    state.assistant?.enabled && h('button', { class: 'nav' + (chat.open ? ' active' : ''), onclick: () => toggleChat() }, icon('agent'), h('span', { class: 'label' }, t('chat.title'))),
     h('div', { class: 'sect' }, t('nav.account')),
     nav('security', 'shield', t('nav.security')),
     state.me.role === 'admin' && nav('admin', 'users', t('nav.admin')),
@@ -240,11 +245,11 @@ function renderShell() {
   if (sess) sess.el.hidden = false;
   // Keep live session elements attached so their video keeps playing.
   const park = h('div', { hidden: true }, [...state.sessions.values()].filter((s) => s !== sess).map((s) => s.el));
-  root().replaceChildren(h('div', { class: 'shell' + (sess ? ' in-session' : '') }, side, main), park);
+  root().replaceChildren(h('div', { class: 'shell' + (sess ? ' in-session' : '') + (chat.open ? ' with-chat' : '') }, side, main, chat.open && chatPanel()), park);
   if (sess) sess.focus?.();
 }
 const activeSession = () => state.sessions.get(state.view);
-function go(view) { state.view = view; renderShell(); if (view === 'security') loadSecurity(); if (view === 'admin') loadAdmin(); }
+function go(view) { if (view === 'devices' && state.view === 'devices') state.folder = null; state.view = view; renderShell(); if (view === 'security') loadSecurity(); if (view === 'admin') loadAdmin(); }
 
 function topbar(title, ...right) { return h('div', { class: 'topbar' }, h('h2', {}, title), ...right); }
 
@@ -254,7 +259,7 @@ function renderView() {
   if (state.view === 'security') return [topbar(t('nav.security')), h('div', { class: 'content', id: 'security' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
   if (state.view === 'admin') return [topbar(t('nav.admin')), h('div', { class: 'content', id: 'admin' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
   const search = h('input', { type: 'search', placeholder: t('dev.search'), value: state.query, autocomplete: 'off', oninput: (e) => { state.query = e.target.value; $('#devgrid').replaceChildren(...renderDevices()); } });
-  return [topbar(t('nav.devices'), h('div', { class: 'search' }, icon('search'), search), h('div', { class: 'acts' }, h('button', { class: 'btn sm', onclick: () => newFolder(null) }, icon('folder'), t('org.newFolder')), h('button', { class: 'btn sm', title: t('common.refresh'), onclick: () => loadUpstreams() }, icon('refresh')))),
+  return [topbar(t('nav.devices'), h('div', { class: 'search' }, icon('search'), search), h('button', { class: 'icon-act', title: t('common.refresh'), onclick: () => loadUpstreams() }, icon('refresh'))),
     h('div', { class: 'content' },
       state.upstreams.length > 0 && h('div', { class: 'filters' }, [['all', t('dev.filterAll')], ['online', t('dev.filterOnline')], ...[...state.kinds].sort(byKind).filter((k) => state.upstreams.some((u) => u.kind === k.kind)).map((k) => [k.kind, KIND_SHORT[k.kind] || k.label])].map(([id, label]) =>
         h('button', { class: 'btn sm' + (state.filter === id ? ' on' : ''), onclick: () => { state.filter = id; renderShell(); } }, label))),
@@ -273,7 +278,7 @@ function platformOf(u, d) {
 }
 
 // ---------------- organizer: folders you make, then everything else merged by type ----------------
-const CATS = [['desktop', 'org.desktop'], ['server', 'org.server'], ['agent', 'org.agent'], ['other', 'org.other']];
+const CATS = [['desktop', 'org.desktop'], ['server', 'org.server'], ['browser', 'org.browser'], ['agent', 'org.agent'], ['other', 'org.other']];
 const orgKey = (u, d) => `${u.id}:${d.id}`;
 async function saveOrg() { try { state.org = await api('organizer', { method: 'PUT', body: state.org }); } catch (e) { toast(e.message, true); } }
 function folderPath(f) { const parts = []; let x = f, n = 0; while (x && n++ < 32) { parts.unshift(x.name); x = state.org.folders.find((y) => y.id === x.parent); } return parts.join(' / '); }
@@ -313,6 +318,13 @@ function deviceMenu(u, d) {
   } });
 }
 
+function folderCard(f, count) {
+  return h('div', { class: 'fcard', onclick: () => { state.folder = f.id; state.query = ''; renderShell(); }, title: f.name },
+    h('div', { class: 'fico' }, icon('folder')),
+    h('div', { class: 'fmeta' }, h('b', {}, f.name), h('span', {}, t('org.inFolder', { n: count }))),
+    h('button', { class: 'icon-act', title: t('org.more'), onclick: (e) => { e.stopPropagation(); folderMenu(f); } }, icon('dots')));
+}
+
 function renderDevices() {
   if (!state.upstreams.length) return [h('div', { class: 'empty' }, h('h3', {}, t('dev.emptyTitle')), h('p', {}, t('dev.emptyText')), h('button', { class: 'btn primary', onclick: pickKind }, icon('plus'), t('conn.add')))];
   const q = state.query.trim().toLowerCase();
@@ -321,65 +333,80 @@ function renderDevices() {
     if (!['all', 'online'].includes(state.filter) && state.filter !== u.kind) continue;
     const list = state.devices.get(u.id);
     const note = (msg, ...btn) => notices.push(h('div', { class: 'row' }, h('div', { class: 'kicon mono' }, kindOf(u.kind)?.monogram || u.kind), h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, msg)), h('div', { class: 'acts' }, ...btn)));
-    if (u.signedIn === false) { note(t('dev.signedOut'), h('button', { class: 'btn sm primary', onclick: () => qrLogin(u) }, icon('phone'), t('dev.signInQr'))); continue; }
+    if (u.signedIn === false) { note(t('dev.signedOut'), h('button', { class: 'btn sm primary', onclick: () => qrLogin(u) }, icon('qr'), t('dev.signInQr'))); continue; }
     if (list === undefined) { loading = true; continue; }
     if (list instanceof Error) { note(list.message); continue; }
     for (const d of list) {
-      const memo = state.org.memos[orgKey(u, d)] || '';
       if (state.filter === 'online' && d.online === false) continue;
-      if (q && !`${d.name} ${d.platform || ''} ${u.name} ${memo}`.toLowerCase().includes(q)) continue;
       items.push({ u, d, key: orgKey(u, d) });
     }
   }
   items.sort((a, b) => (b.d.online === true) - (a.d.online === true) || a.d.name.localeCompare(b.d.name));
+  const folders = state.org.folders;
+  const ids = new Set(folders.map((f) => f.id));
+  if (state.folder && !ids.has(state.folder)) state.folder = null;
+  const where = (i) => (ids.has(state.org.place[i.key]) ? state.org.place[i.key] : null);
+  const countIn = (fid) => items.filter((i) => where(i) === fid).length + folders.filter((x) => x.parent === fid).reduce((n, x) => n + countIn(x.id), 0);
   const out = [];
-  if (notices.length) out.push(h('div', { class: 'section-h' }, h('h3', {}, t('org.attention'))), h('div', { class: 'card notices' }, notices));
-  const ids = new Set(state.org.folders.map((f) => f.id));
-  const placed = (i) => ids.has(state.org.place[i.key]);
-  const narrowed = !!q || state.filter !== 'all';
-  const countIn = (f) => items.filter((i) => state.org.place[i.key] === f.id).length + state.org.folders.filter((x) => x.parent === f.id).reduce((n, x) => n + countIn(x), 0);
-  const renderFolder = (f, depth) => {
-    const n = countIn(f);
-    if (narrowed && !n) return [];
-    const mine = items.filter((i) => state.org.place[i.key] === f.id);
-    const kids = state.org.folders.filter((x) => x.parent === f.id);
-    const head = h('div', { class: 'section-h folder' },
-      h('button', { class: 'fold', title: f.name, onclick: () => { f.collapsed = !f.collapsed; saveOrg(); renderShell(); } }, icon(f.collapsed ? 'chevR' : 'chevD')),
-      icon('folder'), h('h3', {}, f.name), h('span', { class: 'muted small' }, n),
-      h('button', { class: 'btn sm ghost more', title: t('org.more'), onclick: () => folderMenu(f) }, '⋯'));
-    const body = f.collapsed ? [] : [mine.length ? h('div', { class: 'grid' }, mine.map((i) => deviceCard(i.u, i.d))) : (!kids.length && h('p', { class: 'muted small folder-empty' }, t('org.empty'))), ...kids.flatMap((k) => renderFolder(k, depth + 1))];
-    return [h('div', { class: 'folderblock' + (depth ? ' nested' : '') }, head, ...body)];
+
+  // breadcrumb
+  const trail = []; let x = folders.find((f) => f.id === state.folder), n = 0;
+  while (x && n++ < 32) { trail.unshift(x); x = folders.find((f) => f.id === x.parent); }
+  if (trail.length) out.push(h('div', { class: 'crumbs' },
+    h('button', { onclick: () => { state.folder = null; renderShell(); } }, t('org.root')),
+    trail.map((f, k) => [h('span', {}, '/'), k === trail.length - 1 ? h('b', {}, f.name) : h('button', { onclick: () => { state.folder = f.id; renderShell(); } }, f.name)])));
+
+  if (notices.length && !state.folder && !q) out.push(h('div', { class: 'section-h' }, h('h3', {}, t('org.attention'))), h('div', { class: 'card notices' }, notices));
+
+  const byCat = (list) => {
+    for (const [cat, label] of CATS) {
+      const group = list.filter((i) => { const c = kindOf(i.u.kind)?.category; return c === cat || (cat === 'other' && !CATS.some(([cc]) => cc === c)); });
+      if (!group.length) continue;
+      out.push(h('div', { class: 'section-h' }, h('h3', {}, t(label)), h('span', { class: 'muted small' }, group.length)), h('div', { class: 'rgrid' }, group.map((i) => deviceCard(i.u, i.d))));
+    }
   };
-  for (const f of state.org.folders.filter((x) => !x.parent)) out.push(...renderFolder(f, 0));
-  const rest = items.filter((i) => !placed(i));
-  for (const [cat, label] of CATS) {
-    const group = rest.filter((i) => (kindOf(i.u.kind)?.category || 'other') === cat || (cat === 'other' && !CATS.some(([c]) => c === kindOf(i.u.kind)?.category)));
-    if (!group.length) continue;
-    out.push(h('div', { class: 'section-h' }, h('h3', {}, t(label)), h('span', { class: 'muted small' }, group.length)), h('div', { class: 'grid' }, group.map((i) => deviceCard(i.u, i.d))));
+
+  if (q) { // search: flat results across every folder
+    const hits = items.filter((i) => `${i.d.name} ${i.d.platform || ''} ${i.u.name} ${state.org.memos[i.key] || ''}`.toLowerCase().includes(q));
+    const fhits = folders.filter((f) => f.name.toLowerCase().includes(q));
+    if (fhits.length) out.push(h('div', { class: 'section-h' }, h('h3', {}, t('org.folders'))), h('div', { class: 'fgrid' }, fhits.map((f) => folderCard(f, countIn(f.id)))));
+    if (hits.length) byCat(hits);
+    return out.length ? out : [h('div', { class: 'empty' }, h('p', {}, t('dev.noMatch')))];
   }
-  if (loading) out.push(h('div', { class: 'grid' }, h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })));
-  return out.length ? out : [h('div', { class: 'empty' }, h('p', {}, q ? t('dev.noMatch') : t('dev.none')))];
+
+  // folder cards for this level, then a "new folder" card
+  const sub = folders.filter((f) => (f.parent || null) === state.folder);
+  out.push(h('div', { class: 'section-h' }, h('h3', {}, t('org.folders')), h('span', { class: 'muted small' }, sub.length || '')),
+    h('div', { class: 'fgrid' }, sub.map((f) => folderCard(f, countIn(f.id))),
+      h('button', { class: 'fcard add', onclick: () => newFolder(state.folder) }, h('div', { class: 'fico' }, icon('plus')), h('div', { class: 'fmeta' }, h('b', {}, t('org.newFolder'))))));
+
+  const here = items.filter((i) => where(i) === state.folder);
+  if (here.length) byCat(here);
+  else if (state.folder) out.push(h('p', { class: 'muted small' }, t('org.empty')));
+  if (loading) out.push(h('div', { class: 'rgrid' }, h('div', { class: 'skeleton short' }), h('div', { class: 'skeleton short' })));
+  return out;
 }
 
 function deviceCard(u, d) {
   const [, , label] = platformOf(u, d);
   const off = d.online === false;
-  // Actions come from the protocol plugin (desktop, terminal, files, ...); a device may offer a subset.
-  const all = kindOf(u.kind)?.actions || [{ id: 'desktop', label: t('dev.connect'), icon: 'monitor' }];
+  const k = kindOf(u.kind) || {};
+  // Actions come from the protocol plugin (desktop, terminal, editor, files, ...); a device may offer a subset.
+  const all = k.actions || [{ id: 'desktop', label: t('dev.connect'), icon: 'monitor' }];
   const acts = d.actions ? all.filter((x) => d.actions.includes(x.id)) : all;
   const main = acts[0] || all[0];
   const connect = () => !off && openSession(u, d, main.id);
-  // A strip of attached action buttons along the card's bottom edge.
-  const strip = h('div', { class: 'strip' }, acts.map((x, i) => h('button', { class: i === 0 ? 'act-main' : '', disabled: off, title: x.label, onclick: (e) => { e.stopPropagation(); openSession(u, d, x.id); } },
-    icon(i === 0 && x.id === 'desktop' ? 'play' : P[x.icon] ? x.icon : 'monitor'), h('span', {}, i === 0 && x.id === 'desktop' ? t('dev.connect') : x.label))));
-  const k = kindOf(u.kind) || {};
-  const thumb = state.thumbs[orgKey(u, d)];
-  const memo = state.org.memos[orgKey(u, d)];
-  return h('div', { class: `dev${off ? ' offline' : ''}${thumb ? ' has-thumb' : ''}`, ondblclick: connect },
-    h('div', { class: 'art', onclick: connect, title: off ? t('dev.offline') : `${main.label}: ${d.name}`, style: thumb ? `background-image:url("${thumb.image}")` : null },
-      !thumb && h('span', { class: 'adapter' }, k.monogram || u.kind), thumb && h('span', { class: 'adapter small' }, k.monogram || u.kind), h('span', { class: 'chip' + (off ? '' : ' ok') }, h('span', { class: 'dot ' + (off ? 'off' : d.online ? 'on' : '') }), off ? t('dev.offline') : d.online ? t('dev.online') : t('dev.ready'))),
-    h('div', { class: 'body' }, h('div', { class: 'name' }, h('span', { title: d.name }, d.name), h('button', { class: 'more', title: t('org.more'), onclick: (e) => { e.stopPropagation(); deviceMenu(u, d); } }, '⋯')),
-      h('div', { class: 'via' }, `${label} · ${u.name}`), memo && h('div', { class: 'memo', title: memo }, icon('note'), h('span', {}, memo.split('\n')[0]))), strip);
+  const key = orgKey(u, d);
+  const thumb = state.thumbs[key], memo = state.org.memos[key];
+  return h('div', { class: `rcard${off ? ' offline' : ''}`, onclick: connect, title: off ? t('dev.offline') : `${main.label}: ${d.name}` },
+    h('div', { class: 'rbadge' + (thumb ? ' thumb' : ''), style: thumb ? `background-image:url("${thumb.image}")` : null },
+      !thumb && (k.monogram || u.kind), h('i', { class: 'dot ' + (off ? 'off' : d.online ? 'on' : '') })),
+    h('div', { class: 'rmeta' },
+      h('b', { title: d.name }, d.name),
+      h('span', {}, memo ? [icon('note'), ' ', memo.split('\n')[0]] : `${label} · ${u.name}`)),
+    h('div', { class: 'racts' },
+      !off && acts.slice(1).map((a) => h('button', { class: 'icon-act', title: a.label, onclick: (e) => { e.stopPropagation(); openSession(u, d, a.id); } }, icon(P[a.icon] ? a.icon : 'monitor'))),
+      h('button', { class: 'icon-act', title: t('org.more'), onclick: (e) => { e.stopPropagation(); deviceMenu(u, d); } }, icon('dots'))));
 }
 
 async function loadUpstreams() {
@@ -403,13 +430,13 @@ function renderConnections() {
       : t('conn.sharedBy', { owner: u.owner }) + (u.access === 'manage' ? ' · ' + t('conn.youCanManage') : '');
     return h('div', { class: 'row' }, h('div', { class: 'kicon mono' }, k?.monogram || u.kind),
       h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, [`${k?.label || u.kind} · ${status}`, shareNote].filter(Boolean).join(' · ')), state.org.memos[u.id] && h('span', { class: 'memo' }, icon('note'), state.org.memos[u.id].split('\n')[0])),
-      h('div', { class: 'acts' },
-        manage && k?.hasLogin && h('button', { class: 'btn sm' + (u.signedIn ? '' : ' primary'), onclick: () => qrLogin(u) }, u.signedIn ? t('conn.resignIn') : t('conn.signIn')),
-        manage && k?.hasLogin && u.signedIn && h('button', { class: 'btn sm', onclick: () => signOutUpstream(u) }, t('conn.signOut')),
-        h('button', { class: 'btn sm', title: t('org.memo'), onclick: () => memoDialog(u.id, u.name, t('org.memoHintConn')) }, icon('note')),
-        mine && h('button', { class: 'btn sm', onclick: () => shareUpstream(u) }, icon('share'), t('conn.share')),
-        manage && k && h('button', { class: 'btn sm', onclick: () => editUpstream(k, u) }, t('common.edit')),
-        mine && h('button', { class: 'btn sm danger', onclick: () => removeUpstream(u) }, t('common.remove'))));
+      h('div', { class: 'racts always' },
+        manage && k?.hasLogin && h('button', { class: 'icon-act' + (u.signedIn ? '' : ' attn'), title: u.signedIn ? t('conn.resignIn') : t('conn.signIn'), onclick: () => qrLogin(u) }, icon('qr')),
+        manage && k?.hasLogin && u.signedIn && h('button', { class: 'icon-act', title: t('conn.signOut'), onclick: () => signOutUpstream(u) }, icon('logout')),
+        h('button', { class: 'icon-act' + (state.org.memos[u.id] ? ' on' : ''), title: t('org.memo'), onclick: () => memoDialog(u.id, u.name, t('org.memoHintConn')) }, icon('note')),
+        mine && h('button', { class: 'icon-act' + (u.shares?.length ? ' on' : ''), title: t('conn.share'), onclick: () => shareUpstream(u) }, icon('share')),
+        manage && k && h('button', { class: 'icon-act', title: t('common.edit'), onclick: () => editUpstream(k, u) }, icon('pencil')),
+        mine && h('button', { class: 'icon-act danger', title: t('common.remove'), onclick: () => removeUpstream(u) }, icon('trash'))));
   })));
 }
 
@@ -583,8 +610,8 @@ function newToken(perms) {
 // ---------------- admin ----------------
 async function loadAdmin() {
   const el = $('#admin'); if (!el) return;
-  let users, st, pls;
-  try { [users, st, pls] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
+  let users, st, pls, ai;
+  try { [users, st, pls, ai] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins'), api('admin/assistant')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
   const methods = (m) => [m.passkeys && (m.passkeys > 1 ? t('admin.passkeysMany', { n: m.passkeys }) : t('admin.passkeysOne', { n: m.passkeys })), m.google && 'Google', m.password && t('admin.password')].filter(Boolean).join(' · ') || t('admin.noMethod');
   el.replaceChildren(h('div', { class: 'cards' },
     h('div', { class: 'card' }, h('h3', {}, t('admin.users')), h('p', { class: 'desc' }, t('admin.usersDesc')),
@@ -599,6 +626,14 @@ async function loadAdmin() {
           h('label', { class: 'field' }, t('admin.clientId'), h('input', { name: 'id', value: st.googleClientId, autocomplete: 'off', spellcheck: 'false' })),
           h('label', { class: 'field' }, t('admin.clientSecret'), h('input', { name: 'secret', type: 'password', placeholder: st.googleSecretSet ? t('admin.secretSaved') : '', autocomplete: 'off' })),
           h('button', { class: 'btn primary sm', type: 'submit' }, t('common.save')))),
+    h('div', { class: 'card' }, h('h3', {}, t('chat.adminTitle')), h('p', { class: 'desc' }, t('chat.adminDesc')),
+      h('form', { onsubmit: async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('admin/assistant', { method: 'PUT', body: { enabled: f.get('enabled') === 'on', model: f.get('model'), effort: f.get('effort'), apiKey: f.get('key') } }); state.assistant = await api('assistant'); toast(t('common.saved')); renderShell(); loadAdmin(); } catch (x) { toast(x.message, true); } } },
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'enabled', checked: ai.enabled || !ai.configured }), t('chat.enable')),
+        h('label', { class: 'field' }, t('chat.apiKey'), h('input', { name: 'key', type: 'password', autocomplete: 'off', placeholder: ai.configured ? (ai.keyFromEnv ? t('chat.keyEnv') : t('chat.keySaved')) : 'sk-ant-…' })),
+        h('div', { class: 'two' },
+          h('label', { class: 'field' }, t('chat.model'), h('select', { name: 'model' }, ai.models.map((m) => h('option', { value: m, selected: m === ai.model }, m)))),
+          h('label', { class: 'field' }, t('chat.effort'), h('select', { name: 'effort' }, ai.efforts.map((x) => h('option', { value: x, selected: x === ai.effort }, x))))),
+        h('button', { class: 'btn primary sm', type: 'submit' }, t('common.save')))),
     h('div', { class: 'card' }, h('h3', {}, t('admin.plugins')), h('p', { class: 'desc' }, t('admin.pluginsDesc')),
       pls.map((p) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('plug')),
         h('div', { class: 'grow' }, h('b', {}, p.name, ' ', h('span', { class: 'muted small' }, p.version), ' ', !p.builtin && h('span', { class: 'chip' }, t('admin.external')), p.error && h('span', { class: 'chip warn' }, t('admin.failed'))),
@@ -683,6 +718,121 @@ async function openSession(u, d, mode = '') {
       }, 1000);
     } else stat.textContent = kindOf(u.kind)?.label || '';
   } catch (e) { overlay.classList.add('failed'); ovText.textContent = t('sess.failed', { msg: e.message }); }
+}
+
+// ---------------- assistant chat ----------------
+const chat = { open: false, ws: null, items: [], busy: false, exec: true, files: true, autoApprove: false, el: null, list: null };
+function toggleChat() { chat.open = !chat.open; if (chat.open) ensureChatSocket(); renderShell(); }
+function ensureChatSocket() {
+  if (chat.ws && chat.ws.readyState <= 1) return;
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/assistant`);
+  chat.ws = ws;
+  let cur = null; // the assistant message being streamed
+  const bubble = () => { if (!cur) { cur = { role: 'assistant', text: '', thinking: '' }; chat.items.push(cur); } return cur; };
+  ws.onmessage = async (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'text') { bubble().text += m.d; }
+    else if (m.t === 'thinking') { bubble().thinking += m.d; }
+    else if (m.t === 'tool') { cur = null; chat.items.push({ role: 'tool', id: m.id, name: m.name, input: m.input, needsApproval: m.needsApproval, state: m.needsApproval ? 'ask' : 'run' }); }
+    else if (m.t === 'tool_result') { const it = chat.items.find((x) => x.id === m.id); if (it) { it.state = m.isError ? 'err' : 'ok'; it.result = m.text; } }
+    else if (m.t === 'ui_call') { const r = await runUiTool(m.name, m.input); ws.send(JSON.stringify({ t: 'ui_result', id: m.id, result: r })); }
+    else if (m.t === 'notice' || m.t === 'error') { cur = null; chat.items.push({ role: 'notice', text: m.message, bad: m.t === 'error' }); }
+    else if (m.t === 'done') { cur = null; chat.busy = false; }
+    drawChat();
+  };
+  ws.onclose = () => { chat.busy = false; chat.ws = null; drawChat(); };
+}
+async function runUiTool(name, input) {
+  if (name === 'show_view') { go(input.view === 'devices' ? 'devices' : input.view); return `Showing ${input.view}.`; }
+  if (name === 'open_session') {
+    const u = state.upstreams.find((x) => x.id === input.connection || x.name === input.connection);
+    if (!u) return 'No such connection in this browser.';
+    let list = state.devices.get(u.id); if (!Array.isArray(list)) { try { list = await api(`upstreams/${u.id}/devices`); state.devices.set(u.id, list); } catch (e) { return e.message; } }
+    const d = list.find((x) => x.id === input.device || x.name === input.device);
+    if (!d) return 'No such device.';
+    openSession(u, d, input.action || ''); return `Opened ${d.name} (${input.action || 'default'}) in the user's tab.`;
+  }
+  return 'Unknown UI tool.';
+}
+function sendChat(text) {
+  if (!text.trim() || chat.busy) return;
+  ensureChatSocket();
+  chat.items.push({ role: 'user', text });
+  chat.busy = true;
+  const go2 = () => chat.ws.send(JSON.stringify({ t: 'send', text, scope: { connections: null, exec: chat.exec, files: chat.files, autoApprove: chat.autoApprove } }));
+  if (chat.ws.readyState === 1) go2(); else chat.ws.addEventListener('open', go2, { once: true });
+  drawChat();
+}
+// Minimal, safe Markdown: fenced code, inline code, bold, links, paragraphs. Builds DOM, never innerHTML.
+function md(text) {
+  const out = h('div', { class: 'md' });
+  const parts = String(text).split(/```(\w*)\n?([\s\S]*?)(?:```|$)/g);
+  for (let i = 0; i < parts.length; i += 3) {
+    for (const para of parts[i].split(/\n{2,}/)) {
+      if (!para.trim()) continue;
+      const p = h('p');
+      const re = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
+      let last = 0, mm;
+      const lines = para;
+      while ((mm = re.exec(lines))) {
+        if (mm.index > last) p.append(lines.slice(last, mm.index));
+        const tok = mm[0];
+        if (tok.startsWith('`')) p.append(h('code', {}, tok.slice(1, -1)));
+        else if (tok.startsWith('**')) p.append(h('b', {}, tok.slice(2, -2)));
+        else { const [, label, href] = /\[([^\]]+)\]\(([^)]+)\)/.exec(tok); p.append(h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label)); }
+        last = mm.index + tok.length;
+      }
+      if (last < lines.length) p.append(lines.slice(last));
+      out.append(p);
+    }
+    if (parts[i + 2] !== undefined) out.append(h('pre', {}, h('code', {}, parts[i + 2].replace(/\n$/, ''))));
+  }
+  return out;
+}
+function toolSummary(it) {
+  const a = it.input || {};
+  const target = a.connection ? (state.upstreams.find((u) => u.id === a.connection)?.name || a.connection) : '';
+  const what = a.command || a.url || a.path || a.view || a.device || a.name || a.key || '';
+  return [it.name, target && `· ${target}`, what && `· ${String(what).slice(0, 120)}`].filter(Boolean).join(' ');
+}
+function chatPanel() {
+  if (!chat.el) {
+    chat.list = h('div', { class: 'chat-list' });
+    const input = h('textarea', { rows: 2, placeholder: t('chat.placeholder'), onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(input.value); input.value = ''; } } });
+    const sendBtn = h('button', { class: 'icon-act send', title: t('chat.send'), onclick: () => { if (chat.busy) chat.ws?.send(JSON.stringify({ t: 'stop' })); else { sendChat(input.value); input.value = ''; } } }, icon('play'));
+    chat.sendBtn = sendBtn;
+    const toggle = (key, label, title) => h('label', { class: 'chip toggle', title }, h('input', { type: 'checkbox', checked: chat[key], disabled: key === 'autoApprove' && state.me.publicMode, onchange: (e) => { chat[key] = e.target.checked; } }), label);
+    chat.el = h('aside', { class: 'chat' },
+      h('div', { class: 'chat-head' }, icon('agent'), h('b', {}, t('chat.title')), h('span', { class: 'muted small' }, state.assistant?.model || ''),
+        h('div', { class: 'racts always' },
+          h('button', { class: 'icon-act', title: t('chat.new'), onclick: () => { chat.items = []; chat.ws?.send(JSON.stringify({ t: 'reset' })); drawChat(); } }, icon('plus')),
+          h('button', { class: 'icon-act', title: t('common.close'), onclick: () => toggleChat() }, icon('x')))),
+      h('div', { class: 'chat-scope' }, toggle('exec', t('chat.allowExec'), t('chat.allowExecHint')), toggle('files', t('chat.allowFiles'), ''), toggle('autoApprove', t('chat.autoApprove'), state.me.publicMode ? t('chat.autoApproveShared') : t('chat.autoApproveHint'))),
+      chat.list,
+      h('div', { class: 'chat-input' }, input, sendBtn));
+  }
+  drawChat();
+  return chat.el;
+}
+function drawChat() {
+  if (!chat.list) return;
+  const stick = chat.list.scrollHeight - chat.list.scrollTop - chat.list.clientHeight < 60;
+  chat.list.replaceChildren(...(chat.items.length ? chat.items.map((it) => {
+    if (it.role === 'user') return h('div', { class: 'msg user' }, it.text);
+    if (it.role === 'notice') return h('div', { class: 'msg notice' + (it.bad ? ' bad' : '') }, it.text);
+    if (it.role === 'tool') return h('div', { class: `msg tool ${it.state}` },
+      h('div', { class: 'tool-line' }, icon(it.state === 'ok' ? 'terminal' : it.state === 'err' ? 'x' : 'agent'), h('span', { class: 'mono' }, toolSummary(it))),
+      it.state === 'ask' && h('div', { class: 'acts' },
+        h('button', { class: 'btn sm', onclick: () => { it.state = 'run'; chat.ws?.send(JSON.stringify({ t: 'approve', id: it.id, ok: false })); drawChat(); } }, t('chat.deny')),
+        h('button', { class: 'btn sm primary', onclick: () => { it.state = 'run'; chat.ws?.send(JSON.stringify({ t: 'approve', id: it.id, ok: true })); drawChat(); } }, t('chat.approve'))),
+      it.result && h('details', {}, h('summary', {}, t('chat.output')), h('pre', {}, it.result)));
+    return h('div', { class: 'msg assistant' }, it.thinking && h('details', { class: 'thinking' }, h('summary', {}, t('chat.thinking')), h('p', {}, it.thinking)), md(it.text || (chat.busy ? '…' : '')));
+  }) : [h('div', { class: 'chat-empty' }, h('b', {}, t('chat.emptyTitle')), h('p', { class: 'muted small' }, t('chat.emptyText')),
+      ...[t('chat.ex1'), t('chat.ex2'), t('chat.ex3')].map((x) => h('button', { class: 'chip ex', onclick: () => sendChat(x) }, x)))]));
+  if (chat.busy) chat.list.append(h('div', { class: 'msg typing' }, h('i'), h('i'), h('i')));
+  if (stick) chat.list.scrollTop = chat.list.scrollHeight;
+  chat.sendBtn?.replaceChildren(icon(chat.busy ? 'x' : 'play'));
+  if (chat.sendBtn) chat.sendBtn.title = chat.busy ? t('chat.stop') : t('chat.send');
 }
 
 // ---------------- soft keyboard for desktop sessions on phones ----------------
@@ -770,6 +920,7 @@ async function start() {
   try { state.prefs = await api('prefs'); applyTheme(state.prefs.theme); setLang(state.prefs.lang || 'auto'); } catch {}
   state.kinds = await api('kinds');
   try { state.org = await api('organizer'); } catch {}
+  try { state.assistant = await api('assistant'); } catch { state.assistant = null; }
   api('thumbs', { bg: true }).then((x) => { state.thumbs = x; if (state.view === 'devices' && !activeSession()) renderShell(); }).catch(() => {});
   lastActivity = Date.now();
   state.view = goSecurity ? 'security' : 'devices';

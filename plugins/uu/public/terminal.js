@@ -8,6 +8,7 @@
 //   BINARY_DATA_CHANNEL   TERM frames: "TERM" 0x01 type u8, flags u8 u8, session u32 LE, len u32 LE, payload
 // Terminal bytes and the host password are never sent to the gateway or logged.
 // No shared imports with server code; framing is unit-tested from plugins/uu/server/terminal.test.js.
+import { loadT } from './i18n.js'; // UI strings ("uu" namespace); see i18n.js for why it loads lazily
 
 const CHANNELS = ['CONTROL_DATA_CHANNEL', 'TEXT_DATA_CHANNEL', 'STREAMER_DATA_CHANNEL', 'FILE_DATA_CHANNEL', 'BINARY_DATA_CHANNEL'];
 const TOOL_TIMEOUT_MS = 30000; // tools/mod.rs TIMEOUT and tool_command "Tool connection timed out"
@@ -228,6 +229,7 @@ export function binaryString(str) { const b = new Uint8Array(str.length); for (l
 // ---- mount ---------------------------------------------------------------------------------
 
 export async function mount(container, { device, wsUrl, publicMode = true, onStatus, onClose, createTerminal } = {}) {
+  const tr = await loadT();
   const status = (t) => { try { onStatus && onStatus(t); } catch { /* ignore */ } };
   let disposed = false; let closed = false;
   let ws = null; let pc = null; let channels = []; let control = null; let binary = null;
@@ -238,7 +240,7 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
   const waiters = new Map(); // key -> {resolve, reject, timer}
   const sendQueue = [];
   let remoteSet = false; const earlyCandidates = [];
-  const name = device && device.name ? device.name : 'device';
+  const name = device && device.name ? device.name : tr('uu.device');
 
   const finish = (reason) => {
     if (closed) return;
@@ -251,7 +253,7 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
   const flush = () => {
     while (binary && binary.readyState === 'open' && sendQueue.length && binary.bufferedAmount < HIGH_WATER) {
       const b = sendQueue.shift();
-      try { binary.send(b); } catch { finish('Terminal data channel send failed'); return; }
+      try { binary.send(b); } catch { finish(tr('uu.sendFailed')); return; }
       if (b.wipe) b.fill(0);
     }
   };
@@ -272,17 +274,17 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
     // tools/terminal.rs: RPC answers may arrive on BINARY next to TERM frames from the official Mac host.
     if (decoder.pending === 0 && !isTermFrame(data)) { onRpc(data); return; }
     let frames;
-    try { frames = decoder.push(data); } catch (e) { finish(e.message === 'Invalid TERM header' ? 'Invalid data from the host terminal' : e.message); return; }
+    try { frames = decoder.push(data); } catch (e) { finish(e.message === 'Invalid TERM header' ? tr('uu.invalidData') : e.message); return; }
     for (const f of frames) {
       switch (f.kind) {
         case TERM.STDOUT: if (live && f.session === session && term) term.write(f.payload); break;
         case TERM.EXIT:
-          if (live && f.session === session) { const code = parseExit(f.payload); finish(code === 0 ? 'Shell exited' : `Shell exited with code ${code}`); return; }
+          if (live && f.session === session) { const code = parseExit(f.payload); finish(code === 0 ? tr('uu.shellExited') : tr('uu.shellExitedCode', { code })); return; }
           break;
         case TERM.ERROR:
           if (waiters.has('unlock')) settle('unlock', f); // e.g. a host without UNLOCK_REQ: "unsupported frame"
           else if (opening && !live) settle('open', { kind: 'error', frame: f });
-          else if (live && f.session === session) { finish('Terminal session failed on the host'); return; }
+          else if (live && f.session === session) { finish(tr('uu.sessionFailed')); return; }
           break;
         case TERM.OPEN_RESP: settle('open', { kind: 'resp', frame: f }); break;
         case TERM.UNLOCK_RESP: settle('unlock', f); break;
@@ -302,26 +304,26 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
     sendControl(checkEnvRequest(id));
     let r;
     try { r = await p; } catch { return; } // no answer = not implemented; OPEN reports availability
-    if (r.code !== 0n) throw new Error('The terminal is not available on this host');
+    if (r.code !== 0n) throw new Error(tr('uu.notAvailable'));
   }
 
   async function openShell() {
     opening = true;
     for (;;) {
       if (closed) return;
-      status(`Opening a shell on ${name}…`);
+      status(tr('uu.opening', { name }));
       const p = wait('open', TOOL_TIMEOUT_MS);
       sendTerm(openFrame(term ? term.cols : 80, term ? term.rows : 24, 0));
       let r;
-      try { r = await p; } catch { throw new Error('The host did not open a terminal (timed out)'); }
+      try { r = await p; } catch { throw new Error(tr('uu.openTimeout')); }
       if (closed) return;
       if (r.kind === 'resp') {
         const o = parseOpenResp(r.frame);
         if (o.ok) { session = o.session; break; }
-        if (!(await unlock(o.message))) throw new Error(o.message ? `Terminal open rejected: ${o.message}` : 'Terminal open rejected by the host');
+        if (!(await unlock(o.message))) throw new Error(o.message ? tr('uu.openRejectedMsg', { msg: o.message }) : tr('uu.openRejected'));
       } else {
         const e = parseReply(r.frame.payload);
-        if (!(await unlock(e.message))) throw new Error(e.message ? `Terminal error: ${e.message}` : 'Terminal open failed on the host');
+        if (!(await unlock(e.message))) throw new Error(e.message ? tr('uu.termErrorMsg', { msg: e.message }) : tr('uu.openFailed'));
       }
     }
     opening = false; live = true;
@@ -342,7 +344,7 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
     let f;
     try { f = await p; } catch { return false; }
     const r = parseReply(f.payload);
-    if (r.code !== 0) { unlockMessage = r.message || 'The host rejected the password'; return unlockAttempts < MAX_UNLOCK_ATTEMPTS; }
+    if (r.code !== 0) { unlockMessage = r.message || tr('uu.pwRejected'); return unlockAttempts < MAX_UNLOCK_ATTEMPTS; }
     unlockMessage = '';
     return true;
   }
@@ -353,18 +355,18 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
       form.autocomplete = 'off';
       form.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:90%;padding:16px;border-radius:8px;background:#141a24;color:#e7ebf3;font:13px system-ui,sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.5);';
       const label = document.createElement('label');
-      label.textContent = `System password for ${name}`;
+      label.textContent = tr('uu.sysPassword', { name });
       const note = document.createElement('div');
       note.style.cssText = 'opacity:.75;font-size:12px;';
-      note.textContent = (retry && unlockMessage) ? unlockMessage : (hostMessage ? `The host asked for authentication (${hostMessage}).` : 'The host requires its login password to open a terminal.');
+      note.textContent = (retry && unlockMessage) ? unlockMessage : (hostMessage ? tr('uu.hostAsked', { msg: hostMessage }) : tr('uu.needsPassword'));
       const input = document.createElement('input');
       input.type = 'password'; input.autocomplete = publicMode ? 'off' : 'current-password'; input.spellcheck = false;
       input.setAttribute('autocapitalize', 'off');
       input.style.cssText = 'padding:6px 8px;border-radius:4px;border:1px solid #2a3444;background:#0b0e14;color:inherit;font:inherit;';
       const row = document.createElement('div');
       row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;';
-      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
-      const ok = document.createElement('button'); ok.type = 'submit'; ok.textContent = 'Unlock';
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = tr('uu.cancel');
+      const ok = document.createElement('button'); ok.type = 'submit'; ok.textContent = tr('uu.unlock');
       row.append(cancel, ok);
       label.append(input);
       label.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
@@ -389,7 +391,7 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
     const maybeReady = () => {
       if (!echoed || !binary || binary.readyState !== 'open' || live || opening) return;
       clearTimeout(readyTimer);
-      checkEnv().then(openShell).catch((e) => finish(e && e.message ? e.message : 'Terminal failed'));
+      checkEnv().then(openShell).catch((e) => finish(e && e.message ? e.message : tr('uu.termFailed')));
     };
     control.onopen = () => sendControl(echoRequest(1));
     control.onmessage = (ev) => {
@@ -400,12 +402,12 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
       if (req != null) { sendControl(echoResponse(1000000n + req, req)); return; }
       onRpc(data);
     };
-    control.onclose = () => { if (live || opening) finish('Connection to the host was lost'); };
+    control.onclose = () => { if (live || opening) finish(tr('uu.lost')); };
     binary.bufferedAmountLowThreshold = HIGH_WATER / 2;
     binary.onbufferedamountlow = flush;
     binary.onopen = maybeReady;
     binary.onmessage = (ev) => { if (ev.data instanceof ArrayBuffer) onBinaryMessage(new Uint8Array(ev.data)); };
-    binary.onclose = () => { if (live || opening) finish('Connection to the host was lost'); };
+    binary.onclose = () => { if (live || opening) finish(tr('uu.lost')); };
     pc.ondatachannel = (ev) => { ev.channel.onmessage = null; };
     pc.onicecandidate = (ev) => {
       if (!ev.candidate || !ev.candidate.candidate) return;
@@ -416,11 +418,11 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
       if (!pc) return;
       const s = pc.connectionState;
       if (s === 'connected' && !live && !opening) status('Connected; waiting for the host…');
-      if (s === 'failed') finish('Connection failed (no ICE route to the host)');
-      if (s === 'disconnected' && live && term) term.setStatus('Connection interrupted…');
+      if (s === 'failed') finish(tr('uu.iceFailed'));
+      if (s === 'disconnected' && live && term) term.setStatus(tr('uu.interrupted'));
       if (s === 'connected' && live && term) term.setStatus('');
     };
-    readyTimer = setTimeout(() => { if (!live && !opening) finish('Tool connection timed out'); }, TOOL_TIMEOUT_MS);
+    readyTimer = setTimeout(() => { if (!live && !opening) finish(tr('uu.toolTimeout')); }, TOOL_TIMEOUT_MS);
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     sendWs({ t: 'offer', sdp: pc.localDescription.sdp });
@@ -443,12 +445,12 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
   const root = document.createElement('div');
   root.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden;';
   container.append(root);
-  status(`Connecting to ${name}…`);
+  status(tr('uu.connecting', { name }));
   try {
     const create = createTerminal || (await import('/sdk/term.js')).createTerminal;
     term = await create(root, {
       publicMode: !!publicMode,
-      title: `${name} (UU terminal)`,
+      title: tr('uu.termTitle', { name }),
       onData: (str) => { if (live) for (const f of stdinFrames(session, str)) sendTerm(f); },
       onBinary: (str) => { if (live) for (const f of stdinFrames(session, binaryString(str))) sendTerm(f); },
       onResize: (cols, rows) => {
@@ -460,7 +462,7 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
   } catch {
     root.remove();
     closed = true;
-    if (onClose) onClose('Could not load the terminal');
+    if (onClose) onClose(tr('uu.termLoadFailed'));
     return { dispose() {}, focus() {} };
   }
   if (disposed) { term.dispose(); return { dispose() {}, focus() {} }; }
@@ -474,18 +476,18 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
     if (!m || typeof m !== 'object' || closed) return;
     switch (m.t) {
       case 'state':
-        if (m.phase === 'closed') { if (!live) finish(m.message || 'Session closed'); }
-        else if (!live && !opening) status({ joining: 'Contacting the remote device…', retrying: m.message || 'Retrying…', signaling: 'Establishing a secure connection…', negotiating: 'Negotiating…', answered: 'Connecting…' }[m.phase] || '');
+        if (m.phase === 'closed') { if (!live) finish(m.message || tr('uu.sessionClosed')); }
+        else if (!live && !opening) status({ joining: tr('uu.joining'), retrying: m.message || tr('uu.retrying'), signaling: tr('uu.signaling'), negotiating: tr('uu.negotiating'), answered: tr('uu.connectingShort') }[m.phase] || '');
         break;
-      case 'ice-config': if (!pc) startPeer(m).catch(() => finish('Could not create the WebRTC connection')); break;
-      case 'answer': onAnswer(m.sdp).catch(() => finish('The host answer was rejected by the browser')); break;
+      case 'ice-config': if (!pc) startPeer(m).catch(() => finish(tr('uu.rtcFailed'))); break;
+      case 'answer': onAnswer(m.sdp).catch(() => finish(tr('uu.answerRejected'))); break;
       case 'candidate': if (pc && typeof m.candidate === 'string') onCandidate(m).catch(() => {}); break;
-      case 'error': finish(m.message || 'Connection failed'); break;
+      case 'error': finish(m.message || tr('uu.connFailed')); break;
       default: break;
     }
   };
   // Signaling is no longer needed once the data channels are up; only a pre-live close is fatal.
-  ws.onclose = () => { if (!live && !opening) finish('Session closed'); };
+  ws.onclose = () => { if (!live && !opening) finish(tr('uu.sessionClosed')); };
 
   function cleanup() {
     clearTimeout(readyTimer); clearTimeout(resizeTimer);

@@ -1,3 +1,5 @@
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a></p>
+
 <p align="center"><img src="public/icon.svg" width="72" alt=""></p>
 
 <h1 align="center">webdesk</h1>
@@ -82,7 +84,8 @@ claude mcp add --transport http webdesk https://desk.example.com/mcp --header "A
   `session.open` / `session.close` events to build audit logs or notifications.
 
 **Languages**
-- English, 简体中文, 繁體中文, 日本語 and 한국어.
+- English, 简体中文, 繁體中文, 日本語, 한국어 and Español, including the plugin viewers (terminal, file browser,
+  editor).
 - Follows the browser language before sign-in; afterwards you can pick one, and it is saved to your account.
 
 **Themes**

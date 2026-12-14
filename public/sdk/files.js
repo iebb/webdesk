@@ -3,6 +3,10 @@
 //   { home, list(path) -> [{name,size,mtime,dir,link}], download(path, onProgress) -> Blob,
 //     upload(dirPath, File, onProgress), mkdir(path), rename(from, to), remove(path, isDir) }
 // Works with touch (tap to open, long-press menu via the ⋯ button) and drag-and-drop uploads.
+import { t, register } from '/i18n/index.js';
+import strings from './i18n.js';
+register('sdk', strings);
+
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; };
 const join = (a, b) => (a.endsWith('/') ? a : a + '/') + b;
 const parent = (p) => (p === '/' ? '/' : p.replace(/\/[^/]+\/?$/, '') || '/');
@@ -17,12 +21,12 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
   const fileInput = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { uploadFiles([...fileInput.files]); fileInput.value = ''; } });
   const tool = (label, fn, cls = '') => el('button', { type: 'button', className: 'btn sm ' + cls, textContent: label, onclick: fn });
   const bar = el('div', { className: 'fb-bar' },
-    tool('↑', () => go(parent(cwd)), 'ghost'), crumbs,
+    Object.assign(tool('↑', () => go(parent(cwd)), 'ghost'), { title: t('sdk.files.up') }), crumbs,
     el('div', { className: 'fb-tools' },
-      tool('Refresh', () => go(cwd), 'ghost'),
-      tool(showHidden ? 'Hide dotfiles' : 'Show dotfiles', (e) => { showHidden = !showHidden; e.target.textContent = showHidden ? 'Hide dotfiles' : 'Show dotfiles'; render(); }, 'ghost'),
-      tool('New folder', async () => { const n = prompt('Folder name'); if (n) await run(() => provider.mkdir(join(cwd, n)), `Created ${n}`); }),
-      tool('Upload', () => fileInput.click(), 'primary')));
+      tool(t('sdk.files.refresh'), () => go(cwd), 'ghost'),
+      tool(t(showHidden ? 'sdk.files.hideDot' : 'sdk.files.showDot'), (e) => { showHidden = !showHidden; e.target.textContent = t(showHidden ? 'sdk.files.hideDot' : 'sdk.files.showDot'); render(); }, 'ghost'),
+      tool(t('sdk.files.newFolder'), async () => { const n = prompt(t('sdk.files.folderName')); if (n) await run(() => provider.mkdir(join(cwd, n)), t('sdk.files.created', { name: n })); }),
+      tool(t('sdk.files.upload'), () => fileInput.click(), 'primary')));
   const root = el('div', { className: 'fb' }, bar, list, status, fileInput);
   container.append(root);
 
@@ -30,7 +34,7 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
   async function run(fn, ok) { try { await fn(); if (ok) setStatus(ok); await go(cwd, true); } catch (e) { setStatus(e.message, true); } }
 
   async function go(path, keepStatus) {
-    if (!keepStatus) setStatus('Loading…');
+    if (!keepStatus) setStatus(t('sdk.files.loading'));
     try { entries = await provider.list(path); cwd = path; render(); if (!keepStatus) setStatus(''); }
     catch (e) { setStatus(`${path}: ${e.message}`, true); }
   }
@@ -44,13 +48,13 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
       .sort((a, b) => (b.dir - a.dir) || (sortBy === 'mtime' ? b.mtime - a.mtime : sortBy === 'size' ? b.size - a.size : a.name.localeCompare(b.name, undefined, { numeric: true })));
     list.replaceChildren(
       el('div', { className: 'fb-row fb-head' },
-        ...[['name', 'Name'], ['size', 'Size'], ['mtime', 'Modified']].map(([k, l]) => el('button', { type: 'button', className: 'fb-' + k + (sortBy === k ? ' on' : ''), textContent: l, onclick: () => { sortBy = k; render(); } })), el('span')),
-      ...(shown.length ? shown.map(row) : [el('div', { className: 'fb-empty', textContent: 'Empty folder. Drop files here to upload.' })]));
+        ...[['name', t('sdk.files.name')], ['size', t('sdk.files.size')], ['mtime', t('sdk.files.modified')]].map(([k, l]) => el('button', { type: 'button', className: 'fb-' + k + (sortBy === k ? ' on' : ''), textContent: l, onclick: () => { sortBy = k; render(); } })), el('span')),
+      ...(shown.length ? shown.map(row) : [el('div', { className: 'fb-empty', textContent: t('sdk.files.empty') })]));
   }
   function row(x) {
     const full = join(cwd, x.name);
     const open = () => (x.dir ? go(full) : download(full, x));
-    const menu = el('button', { type: 'button', className: 'fb-more', textContent: '⋯', title: 'More', onclick: (e) => { e.stopPropagation(); actions(x, full); } });
+    const menu = el('button', { type: 'button', className: 'fb-more', textContent: '⋯', title: t('sdk.files.more'), onclick: (e) => { e.stopPropagation(); actions(x, full); } });
     return el('div', { className: 'fb-row' + (x.dir ? ' dir' : ''), role: 'listitem', tabIndex: 0, ondblclick: open, onkeydown: (e) => { if (e.key === 'Enter') open(); },
       onclick: (e) => { if (matchMedia('(pointer: coarse)').matches) open(); } },
     el('span', { className: 'fb-name' }, el('i', { className: x.dir ? 'ic-dir' : 'ic-file' }), el('span', { textContent: x.name + (x.link ? ' →' : '') })),
@@ -58,24 +62,29 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
     el('span', { className: 'fb-mtime', textContent: date(x.mtime) }), menu);
   }
   function actions(x, full) {
-    const pick = prompt(`${x.name}\n\nType: ${x.dir ? 'open' : 'download'}, rename, or delete`, x.dir ? 'open' : 'download');
+    // The typed action word is accepted in English or in the UI language.
+    const word = (w) => t('sdk.files.word' + w);
+    const is = (w, s) => [w.toLowerCase(), word(w).toLowerCase()].includes(s);
+    const first = word(x.dir ? 'Open' : 'Download');
+    const pick = prompt(t('sdk.files.actions', { name: x.name, first, rename: word('Rename'), delete: word('Delete') }), first)?.trim().toLowerCase();
     if (!pick) return;
-    if (/^(open|download)$/i.test(pick)) return x.dir ? go(full) : download(full, x);
-    if (/^rename$/i.test(pick)) { const n = prompt('New name', x.name); if (n && n !== x.name) run(() => provider.rename(full, join(cwd, n)), `Renamed to ${n}`); }
-    if (/^delete$/i.test(pick) && confirm(`Delete ${x.name}${x.dir ? ' (must be empty)' : ''}?`)) run(() => provider.remove(full, x.dir), `Deleted ${x.name}`);
+    if (is('Open', pick) || is('Download', pick)) return x.dir ? go(full) : download(full, x);
+    if (is('Rename', pick)) { const n = prompt(t('sdk.files.newName'), x.name); if (n && n !== x.name) run(() => provider.rename(full, join(cwd, n)), t('sdk.files.renamed', { name: n })); }
+    if (is('Delete', pick) && confirm(t(x.dir ? 'sdk.files.deleteDirConfirm' : 'sdk.files.deleteConfirm', { name: x.name }))) run(() => provider.remove(full, x.dir), t('sdk.files.deleted', { name: x.name }));
   }
+  const pct = (n, total) => Math.round((n / Math.max(1, total)) * 100);
   async function download(full, x) {
     try {
-      const blob = await provider.download(full, (n) => setStatus(`Downloading ${x.name}… ${Math.round((n / Math.max(1, x.size)) * 100)}%`));
+      const blob = await provider.download(full, (n) => setStatus(t('sdk.files.downloading', { name: x.name, pct: pct(n, x.size) })));
       const url = URL.createObjectURL(blob);
       el('a', { href: url, download: x.name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000); // the file only lives in memory
-      setStatus(`Downloaded ${x.name}`);
+      setStatus(t('sdk.files.downloaded', { name: x.name }));
     } catch (e) { setStatus(e.message, true); }
   }
   async function uploadFiles(files) {
     for (const f of files) {
-      try { await provider.upload(join(cwd, f.name), f, (n) => setStatus(`Uploading ${f.name}… ${Math.round((n / Math.max(1, f.size)) * 100)}%`)); setStatus(`Uploaded ${f.name}`); }
+      try { await provider.upload(join(cwd, f.name), f, (n) => setStatus(t('sdk.files.uploading', { name: f.name, pct: pct(n, f.size) }))); setStatus(t('sdk.files.uploaded', { name: f.name })); }
       catch (e) { setStatus(`${f.name}: ${e.message}`, true); return; }
     }
     go(cwd, true);

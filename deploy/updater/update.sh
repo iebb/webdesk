@@ -30,6 +30,8 @@ check() {
     git -C "$REPO" log --format='%h%x09%s' $range -- 2>/dev/null | head -50 | tr -d '"\\' | awk -F'\t' 'BEGIN{n=0}{printf "%s{\"id\":\"%s\",\"subject\":\"%s\"}", (n++?",":""), $1, substr($2,1,160)}'
     printf ']}\n'; } > "$OUT/available.tmp"
   mv "$OUT/available.tmp" "$OUT/available.json"
+  # A successful check clears an earlier "cannot reach" error.
+  grep -q '"state":"error","message":"Cannot reach' "$OUT/status.json" 2>/dev/null && status idle "" || true
 }
 
 apply() {

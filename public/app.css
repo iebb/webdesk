@@ -604,3 +604,39 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .rcard .racts .icon-act:not(:last-child) { display: none; opacity: 1; }
 .rcard:hover .racts .icon-act, .rcard:focus-within .racts .icon-act { display: inline-grid; }
 @media (pointer: coarse) { .rcard .racts .icon-act:not(:last-child) { display: none; } }
+
+/* ---- attached button groups: equal height, icons don't stretch a button ---- */
+.acts { display: flex; flex-wrap: wrap; align-items: stretch; }
+.btn.sm svg { width: 15px; height: 15px; }
+.keyfield { margin: 12px 0; font-size: 13px; color: var(--ink2); }
+.keyfield .acts, .keyown .acts, .keydrop .acts { justify-content: flex-start; }
+.keyown { display: grid; gap: 8px; }
+.keyown[hidden], .keyfield [hidden] { display: none !important; }
+.keypick { flex-wrap: nowrap; }
+.keypick select { flex: 1; min-width: 0; border-radius: 5px 0 0 5px; }
+.keypick select:only-child { border-radius: 5px; }
+.keypick > .btn { margin-left: -1px; border-radius: 0 5px 5px 0; }
+.keystatus .iconbtn { width: 28px; height: 28px; }
+.warn-text { color: var(--warn); margin: 0; }
+
+/* ---- settings ---- */
+.settabs { margin: 0 0 14px; max-width: 860px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.settabs .btn { padding: 7px 14px; font-size: 13px; }
+.settabs .btn.on { background: var(--panel); color: var(--ink); border-color: var(--accent); position: relative; z-index: 2; }
+.settabs .btn.on svg { color: var(--accent) !important; }
+@media (max-width: 560px) { .settabs .btn { flex: 1; padding: 7px 8px; } .settabs .btn span { display: none; } }
+.cardhead { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 4px; }
+.cardhead .grow { flex: 1; min-width: 220px; }
+.keyrow .grow b { display: flex; gap: 6px; align-items: center; }
+.keyrow .grow b .chip { font-weight: 500; }
+.keyrow .grow span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keyrow .grow .mono { font-size: 11.5px; }
+.keyrow .acts { flex-wrap: nowrap; }
+.keyempty { display: grid; justify-items: center; gap: 6px; padding: 22px 0 10px; color: var(--muted); text-align: center; font-size: 13px; }
+.keyempty svg { width: 26px; height: 26px; }
+.keydrop { display: grid; gap: 8px; border: 1px dashed transparent; border-radius: 6px; transition: border-color .15s, background .15s; }
+.keydrop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.keydrop .droptext { align-self: center; margin-left: 10px; }
+.keydrop .keybox { -webkit-text-security: none; }
+.me button.avatar { border: 0; cursor: pointer; padding: 0; }
+.me .whoname { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 13px; color: var(--ink); }

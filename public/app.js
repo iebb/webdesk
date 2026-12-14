@@ -40,6 +40,9 @@ const P = {
   agent: 'M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9zM5 15l.7 1.6L7 17l-1.3.6L5 19l-.7-1.4L3 17l1.3-.4z',
   code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
   pencil: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  palette: 'M12 3a9 9 0 1 0 0 18c.8 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8zM7.5 12h.01M10 8h.01M14 8h.01M16.5 12h.01',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2M14 18h2v2h4',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
@@ -198,7 +201,7 @@ function dialog(title, body, { submit, onSubmit, onClose, cancel = t('common.can
   dlg.style.width = wide ? 'min(640px, 94vw)' : '';
   const err = h('p', { class: 'err' });
   let done = false;
-  form.replaceChildren(h('h2', {}, title), ...[].concat(body), err,
+  form.replaceChildren(h('h2', {}, title), ...[].concat(body).filter((x) => x != null && x !== false), err,
     h('div', { class: 'buttons' }, cancel && h('button', { class: 'btn ghost', value: 'cancel', formnovalidate: true }, cancel), onSubmit && h('button', { class: 'btn primary', value: 'ok' }, submit || t('common.save'))));
   form.onsubmit = async (e) => {
     if (e.submitter?.value !== 'ok') return;
@@ -228,11 +231,11 @@ function renderShell() {
     nav('connections', 'links', t('nav.connections'), state.upstreams.length || null),
     state.assistant?.enabled && h('button', { class: 'nav' + (chat.open ? ' active' : ''), onclick: () => toggleChat() }, icon('agent'), h('span', { class: 'label' }, t('chat.title'))),
     h('div', { class: 'sect' }, t('nav.account')),
-    nav('security', 'shield', t('nav.security')),
+    nav('security', 'gear', t('nav.settings')),
     state.me.role === 'admin' && nav('admin', 'users', t('nav.admin')),
     h('div', { class: 'spacer' }),
-    h('div', { class: 'me' }, h('div', { class: 'avatar' }, state.me.user.slice(0, 1).toUpperCase()),
-      h('div', { class: 'who' }, h('b', {}, state.me.user), state.me.publicMode ? h('span', { class: 'muted small', id: 'idle' }, t('me.shared')) : h('button', { class: 'linkish small', title: t('me.switchTitle'), onclick: async () => { if (!confirm(t('me.switchConfirm'))) return; await api('session/mode', { method: 'POST', body: { publicMode: true } }); state.me.publicMode = true; for (const s of [...state.sessions.values()]) s.close(); renderShell(); toast(t('me.switched')); } }, t('me.ownDevice'))),
+    h('div', { class: 'me' }, h('button', { type: 'button', class: 'avatar', title: t('nav.settings'), onclick: () => openSettings('account') }, state.me.user.slice(0, 1).toUpperCase()),
+      h('div', { class: 'who' }, h('button', { type: 'button', class: 'linkish whoname', title: t('nav.settings'), onclick: () => openSettings('account') }, state.me.user), h('span', { class: 'muted small', id: state.me.publicMode ? 'idle' : null }, state.me.publicMode ? t('me.shared') : t('me.ownShort'))),
       h('button', { class: 'btn ghost iconbtn', title: t('me.signOut'), onclick: () => logout(false) }, icon('logout'))));
   const strip = h('div', { class: 'sesstrip' }, [...state.sessions.entries()].map(([key, s]) =>
     h('div', { class: 'stab' + (state.view === key ? ' active' : ''), onclick: () => go(key) }, h('span', { class: 'dot on' }), s.title,
@@ -256,7 +259,7 @@ function topbar(title, ...right) { return h('div', { class: 'topbar' }, h('h2', 
 // ---------------- devices ----------------
 function renderView() {
   if (state.view === 'connections') return [topbar(t('nav.connections'), h('button', { class: 'btn', onclick: importSessions }, icon('folder'), t('imp.button')), h('button', { class: 'btn primary', onclick: pickKind }, icon('plus'), t('conn.add'))), h('div', { class: 'content' }, renderConnections())];
-  if (state.view === 'security') return [topbar(t('nav.security')), h('div', { class: 'content', id: 'security' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
+  if (state.view === 'security') return [topbar(t('nav.settings')), h('div', { class: 'content', id: 'security' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
   if (state.view === 'admin') return [topbar(t('nav.admin')), h('div', { class: 'content', id: 'admin' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
   const search = h('input', { type: 'search', placeholder: t('dev.search'), value: state.query, autocomplete: 'off', oninput: (e) => { state.query = e.target.value; $('#devgrid').replaceChildren(...renderDevices()); } });
   return [topbar(t('nav.devices'), h('div', { class: 'search' }, icon('search'), search), h('button', { class: 'icon-act', title: t('common.refresh'), onclick: () => loadUpstreams() }, icon('refresh'))),
@@ -490,6 +493,8 @@ function pickKind() {
 function fieldInput(f, value, editing, u) {
   const name = 'f_' + f.key;
   if (f.type === 'sshkey') return sshKeyField(f, name, u);
+  if (f.type === 'hidden') return null; // rendered by another field (keyRef: the SSH key picker)
+  if (f.key === 'passphrase' && f.secret) return null; // part of the SSH key picker (only for a connection's own key)
   if (f.type === 'checkbox') return h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked: !!(value ?? f.default) }), f.label);
   if (f.type === 'select') return h('label', { class: 'field' }, f.label, h('select', { name }, (f.options || []).map((o) => h('option', { value: o.value, selected: (value ?? f.default) === o.value }, o.label))));
   const ph = f.secret && editing ? t('field.unchanged') : '';
@@ -499,15 +504,17 @@ function fieldInput(f, value, editing, u) {
   if (!f.secret && value != null) input.value = value;
   return h('label', { class: 'field' }, f.label + (f.required ? ' *' : ''), input);
 }
-// SSH private key: upload a file or paste, or generate one on the server. The key is checked by the
-// gateway on save and never shown again: only its type and fingerprint are.
+// SSH private key on a connection: one picker. A saved key (Settings → SSH keys), a key kept with this
+// connection only (upload, paste or generate), or none. Private keys are checked on save and never shown again.
 function sshKeyField(f, name, u) {
-  const info = u?.config?.keyInfo;
+  let info = u?.config?.keyInfo;
+  const isOwner = !u || u.access === 'owner', canEdit = !u || ['owner', 'manage'].includes(u.access);
+  const ref = h('input', { type: 'hidden', name: 'f_keyRef', value: u?.config?.keyRef || '' });
   const ta = h('textarea', { name, hidden: true, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', 'data-gramm': 'false', placeholder: '-----BEGIN OPENSSH PRIVATE KEY-----', class: 'keybox' });
   const status = h('div', { class: 'keystatus' });
-  const show = (label, fp, tone = '') => status.replaceChildren(h('span', { class: 'kicon mono' }, icon('key')), h('div', { class: 'grow' }, h('b', {}, label), fp && h('span', { class: 'mono' }, fp)), tone && h('span', { class: 'chip ' + tone }, tone === 'ok' ? t('key.stored') : t('key.pending')));
-  if (info) show(`${(info.type || '').replace(/^ssh-|^ecdsa-sha2-/, '').toUpperCase()}${info.bits ? ' ' + info.bits : ''}${info.generated ? ' · ' + t('key.generated') : ''}${info.encrypted ? ' · ' + t('key.encrypted') : ''}`, info.fingerprint, 'ok');
-  else show(t('key.none'), '');
+  const show = (label, fp, tone = '') => status.replaceChildren(h('span', { class: 'kicon mono' }, icon('key')), h('div', { class: 'grow' }, h('b', {}, label), fp && h('span', { class: /^SHA256:/.test(fp) ? 'mono' : '' }, fp)), tone && h('span', { class: 'chip ' + tone }, tone === 'ok' ? t('key.stored') : t('key.pending')));
+  const showInfo = () => (info ? show(`${keyType(info)}${info.generated ? ' · ' + t('key.generated') : ''}${info.encrypted ? ' · ' + t('key.encrypted') : ''}`, info.fingerprint, 'ok') : show(t('key.noneOwn'), t('key.noneOwnHint')));
+  showInfo();
   const file = h('input', { type: 'file', hidden: true, accept: '.pem,.key,.ppk,text/plain,application/octet-stream', onchange: async () => {
     const fl = file.files[0]; file.value = '';
     if (!fl) return;
@@ -518,19 +525,51 @@ function sshKeyField(f, name, u) {
     ta.value = text; ta.hidden = true;
     show(t('key.loaded', { name: fl.name }), t('key.checkedOnSave'), 'warn');
   } });
-  const btns = h('div', { class: 'acts' },
-    h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, icon('plus'), t('key.upload')),
-    h('button', { type: 'button', class: 'btn sm', onclick: () => { ta.hidden = !ta.hidden; if (!ta.hidden) ta.focus(); } }, t('key.paste')),
-    u && ['owner', 'manage'].includes(u.access) && h('button', { type: 'button', class: 'btn sm', onclick: async () => {
+  const ownBtns = h('div', { class: 'acts' },
+    canEdit && h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, icon('folder'), t('key.upload')),
+    canEdit && h('button', { type: 'button', class: 'btn sm', onclick: () => { ta.hidden = !ta.hidden; if (!ta.hidden) ta.focus(); } }, t('key.paste')),
+    u && canEdit && h('button', { type: 'button', class: 'btn sm', onclick: async () => {
       if (info && !confirm(t('key.replaceConfirm'))) return;
       try { const r = await api(`upstreams/${u.id}/x/key-generate`, { method: 'POST', body: {} }); $('#dlg').close(); await loadUpstreams(); setTimeout(() => showPublicKey(r.publicKey, r.keyInfo), 0); } catch (e) { toast(e.message, true); }
     } }, t('key.generate')),
     u && info?.publicKey && h('button', { type: 'button', class: 'btn sm', onclick: () => showPublicKey(info.publicKey, info) }, t('key.showPublic')),
-    u && info && ['owner', 'manage'].includes(u.access) && h('button', { type: 'button', class: 'btn sm danger', onclick: async () => {
+    u && info && canEdit && h('button', { type: 'button', class: 'btn sm danger', onclick: async () => {
       if (!confirm(t('key.removeConfirm'))) return;
-      try { await api(`upstreams/${u.id}/x/key-remove`, { method: 'POST', body: {} }); $('#dlg').close(); await loadUpstreams(); toast(t('key.removed')); } catch (e) { toast(e.message, true); }
+      try { await api(`upstreams/${u.id}/x/key-remove`, { method: 'POST', body: {} }); info = null; showInfo(); toast(t('key.removed')); } catch (e) { toast(e.message, true); }
     } }, t('common.remove')));
-  return h('div', { class: 'field keyfield' }, f.label, status, btns, ta, file, h('p', { class: 'muted small' }, t('key.hint')));
+  const pass = h('label', { class: 'field', style: 'margin:4px 0 0' }, t('keys.passphrase'), h('input', { name: 'f_passphrase', type: 'password', autocomplete: 'off', placeholder: u ? t('field.unchanged') : '' }));
+  const ownPanel = h('div', { class: 'keyown' }, status, ownBtns, ta, file, canEdit && pass);
+  const savedInfo = h('div', { class: 'keystatus' });
+  const sel = h('select', { disabled: !isOwner, 'aria-label': f.label });
+  const opts = (keys) => {
+    const cur = ref.value;
+    sel.replaceChildren(
+      h('optgroup', { label: t('key.savedGroup') }, keys.length ? keys.map((k) => h('option', { value: 'k:' + k.id }, `${k.name} · ${keyType(k)}`)) : h('option', { value: '', disabled: true }, t('key.noSaved'))),
+      cur && !keys.some((k) => k.id === cur) && h('option', { value: 'k:' + cur }, isOwner ? t('key.missingSaved') : t('key.ownersSaved')),
+      h('option', { value: 'own' }, t('key.ownOption')),
+      h('option', { value: 'none' }, t('key.noneOption')));
+    sel.value = cur ? 'k:' + cur : info ? 'own' : 'none';
+    sync();
+  };
+  const sync = () => {
+    const v = sel.value;
+    ref.value = v.startsWith('k:') ? v.slice(2) : '';
+    ownPanel.hidden = v !== 'own';
+    const k = (state.sshKeys || []).find((x) => 'k:' + x.id === v);
+    savedInfo.hidden = !v.startsWith('k:');
+    if (k) savedInfo.replaceChildren(h('span', { class: 'kicon mono' }, icon('key')), h('div', { class: 'grow' }, h('b', {}, k.name), h('span', { class: 'mono' }, `${keyType(k)} · ${k.fingerprint}`)),
+      h('button', { type: 'button', class: 'btn ghost iconbtn', title: t('keys.copyPublic'), onclick: () => copy(k.publicKey) }, icon('copy')));
+    else savedInfo.replaceChildren(h('span', { class: 'kicon mono' }, icon('key')), h('div', { class: 'grow' }, h('b', {}, isOwner ? t('key.missingSaved') : t('key.ownersSaved'))));
+    noneNote.hidden = !(v === 'none' && info);
+  };
+  const noneNote = h('p', { class: 'small warn-text', hidden: true }, t('key.noneButStored'));
+  sel.addEventListener('change', sync);
+  const manage = isOwner && h('button', { type: 'button', class: 'btn sm', title: t('key.manage'), onclick: () => { $('#dlg').close(); openSettings('keys'); } }, icon('key'), t('key.manageShort'));
+  opts(state.sshKeys || []);
+  if (isOwner && !state.me.publicMode) api('plugins/ssh/keys', { bg: true }).then((k) => { state.sshKeys = k; opts(k); }).catch(() => {});
+  return h('div', { class: 'field keyfield' }, f.label,
+    h('div', { class: 'acts keypick' }, sel, manage), savedInfo, ownPanel, noneNote, ref,
+    h('p', { class: 'muted small' }, isOwner ? t('key.hint2') : t('key.notOwner')));
 }
 function showPublicKey(pub, info) {
   dialog(t('key.publicTitle'), [h('p', { class: 'muted small' }, t('key.publicHint')), h('div', { class: 'codeline' }, pub),
@@ -614,16 +653,33 @@ function applyTheme(theme) {
 
 // ---------------- security ----------------
 const when = (ts) => (ts ? new Date(ts).toLocaleDateString(lang(), { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
+// ---------------- settings ----------------
+// One page, four tabs: who you are (sign-in), how it looks, your SSH keys, and AI/agent access.
+const SET_TABS = [['account', 'shield'], ['appearance', 'palette'], ['keys', 'key'], ['ai', 'agent']];
+function openSettings(tab) { state.setTab = tab; if (state.view === 'security') loadSecurity(); else go('security'); }
 async function loadSecurity() {
   const el = $('#security'); if (!el) return;
+  const tab = SET_TABS.some(([x]) => x === state.setTab) ? state.setTab : 'account';
+  const tabs = h('div', { class: 'acts settabs', role: 'tablist' }, SET_TABS.map(([id, ic]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), class: 'btn sm' + (id === tab ? ' on' : ''), onclick: () => { state.setTab = id; loadSecurity(); } }, icon(ic), h('span', {}, t('set.' + id)))));
+  const body = h('div', { class: 'cards' }, h('div', { class: 'skeleton', style: 'height:120px' }));
+  el.replaceChildren(h('div', { class: 'settings' }, tabs, body));
+  if (tab === 'account') return accountTab(body);
+  if (tab === 'appearance') return body.replaceChildren(appearanceCard());
+  if (tab === 'keys') return keysTab(body);
+  body.replaceChildren(
+    h('div', { class: 'card', id: 'asstcard' }, h('h3', {}, t('asst.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
+    h('div', { class: 'card', id: 'agentcard' }, h('h3', {}, t('agents.title')), h('div', { class: 'skeleton', style: 'height:60px' })));
+  loadAsst(); loadAgents();
+}
+async function accountTab(body) {
   let a;
-  try { a = await api('account'); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
+  try { a = await api('account'); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
   const guard = async (fn) => { try { await fn(); loadSecurity(); } catch (e) { toast(e.data?.reauth ? e.message : e.data?.error || passkeyErr(e), true); } };
-  el.replaceChildren(h('div', { class: 'cards' },
+  body.replaceChildren(
     !a.fresh && h('div', { class: 'card', style: 'border-color:color-mix(in srgb,var(--warn) 45%,transparent)' }, h('b', {}, t('sec.freshTitle')), h('p', { class: 'desc', style: 'margin:4px 0 0' }, t('sec.freshDesc'))),
     h('div', { class: 'card' }, h('h3', {}, t('sec.passkeys')), h('p', { class: 'desc' }, t('sec.passkeysDesc')),
       a.passkeys.map((k) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('key')), h('div', { class: 'grow' }, h('b', {}, k.name), h('span', {}, t('sec.passkeyMeta', { added: when(k.createdAt), used: when(k.lastUsed) }) + (k.synced ? ' · ' + t('sec.synced') : ''))),
-        h('div', { class: 'acts' }, h('button', { class: 'btn sm danger', onclick: () => confirm(t('sec.removeConfirm', { name: k.name })) && guard(() => api(`account/passkeys/${encodeURIComponent(k.id)}`, { method: 'DELETE' })) }, t('common.remove'))))),
+        h('div', { class: 'acts' }, h('button', { class: 'btn ghost iconbtn', title: t('common.remove'), onclick: () => confirm(t('sec.removeConfirm', { name: k.name })) && guard(() => api(`account/passkeys/${encodeURIComponent(k.id)}`, { method: 'DELETE' })) }, icon('trash'))))),
       h('div', { class: 'row' }, h('button', { class: 'btn primary sm', disabled: !passkeysSupported(), onclick: () => guard(async () => { await addPasskey(); toast(t('sec.passkeyAdded')); }) }, icon('plus'), t('passkey.add')))),
     h('div', { class: 'card' }, h('h3', {}, t('sec.google')), h('p', { class: 'desc' }, a.googleAvailable ? t('sec.googleOn') : t('sec.googleOff')),
       a.google.map((g) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('google')), h('div', { class: 'grow' }, h('b', {}, g.email), h('span', {}, t('sec.googleMeta', { linked: when(g.linkedAt), used: when(g.lastUsed) }))),
@@ -633,21 +689,94 @@ async function loadSecurity() {
       h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', {}, a.password ? t('common.on') : t('common.off'))),
         h('div', { class: 'acts' }, h('button', { class: 'btn sm', onclick: () => setPassword().then((ok) => ok && loadSecurity()) }, a.password ? t('sec.change') : t('sec.setUp')),
           a.password && h('button', { class: 'btn sm danger', onclick: () => confirm(t('sec.pwOffConfirm')) && guard(() => api('account/password', { method: 'DELETE' })) }, t('common.turnOff'))))),
-    h('div', { class: 'card' }, h('h3', {}, t('sec.appearance')), h('p', { class: 'desc' }, t('sec.appearanceDesc')),
-      h('div', { class: 'themes' }, THEMES.map(([id, label, panel, bg, accent]) => h('button', { type: 'button', class: 'theme' + ((state.prefs?.theme || 'system') === id ? ' on' : ''),
-        onclick: async () => { applyTheme(id); state.prefs = await api('prefs', { method: 'PUT', body: { theme: id } }); loadSecurity(); } },
-        h('div', { class: 'sw', style: `--sw-accent:${accent}` }, h('i', { style: `background:${id === 'system' ? 'linear-gradient(135deg,#161a23 50%,#ffffff 50%)' : panel}` }), h('i', { style: `background:${id === 'system' ? 'linear-gradient(135deg,#0b0d12 50%,#f3f5f9 50%)' : bg}` })), h('b', {}, t('theme.' + id))))),
-      h('label', { class: 'field', style: 'margin:14px 0 0;max-width:260px' }, t('sec.language'),
-        h('select', { name: 'lang', onchange: async (e) => { const v = e.target.value; setLang(v); state.prefs = await api('prefs', { method: 'PUT', body: { lang: v } }); renderShell(); loadSecurity(); } },
-          LANGS.map(([code, name]) => h('option', { value: code, selected: (state.prefs?.lang || 'auto') === code }, code === 'auto' ? t('lang.auto') : name))))),
+    computerCard(),
     h('div', { class: 'card', id: 'devcard' }, h('h3', {}, t('trust.title')), h('div', { class: 'skeleton', style: 'height:50px' })),
-    h('div', { class: 'card', id: 'asstcard' }, h('h3', {}, t('asst.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
-    h('div', { class: 'card', id: 'agentcard' }, h('h3', {}, t('agents.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
     h('div', { class: 'card' }, h('h3', {}, t('sec.sessions')), h('p', { class: 'desc' }, t('sec.sessionsDesc')),
-      h('button', { class: 'btn sm danger', onclick: () => logout(true) }, t('sec.signOutAll')))));
-  loadAgents();
-  loadAsst();
+      h('button', { class: 'btn sm danger', onclick: () => logout(true) }, t('sec.signOutAll'))));
   loadDevices();
+}
+async function switchToShared() {
+  if (!confirm(t('me.switchConfirm'))) return;
+  await api('session/mode', { method: 'POST', body: { publicMode: true } }); state.me.publicMode = true;
+  for (const x of [...state.sessions.values()]) x.close(); renderShell(); toast(t('me.switched'));
+}
+function computerCard() {
+  const shared = state.me.publicMode;
+  return h('div', { class: 'card' }, h('h3', {}, t('pc.title')), h('p', { class: 'desc' }, shared ? t('pc.sharedDesc') : t('pc.ownDesc')),
+    h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon(shared ? 'users' : 'laptop')), h('div', { class: 'grow' }, h('b', {}, shared ? t('pc.shared') : t('pc.own'))),
+      !shared && h('div', { class: 'acts' }, h('button', { class: 'btn sm', onclick: switchToShared }, t('pc.switch')))));
+}
+function appearanceCard() {
+  return h('div', { class: 'card' }, h('h3', {}, t('sec.appearance')), h('p', { class: 'desc' }, t('sec.appearanceDesc')),
+    h('div', { class: 'themes' }, THEMES.map(([id, label, panel, bg, accent]) => h('button', { type: 'button', class: 'theme' + ((state.prefs?.theme || 'system') === id ? ' on' : ''),
+      onclick: async () => { applyTheme(id); state.prefs = await api('prefs', { method: 'PUT', body: { theme: id } }); loadSecurity(); } },
+      h('div', { class: 'sw', style: `--sw-accent:${accent}` }, h('i', { style: `background:${id === 'system' ? 'linear-gradient(135deg,#161a23 50%,#ffffff 50%)' : panel}` }), h('i', { style: `background:${id === 'system' ? 'linear-gradient(135deg,#0b0d12 50%,#f3f5f9 50%)' : bg}` })), h('b', {}, t('theme.' + id))))),
+    h('label', { class: 'field', style: 'margin:14px 0 0;max-width:260px' }, t('sec.language'),
+      h('select', { name: 'lang', onchange: async (e) => { const v = e.target.value; setLang(v); state.prefs = await api('prefs', { method: 'PUT', body: { lang: v } }); renderShell(); loadSecurity(); } },
+        LANGS.map(([code, name]) => h('option', { value: code, selected: (state.prefs?.lang || 'auto') === code }, code === 'auto' ? t('lang.auto') : name)))));
+}
+
+// SSH keys: the user's own key manager. Private keys never come back to the browser.
+const keyType = (k) => `${String(k.type || '').replace(/^ssh-|^ecdsa-sha2-/, '').toUpperCase()}${k.bits ? ' ' + k.bits : ''}`;
+const keysUsing = (id) => state.upstreams.filter((u) => u.kind === 'ssh' && u.access === 'owner' && u.config?.keyRef === id);
+async function keysTab(body) {
+  let keys;
+  try { keys = state.sshKeys = await api('plugins/ssh/keys'); } catch (e) { body.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'desc' }, e.message))); return; }
+  const shared = state.me.publicMode;
+  const row = (k) => {
+    const used = keysUsing(k.id);
+    return h('div', { class: 'row keyrow' }, h('div', { class: 'kicon' }, icon('key')),
+      h('div', { class: 'grow' }, h('b', {}, k.name, k.generated && h('span', { class: 'chip' }, t('keys.madeHere')), k.encrypted && h('span', { class: 'chip' }, t('key.encrypted'))),
+        h('span', { class: 'mono' }, `${keyType(k)} · ${k.fingerprint}`),
+        h('span', {}, [t('keys.added', { when: when(k.createdAt) }), k.lastUsed ? t('keys.used', { when: when(k.lastUsed) }) : t('keys.neverUsed'),
+          used.length ? t('keys.inUse', { n: used.length }) : t('keys.notInUse')].join(' · '))),
+      h('div', { class: 'acts' },
+        h('button', { class: 'btn ghost iconbtn', title: t('keys.copyPublic'), onclick: () => copy(k.publicKey) }, icon('copy')),
+        h('button', { class: 'btn ghost iconbtn', title: t('keys.rename'), onclick: async () => { const n = prompt(t('keys.rename'), k.name); if (n && n.trim() !== k.name) { try { await api('plugins/ssh/keys/rename', { method: 'POST', body: { id: k.id, name: n } }); loadSecurity(); } catch (e) { toast(e.message, true); } } } }, icon('pencil')),
+        !shared && h('button', { class: 'btn ghost iconbtn', title: t('common.remove'), onclick: async () => {
+          if (!confirm(used.length ? t('keys.removeUsed', { name: k.name, list: used.map((u) => u.name).join(', ') }) : t('keys.removeConfirm', { name: k.name }))) return;
+          try { await api('plugins/ssh/keys/delete', { method: 'POST', body: { id: k.id } }); toast(t('keys.removed')); loadSecurity(); } catch (e) { toast(e.message, true); }
+        } }, icon('trash'))));
+  };
+  body.replaceChildren(h('div', { class: 'card' },
+    h('div', { class: 'cardhead' }, h('div', { class: 'grow' }, h('h3', {}, t('keys.title')), h('p', { class: 'desc' }, t('keys.desc'))),
+      !shared && h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn sm primary', onclick: importKeyDialog }, icon('plus'), t('keys.import')), h('button', { type: 'button', class: 'btn sm', onclick: generateKeyDialog }, t('keys.generate')))),
+    shared && h('p', { class: 'small warn-text' }, t('keys.sharedPc')),
+    keys.length ? h('div', { class: 'keylist' }, keys.map(row)) : h('div', { class: 'keyempty' }, icon('key'), h('p', {}, t('keys.empty')))),
+    h('p', { class: 'muted small', style: 'max-width:860px' }, t('keys.footnote')));
+}
+function importKeyDialog() {
+  const nameIn = h('input', { name: 'name', autocomplete: 'off', maxlength: 60, placeholder: t('keys.namePh') });
+  const ta = h('textarea', { name: 'privateKey', class: 'keybox', required: true, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', 'data-gramm': 'false', placeholder: '-----BEGIN OPENSSH PRIVATE KEY-----' });
+  const take = async (f) => {
+    if (!f) return;
+    if (f.size > 16 * 1024) { toast(t('key.tooLarge'), true); return; }
+    const text = await f.text();
+    if (/^(ssh-|ecdsa-|sk-)\S+ AAAA/.test(text.trim())) { toast(t('key.isPublic'), true); return; }
+    ta.value = text; if (!nameIn.value) nameIn.value = f.name.replace(/\.(pem|key|ppk|txt)$/i, '');
+  };
+  const file = h('input', { type: 'file', hidden: true, accept: '.pem,.key,.ppk,text/plain,application/octet-stream', onchange: () => { take(file.files[0]); file.value = ''; } });
+  const drop = h('div', { class: 'keydrop', ondragover: (e) => { e.preventDefault(); drop.classList.add('over'); }, ondragleave: () => drop.classList.remove('over'), ondrop: (e) => { e.preventDefault(); drop.classList.remove('over'); take(e.dataTransfer.files[0]); } },
+    ta, h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, icon('folder'), t('keys.chooseFile')), h('span', { class: 'muted small droptext' }, t('keys.orDrop'))), file);
+  dialog(t('keys.importTitle'), [
+    h('label', { class: 'field' }, t('common.name'), nameIn),
+    h('div', { class: 'field' }, t('keys.privateKey'), drop),
+    h('label', { class: 'field' }, t('keys.passphrase'), h('input', { name: 'passphrase', type: 'password', autocomplete: 'off', placeholder: t('keys.passphrasePh') })),
+    h('p', { class: 'muted small' }, t('keys.importHint')),
+  ], { submit: t('keys.import'), wide: true, onSubmit: async (fd) => {
+    await api('plugins/ssh/keys/import', { method: 'POST', body: { name: fd.get('name'), privateKey: fd.get('privateKey'), passphrase: fd.get('passphrase') } });
+    toast(t('keys.imported')); loadSecurity();
+  } });
+}
+function generateKeyDialog(after) {
+  dialog(t('keys.generateTitle'), [
+    h('label', { class: 'field' }, t('common.name'), h('input', { name: 'name', autocomplete: 'off', maxlength: 60, placeholder: t('keys.namePh'), required: true })),
+    h('p', { class: 'muted small' }, t('keys.generateHint')),
+  ], { submit: t('keys.generate'), onSubmit: async (fd) => {
+    const k = await api('plugins/ssh/keys/generate', { method: 'POST', body: { name: fd.get('name') } });
+    if (state.view === 'security') loadSecurity();
+    setTimeout(() => { showPublicKey(k.publicKey, k); if (typeof after === 'function') after(k); }, 0);
+  } });
 }
 
 async function loadDevices() {

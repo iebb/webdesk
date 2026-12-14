@@ -303,7 +303,7 @@ async function api(req, res, url, s) {
     const a = plugins.protocol(body.kind);
     if (!a) return json(res, 400, { error: 'Unknown protocol' });
     const { config, secrets } = splitFields(a, body.values);
-    if (a.validate) Object.assign(config, (await a.validate({ config, secrets, stored: {} }))?.config || {});
+    if (a.validate) Object.assign(config, (await a.validate({ config, secrets, stored: {}, user: s.user, owner: s.user, access: 'owner', previous: {} }))?.config || {});
     const missing = a.fields.filter((f) => f.required && (f.secret ? !secrets[f.key] : config[f.key] === undefined || config[f.key] === ''));
     if (missing.length) return json(res, 400, { error: `Missing: ${missing.map((f) => f.label).join(', ')}` });
     const name = String(body.name || a.label).slice(0, 80);
@@ -340,7 +340,7 @@ async function api(req, res, url, s) {
     if (!canManage) return denied();
     const body = await readJson(req);
     const { config, secrets } = splitFields(a, body.values || {}, true);
-    if (a.validate) Object.assign(config, (await a.validate({ config, secrets, stored: Upstreams.secrets(u) }))?.config || {});
+    if (a.validate) Object.assign(config, (await a.validate({ config, secrets, stored: Upstreams.secrets(u), user: s.user, owner: u.owner, access: ctx.access, previous: u.config }))?.config || {});
     Upstreams.update(u, { name: body.name ? String(body.name).slice(0, 80) : undefined, config, secrets });
     hooks.emit('upstream.update', { user: s.user, upstream: { id: u.id, kind: u.kind, name: u.name } });
     return json(res, 200, await view(u, s));

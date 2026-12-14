@@ -16,6 +16,7 @@ import ssh2 from 'ssh2';
 import { serveSftp } from './sftp.js';
 import { serveEditor } from './editor.js';
 import { inspectKey, generateKey } from './keys.js';
+import * as vault from './vault.js';
 
 const { Client } = ssh2;
 const fp = (key) => 'SHA256:' + crypto.createHash('sha256').update(key).digest('base64').replace(/=+$/, '');
@@ -36,7 +37,13 @@ export function waitFor(ws, type, ms = 120_000) {
 // With ws = null (agent tools) nothing is asked: the host key must already be pinned and the
 // credentials stored. Resolves with a ready ssh2 Client, or rejects with a user-facing message.
 function connect(ctx, ws) {
-  const cfg = ctx.upstream.config, sec = ctx.secrets;
+  const cfg = ctx.upstream.config, sec = { ...ctx.secrets };
+  // A saved key from the owner's key manager (keyRef) takes the place of a key stored on the connection.
+  if (cfg.keyRef) {
+    const k = vault.secret(ctx.owner, String(cfg.keyRef));
+    if (!k) throw new Error('The saved SSH key for this connection was deleted. Pick another key in its settings.');
+    sec.privateKey = k.privateKey; sec.passphrase = k.passphrase;
+  }
   return new Promise(async (resolve, reject) => {
     if (!cfg.host || !cfg.username) return reject(new Error('This connection has no host or username.'));
     const conn = new Client();
@@ -191,6 +198,7 @@ const adapter = {
     { key: 'username', label: 'Username', type: 'text', required: true },
     { key: 'password', label: 'Password (blank = ask each time)', type: 'password', secret: true },
     { key: 'privateKey', label: 'Private key', type: 'sshkey', secret: true },
+    { key: 'keyRef', label: 'Saved key', type: 'hidden' },
     { key: 'passphrase', label: 'Key passphrase', type: 'password', secret: true },
     { key: 'hostKey', label: 'Pinned host key (SHA256:…, learned on first connect)', type: 'text' },
     { key: 'agentCommand', label: 'Agent command (optional): claude, codex, orca, goose, aider…', type: 'text' },
@@ -203,7 +211,12 @@ const adapter = {
   },
   // Runs on every create/update: a submitted key must be a real, strong private key that the
   // passphrase opens. Only its type and fingerprint are kept in (non-secret) config.
-  async validate({ config, secrets, stored }) {
+  async validate({ config, secrets, stored, owner, access, previous = {} }) {
+    // Only the owner picks which of their saved keys a connection uses, and only one of their own.
+    if ('keyRef' in config && (config.keyRef || '') !== (previous.keyRef || '')) {
+      if (access !== 'owner') throw Object.assign(new Error('Only the owner can choose the saved key for this connection.'), { status: 403 });
+      if (config.keyRef && !vault.list(owner).some((k) => k.id === config.keyRef)) throw Object.assign(new Error('That saved key does not exist.'), { status: 400 });
+    }
     if (secrets.privateKey) {
       const info = inspectKey(secrets.privateKey, secrets.passphrase ?? stored.passphrase);
       return { config: { keyInfo: { type: info.type, bits: info.bits, fingerprint: info.fingerprint, encrypted: info.encrypted, generated: false, addedAt: Date.now() } } };
@@ -251,4 +264,13 @@ const adapter = {
   },
 };
 
-export default function setup(webdesk) { webdesk.protocol(adapter); }
+export default function setup(webdesk) {
+  webdesk.protocol(adapter);
+  // Key manager: /api/plugins/ssh/keys[...] (the signed-in user's own keys only).
+  const noShared = (c) => { if (c.publicMode) throw Object.assign(new Error('Manage SSH keys on your own device, not a shared computer.'), { status: 403 }); };
+  webdesk.route('GET', '/keys', (c) => vault.list(c.user));
+  webdesk.route('POST', '/keys/import', (c, b) => { noShared(c); return vault.importKey(c.user, b); });
+  webdesk.route('POST', '/keys/generate', (c, b) => { noShared(c); return vault.generate(c.user, b); });
+  webdesk.route('POST', '/keys/rename', (c, b) => vault.rename(c.user, b));
+  webdesk.route('POST', '/keys/delete', (c, b) => { noShared(c); return vault.remove(c.user, b); });
+}

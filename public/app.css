@@ -567,3 +567,12 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 /* resource cards: one fixed badge column so names line up whether or not a snapshot exists */
 .rcard, .rcard:has(.rbadge.thumb) { grid-template-columns: 60px 1fr auto; }
 .rbadge, .rbadge.thumb { width: 60px; height: 44px; }
+
+/* session import */
+.imp-list { display: grid; gap: 4px; max-height: 340px; overflow: auto; margin-top: 8px; }
+.imp-head { padding: 4px 2px; }
+.imp-row { display: grid; grid-template-columns: 18px 36px 1fr; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.imp-row.off { opacity: .5; cursor: default; }
+.imp-row input { margin: 0; accent-color: var(--accent); }
+.imp-row .kicon { width: 34px; height: 34px; }
+.imp-row .grow { display: grid; min-width: 0; } .imp-row .grow b { font-size: 13px; } .imp-row .grow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

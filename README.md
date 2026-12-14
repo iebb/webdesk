@@ -91,6 +91,11 @@ claude mcp add --transport http webdesk https://desk.example.com/mcp --header "A
 - **Request checks and headers:** strict CSP, a CSRF token plus `Origin` check on every write, and a cookie and
   `Origin` check on every WebSocket.
 
+**Import sessions**
+- Bring your hosts over from Termius (CSV export or SSH config), `~/.ssh/config`, PuTTY (`.reg`), MobaXterm
+  (`.mxtsessions`), Remote Desktop (`.rdp`), Remmina or any CSV. Groups become folders, duplicates are skipped, and
+  passwords and key files are never imported.
+
 **Multi-user**
 - **Users:** admins invite people with one-time links. Lost a passkey? Send a recovery link.
 - **Sharing:** share a connection with chosen users or everyone. **Can use** means connect only. **Can manage** also

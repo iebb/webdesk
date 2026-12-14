@@ -451,6 +451,17 @@ server.on('upgrade', (req, socket, head) => {
   });
 });
 
+// Keep-alive: proxies such as Cloudflare close WebSockets after ~100 s without traffic (an idle
+// terminal), so ping every 30 s; a socket that misses two pings in a row is dead and is dropped.
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws._wrMissed >= 2) { ws.terminate(); continue; }
+    ws._wrMissed = (ws._wrMissed || 0) + 1;
+    if (!ws._wrPong) { ws._wrPong = true; ws.on('pong', () => { ws._wrMissed = 0; }); }
+    try { ws.ping(); } catch {}
+  }
+}, 30_000).unref();
+
 // Close remote sessions once their web session has expired.
 setInterval(() => {
   for (const [sid, set] of liveSockets) {

@@ -2,6 +2,7 @@
 // Target credentials are injected here, server-side; the browser only ever sees
 // Guacamole drawing instructions. In public-computer mode clipboard is disabled.
 import net from 'node:net';
+import { reachable } from '../../server/probe.js';
 import crypto from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 
@@ -114,7 +115,9 @@ function make(proto, label, extraFields) {
     ],
     async listDevices(ctx) {
       const c = ctx.upstream.config;
-      return [{ id: 'host', name: c.host ? `${c.host}${c.port ? ':' + c.port : ''}` : '(no host)', online: undefined, platform: proto.toUpperCase() }];
+      // probed: the status comes from a reachability check, so a miss never blocks trying to connect.
+      const online = c.host ? await reachable(c.host, Number(c.port) || (proto === 'rdp' ? 3389 : proto === 'vnc' ? 5900 : 22)) : false;
+      return [{ id: 'host', name: c.host ? `${c.host}${c.port ? ':' + c.port : ''}` : '(no host)', online, probed: true, platform: proto.toUpperCase() }];
     },
     async viewerConfig(ctx) { return { protocol: proto, publicMode: ctx.session.publicMode }; },
     wsSession: (ctx, ws, opts) => tunnel(ctx, ws, opts, proto),

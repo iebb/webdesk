@@ -139,7 +139,7 @@ async function showInvite(token) {
   root().replaceChildren(h('main', { class: 'auth' }, h('div', { class: 'auth-card' }, brand(),
     h('h1', {}, t('invite.title')), h('p', { class: 'sub' }, t('invite.sub')),
     h('button', { class: 'btn primary block', onclick: async () => {
-      try { await api('auth/invite', { method: 'POST', body: { token} }); history.replaceState(null, '', '/'); start(); }
+      try { await api('auth/invite', { method: 'POST', body: { token} }); history.replaceState(null, '', '/resources'); start(); }
       catch (e) { err.textContent = e.message; }
     } }, t('common.continue')), err)));
 }
@@ -215,6 +215,10 @@ function dialog(title, body, { submit, onSubmit, onClose, cancel = t('common.can
   return dlg;
 }
 
+// A card that acts like a button: reachable with Tab, opened with Enter or Space. Its inner buttons
+// keep their own keys (the event comes from them, not the card).
+const pressable = (fn, label) => ({ role: 'button', tabindex: '0', 'aria-label': label, onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); fn(); } } });
+
 // ---------------- shell ----------------
 const kindOf = (k) => state.kinds.find((x) => x.kind === k);
 const KIND_ICON = { uu: 'monitor', rustdesk: 'devices', rdp: 'win', vnc: 'monitor', ssh: 'terminal', workspace: 'agent' };
@@ -238,9 +242,9 @@ function renderShell() {
       h('div', { class: 'who' }, h('button', { type: 'button', class: 'linkish whoname', title: t('nav.settings'), onclick: () => openSettings('account') }, state.me.user), h('span', { class: 'muted small', id: state.me.publicMode ? 'idle' : null }, state.me.publicMode ? t('me.shared') : t('me.ownShort'))),
       h('button', { class: 'btn ghost iconbtn', title: t('me.signOut'), onclick: () => logout(false) }, icon('logout'))));
   const strip = h('div', { class: 'sesstrip' }, [...state.sessions.entries()].map(([key, s]) =>
-    h('div', { class: 'stab' + (state.view === key ? ' active' : ''), onclick: () => go(key) }, h('span', { class: 'dot on' }), s.title,
+    h('div', { class: 'stab' + (state.view === key ? ' active' : ''), onclick: () => go(key), ...pressable(() => go(key), s.title) }, h('span', { class: 'dot on' }), s.title,
       h('button', { class: 'x', title: t('sess.disconnect'), onclick: (e) => { e.stopPropagation(); s.close(); } }, '×'))));
-  const main = h('section', { class: 'main' }, strip);
+  const main = h('main', { class: 'main', id: 'main' }, strip);
   const sess = activeSession();
   if (sess) main.append(sess.el);
   else main.append(...renderView());
@@ -250,11 +254,59 @@ function renderShell() {
   const park = h('div', { hidden: true }, [...state.sessions.values()].filter((s) => s !== sess).map((s) => s.el));
   root().replaceChildren(h('div', { class: 'shell' + (sess ? ' in-session' : '') + (chat.open ? ' with-chat' : '') }, side, chat.open && chatPanel(), main), park);
   if (sess) sess.focus?.();
+  syncUrl();
 }
 const activeSession = () => state.sessions.get(state.view);
+// ---------------- page URLs ----------------
+// Every view has its own address, so Back/Forward work and pages can be bookmarked or reloaded.
+//   /resources[/f/<folder>]  /connections  /settings/<tab>  /admin  /open/<connection>/<device>[/<mode>]
+const enc = encodeURIComponent;
+function urlOf() {
+  const v = state.view;
+  if (v.startsWith('s:')) { const [, up, ...rest] = v.split(':'); const mode = rest.pop(); return `/open/${enc(up)}/${enc(rest.join(':'))}${mode ? '/' + enc(mode) : ''}`; }
+  if (v === 'connections') return '/connections';
+  if (v === 'security') return '/settings/' + (state.setTab || 'account');
+  if (v === 'admin') return '/admin';
+  return state.folder ? `/resources/f/${enc(state.folder)}` : '/resources';
+}
+let routing = false;
+function syncUrl() {
+  if (!state.me || routing) return;
+  const u = urlOf();
+  if (location.pathname !== u) history.pushState(null, '', u);
+}
+function parseRoute(p = location.pathname) {
+  const seg = p.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
+  if (seg[0] === 'connections') return { view: 'connections' };
+  if (seg[0] === 'settings') return { view: 'security', tab: seg[1] || 'account' };
+  if (seg[0] === 'admin') return { view: 'admin' };
+  if (seg[0] === 'open' && seg[1] && seg[2]) return { view: 'open', up: seg[1], dev: seg[2], mode: seg[3] || '' };
+  return { view: 'devices', folder: seg[0] === 'resources' && seg[1] === 'f' ? seg[2] || null : null };
+}
+// Apply an address: from Back/Forward, or once at start (fresh: reopen a session that was open before reload).
+function applyRoute(fresh = false, r = parseRoute()) {
+  routing = true;
+  try {
+    if (r.view === 'open') {
+      const key = `s:${r.up}:${r.dev}:${r.mode}`;
+      if (state.sessions.has(key)) return go(key);
+      const u = state.upstreams.find((x) => x.id === r.up), list = state.devices.get(r.up);
+      const d = Array.isArray(list) && list.find((x) => x.id === r.dev);
+      if (fresh && u && d) { routing = false; return openSession(u, d, r.mode); }
+      state.folder = null; return go('devices');
+    }
+    if (r.view === 'security') state.setTab = r.tab;
+    if (r.view === 'devices') state.folder = r.folder;
+    state.view = r.view; renderShell();
+    if (r.view === 'security') loadSecurity();
+    if (r.view === 'admin') loadAdmin();
+  } finally { routing = false; syncUrlReplace(); }
+}
+const syncUrlReplace = () => { if (state.me && location.pathname !== urlOf()) history.replaceState(null, '', urlOf()); };
+addEventListener('popstate', () => { if (state.me && !state.me.enrolling) applyRoute(); });
 function go(view) { if (view === 'devices' && state.view === 'devices') state.folder = null; state.view = view; renderShell(); if (view === 'security') loadSecurity(); if (view === 'admin') loadAdmin(); }
 
-function topbar(title, ...right) { return h('div', { class: 'topbar' }, h('h2', {}, title), ...right); }
+function topbar(title, ...right) { return h('div', { class: 'topbar' }, h('h1', {}, title), ...right); }
 
 // ---------------- devices ----------------
 function renderView() {
@@ -313,7 +365,7 @@ function deviceMenu(u, d) {
   const opts = [h('option', { value: '' }, t('org.noFolder')), ...state.org.folders.map((f) => h('option', { value: f.id, selected: state.org.place[key] === f.id }, folderPath(f)))];
   const all = kindOf(u.kind)?.actions || [];
   const acts = (d.actions ? all.filter((x) => d.actions.includes(x.id)) : all);
-  const open = d.online !== false && acts.length > 0 && h('div', { class: 'acts', style: 'margin-bottom:6px' }, acts.map((x) => h('button', { type: 'button', class: 'btn sm', onclick: () => { $('#dlg').close(); openSession(u, d, x.id); } }, icon(P[x.icon] ? x.icon : 'monitor'), x.id === 'desktop' ? t('dev.connect') : x.label)));
+  const open = (d.online !== false || d.probed) && acts.length > 0 && h('div', { class: 'acts', style: 'margin-bottom:6px' }, acts.map((x) => h('button', { type: 'button', class: 'btn sm', onclick: () => { $('#dlg').close(); openSession(u, d, x.id); } }, icon(P[x.icon] ? x.icon : 'monitor'), x.id === 'desktop' ? t('dev.connect') : x.label)));
   dialog(d.name, [open, h('label', { class: 'field' }, t('org.moveTo'), h('select', { name: 'folder' }, opts)),
     h('label', { class: 'field' }, t('org.memo'), h('textarea', { name: 'memo', rows: 4, placeholder: t('org.memoPlaceholder'), class: 'memo-input' }, state.org.memos[key] || '')),
     h('p', { class: 'muted small' }, t('org.memoHintDev'))],
@@ -325,7 +377,8 @@ function deviceMenu(u, d) {
 }
 
 function folderCard(f, count) {
-  return h('div', { class: 'fcard', onclick: () => { state.folder = f.id; state.query = ''; renderShell(); }, title: f.name },
+  const openFolder = () => { state.folder = f.id; state.query = ''; renderShell(); };
+  return h('div', { class: 'fcard', onclick: openFolder, title: f.name, ...pressable(openFolder, f.name) },
     h('div', { class: 'fico' }, icon('folder')),
     h('div', { class: 'fmeta' }, h('b', {}, f.name), h('span', {}, t('org.inFolder', { n: count }))),
     h('button', { class: 'icon-act', title: t('org.more'), onclick: (e) => { e.stopPropagation(); folderMenu(f); } }, icon('dots')));
@@ -395,7 +448,7 @@ function renderDevices() {
 
 function deviceCard(u, d) {
   const [, , label] = platformOf(u, d);
-  const off = d.online === false;
+  const off = d.online === false && !d.probed; // a failed reachability check still lets you try
   const k = kindOf(u.kind) || {};
   // Actions come from the protocol plugin (desktop, terminal, editor, files, ...); a device may offer a subset.
   const all = k.actions || [{ id: 'desktop', label: t('dev.connect'), icon: 'monitor' }];
@@ -404,9 +457,10 @@ function deviceCard(u, d) {
   const connect = () => !off && openSession(u, d, main.id);
   const key = orgKey(u, d);
   const thumb = state.thumbs[key], memo = state.org.memos[key];
-  return h('div', { class: `rcard${off ? ' offline' : ''}`, onclick: connect, title: off ? t('dev.offline') : `${main.label}: ${d.name}` },
+  const cardLabel = off ? `${d.name} · ${t('dev.offline')}` : `${main.label}: ${d.name}`;
+  return h('div', { class: `rcard${off ? ' offline' : ''}`, onclick: connect, title: cardLabel, ...pressable(connect, cardLabel), 'aria-disabled': off ? 'true' : null },
     h('div', { class: 'rbadge' + (thumb ? ' thumb' : ''), style: thumb ? `background-image:url("${thumb.image}")` : null },
-      !thumb && (k.monogram || u.kind), h('i', { class: 'dot ' + (off ? 'off' : d.online ? 'on' : '') })),
+      !thumb && (k.monogram || u.kind), h('i', { class: 'dot ' + (d.online === false ? 'off' : d.online ? 'on' : ''), title: d.online === false ? t('dev.offline') : null })),
     h('div', { class: 'rmeta' },
       h('b', { title: d.name }, d.name),
       h('span', {}, memo ? [icon('note'), ' ', memo.split('\n')[0]] : `${label} · ${u.name}`)),
@@ -415,13 +469,16 @@ function deviceCard(u, d) {
       h('button', { class: 'icon-act', title: t('org.more'), onclick: (e) => { e.stopPropagation(); deviceMenu(u, d); } }, icon('dots'))));
 }
 
+// Background data (device lists, snapshots) redraws only the list views; Settings and Admin load their
+// own content and would otherwise be wiped back to a skeleton.
+const refreshLists = () => { if (state.me && !activeSession() && ['devices', 'connections'].includes(state.view)) renderShell(); };
 async function loadUpstreams() {
   state.upstreams = (await api('upstreams')).sort(byKind);
   for (const id of [...state.devices.keys()]) if (!state.upstreams.some((u) => u.id === id)) state.devices.delete(id);
-  renderShell();
+  refreshLists();
   await Promise.all(state.upstreams.filter((u) => u.available && u.signedIn !== false).map(async (u) => {
     try { state.devices.set(u.id, await api(`upstreams/${u.id}/devices`, { bg: true })); } catch (e) { state.devices.set(u.id, e); }
-    if (!activeSession()) renderShell();
+    refreshLists();
   }));
 }
 
@@ -663,6 +720,7 @@ async function loadSecurity() {
   const tabs = h('div', { class: 'acts settabs', role: 'tablist' }, SET_TABS.map(([id, ic]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), class: 'btn sm' + (id === tab ? ' on' : ''), onclick: () => { state.setTab = id; loadSecurity(); } }, icon(ic), h('span', {}, t('set.' + id)))));
   const body = h('div', { class: 'cards' }, h('div', { class: 'skeleton', style: 'height:120px' }));
   el.replaceChildren(h('div', { class: 'settings' }, tabs, body));
+  syncUrl();
   if (tab === 'account') return accountTab(body);
   if (tab === 'appearance') return body.replaceChildren(appearanceCard());
   if (tab === 'keys') return keysTab(body);
@@ -1203,8 +1261,8 @@ async function start() {
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get('invite')) return showInvite(hash.get('invite'));
   const authErr = hash.get('auth-error');
-  const goSecurity = location.hash === '#security';
-  if (location.hash) history.replaceState(null, '', '/');
+  if (location.hash === '#security') history.replaceState(null, '', '/settings/account');
+  else if (location.hash) history.replaceState(null, '', location.pathname);
   try { state.me = await api('me'); } catch { return showLogin(authErr || ''); }
   try { state.methods = await (await fetch('/api/auth/methods', { cache: 'no-store' })).json(); } catch {}
   if (state.me.enrolling) return showEnroll();
@@ -1213,11 +1271,13 @@ async function start() {
   state.kinds = await api('kinds');
   try { state.org = await api('organizer'); } catch {}
   try { state.assistant = await api('assistant'); } catch { state.assistant = null; }
-  api('thumbs', { bg: true }).then((x) => { state.thumbs = x; if (state.view === 'devices' && !activeSession()) renderShell(); }).catch(() => {});
+  api('thumbs', { bg: true }).then((x) => { state.thumbs = x; refreshLists(); }).catch(() => {});
   lastActivity = Date.now();
-  state.view = goSecurity ? 'security' : 'devices';
+  const route = parseRoute();
+  state.view = route.view === 'open' ? 'devices' : route.view; state.folder = route.folder || null; state.setTab = route.tab || state.setTab;
   if (authErr) setTimeout(() => toast(authErr, true), 100);
-  await loadUpstreams();
-  if (goSecurity) loadSecurity();
+  if (route.view === 'open') routing = true; // keep the /open address while device lists load
+  const loading = loadUpstreams();
+  if (route.view === 'open') { routing = true; await loading.finally(() => { routing = false; }); applyRoute(true, route); } else { applyRoute(false, route); await loading; }
 }
 start();

@@ -17,6 +17,7 @@ import { serveSftp } from './sftp.js';
 import { serveEditor } from './editor.js';
 import { inspectKey, generateKey } from './keys.js';
 import * as vault from './vault.js';
+import { reachable } from '../../server/probe.js';
 
 const { Client } = ssh2;
 const fp = (key) => 'SHA256:' + crypto.createHash('sha256').update(key).digest('base64').replace(/=+$/, '');
@@ -207,7 +208,8 @@ const adapter = {
   ],
   async listDevices(ctx) {
     const c = ctx.upstream.config;
-    return [{ id: 'shell', name: c.host ? `${c.username ? c.username + '@' : ''}${c.host}${c.port && c.port !== 22 ? ':' + c.port : ''}` : '(no host)', platform: 'SSH', actions: ['terminal', 'editor', 'files', ...(c.agentCommand ? ['agent'] : [])] }];
+    const online = c.host ? await reachable(c.host, Number(c.port) || 22) : false;
+    return [{ id: 'shell', online, probed: true, name: c.host ? `${c.username ? c.username + '@' : ''}${c.host}${c.port && c.port !== 22 ? ':' + c.port : ''}` : '(no host)', platform: 'SSH', actions: ['terminal', 'editor', 'files', ...(c.agentCommand ? ['agent'] : [])] }];
   },
   // Runs on every create/update: a submitted key must be a real, strong private key that the
   // passphrase opens. Only its type and fingerprint are kept in (non-secret) config.

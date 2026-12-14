@@ -4,7 +4,8 @@
 // in plugins/uu/server/index.js); media and input go directly between this RTCPeerConnection and
 // the UU host. All input is JSON sent as BINARY messages on CONTROL_DATA_CHANNEL (webrtc-rs
 // `RTCDataChannel::send(&Bytes)`), protobuf control messages likewise.
-import { loadT } from './i18n.js'; // UI strings ("uu" namespace); see i18n.js for why it loads lazily
+import { loadT } from './i18n.js';
+import { ClipboardSync, hostSupportsClipboard } from './clipboard.js'; // UI strings ("uu" namespace); see i18n.js for why it loads lazily
 
 const CHANNELS = ['CONTROL_DATA_CHANNEL', 'TEXT_DATA_CHANNEL', 'STREAMER_DATA_CHANNEL', 'FILE_DATA_CHANNEL', 'BINARY_DATA_CHANNEL'];
 const HEARTBEAT_MS = 30; // input.rs: official Mac sends every 30 ms; hosts release held input after 200 ms
@@ -252,7 +253,7 @@ export function preferH264(codecs) {
 
 // ---- mount ---------------------------------------------------------------------------------
 
-export async function mount(container, { device, wsUrl, onStatus } = {}) {
+export async function mount(container, { device, wsUrl, onStatus, publicMode = true } = {}) {
   if (onStatus) onStatus(''); // this viewer draws its own status line
   const tr = await loadT();
   const enc = new TextEncoder();
@@ -285,6 +286,29 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
 
   const sendWs = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const sendBin = (arr) => { if (control && control.readyState === 'open') control.send(Uint8Array.from(arr)); };
+  // ---- clipboard (text, both directions) ----
+  // Off on shared computers: remote text must not land in a shared PC's clipboard, and local text
+  // must not leak to the host. On your own device: copy on the host -> it is in your clipboard;
+  // ⌘/Ctrl+V in the viewer sends your clipboard first, then the keystroke.
+  const clip = !publicMode && navigator.clipboard ? new ClipboardSync(decodeWire) : null;
+  let clipHost = false; let pendingCopy = null; let pasting = null; const heldKeys = [];
+  const textChannel = () => channels[1] && channels[1].readyState === 'open' ? channels[1] : control;
+  const sendClip = (text) => { if (!clip || !clipHost) return; const ch = textChannel(); if (!ch || ch.readyState !== 'open') return; for (const m of clip.offer(text)) ch.send(Uint8Array.from(m)); };
+  const writeLocal = (text) => navigator.clipboard.writeText(text).then(() => { pendingCopy = null; }, () => { pendingCopy = text; });
+  const onClipMessage = (data) => {
+    if (!clip) return;
+    const { text, replies } = clip.receive(data);
+    const ch = textChannel();
+    for (const r of replies) if (ch && ch.readyState === 'open') ch.send(Uint8Array.from(r));
+    if (text != null) writeLocal(text); // may need a user gesture: retried on the next click or key
+  };
+  const flushPendingCopy = () => { if (pendingCopy != null) writeLocal(pendingCopy); };
+  // Read the local clipboard without prompting: only when the browser already allows it.
+  const syncLocalQuietly = async () => {
+    if (!clip || !clipHost || !document.hasFocus()) return;
+    try { const p = await navigator.permissions.query({ name: 'clipboard-read' }); if (p.state !== 'granted') return; } catch { return; }
+    try { sendClip(await navigator.clipboard.readText()); } catch { /* not allowed now */ }
+  };
   const sendInput = (obj) => { if (ready && input && control && control.readyState === 'open') control.send(enc.encode(JSON.stringify(obj))); };
 
   const fatal = (message) => {
@@ -311,7 +335,7 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
     control = channels[0];
     control.onopen = () => {
       // rtc.rs on_open: echo request (clipboard off), then the video-track RPC for desktop sessions.
-      sendBin(echoRequest(1, false));
+      sendBin(echoRequest(1, !!clip));
       sendBin(requestVideoTrack());
       echoTimer = setTimeout(() => { if (!ready) fatal(tr('uu.echoTimeout')); }, ECHO_TIMEOUT_MS);
     };
@@ -321,13 +345,17 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
       const data = new Uint8Array(ev.data);
       if (!ready && echoMatches(data, 1)) {
         ready = true; clearTimeout(echoTimer);
+        clipHost = !!clip && hostSupportsClipboard(data, decodeWire);
+        if (clipHost) syncLocalQuietly();
         setStatus(input ? '' : tr('uu.viewOnly'));
         cad.disabled = !input;
         startHeartbeat();
       }
       const req = echoRequestSeq(data);
-      if (req != null) sendBin(echoResponse(1000000n + req, req, false));
+      if (req != null) sendBin(echoResponse(1000000n + req, req, !!clip));
+      else onClipMessage(data);
     };
+    if (clip && channels[1] && channels[1] !== control) channels[1].onmessage = (ev) => { if (ev.data instanceof ArrayBuffer) onClipMessage(new Uint8Array(ev.data)); };
     pc.ondatachannel = (ev) => { ev.channel.onmessage = null; }; // host-opened channels are not used
     pc.ontrack = (ev) => {
       const stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
@@ -443,6 +471,18 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
   const onKey = (down) => (ev) => {
     if (!input) return;
     ev.preventDefault(); ev.stopPropagation();
+    if (down) flushPendingCopy();
+    if (pasting) { heldKeys.push([down, ev]); return; }
+    if (down && clip && clipHost && ev.code === 'KeyV' && (ev.ctrlKey || ev.metaKey) && !ev.repeat) {
+      heldKeys.push([down, ev]);
+      pasting = navigator.clipboard.readText().then(sendClip, () => {})
+        .then(() => new Promise((r) => setTimeout(r, 150))) // let the host apply it before the keystroke
+        .finally(() => { pasting = null; for (const [d, e] of heldKeys.splice(0)) keyNow(d, e); });
+      return;
+    }
+    keyNow(down, ev);
+  };
+  const keyNow = (down, ev) => {
     if (ev.repeat && down) return; // input.rs ignores repeats of held keys
     if (down) { const r = input.unstick(ev.code); if (r) sendInput(r); }
     const m = input.key(ev.code, down); if (m) sendInput(m);
@@ -478,14 +518,13 @@ export async function mount(container, { device, wsUrl, onStatus } = {}) {
   root.addEventListener('keydown', onKeyDown);
   root.addEventListener('keyup', onKeyUp);
   root.addEventListener('blur', releaseAll);
+  if (clip) { video.addEventListener('pointerdown', flushPendingCopy); window.addEventListener('focus', syncLocalQuietly); }
   cad.addEventListener('click', onCad);
-  // TODO(clipboard): text clipboard uses RPC 21 / Message 17 on TEXT_DATA_CHANNEL (clipboard.rs,
-  // clipboard_protocol.rs); not ported. FeatureFlag 8 is therefore not advertised.
 
   function cleanup(full) {
     clearInterval(sigPing); resumeToken = null;
     stopHeartbeat(); clearTimeout(echoTimer); clearInterval(stallTimer);
-    window.removeEventListener('blur', releaseAll); if (onVisibility) document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('blur', releaseAll); window.removeEventListener('focus', syncLocalQuietly); if (onVisibility) document.removeEventListener('visibilitychange', onVisibility);
     if (moveFrame) cancelAnimationFrame(moveFrame); moveFrame = 0;
     if (input && ready) releaseAll();
     ready = false; cad.disabled = true;

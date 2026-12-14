@@ -1,7 +1,7 @@
 /* webdesk: dark, device-first layout (after UU Remote): sidebar + device grid, full-bleed sessions with a floating capsule toolbar. */
 :root {
   --bg: #0b0d12; --bg2: #11141b; --panel: #161a23; --panel2: #1c212c; --line: #262c39; --line2: #323a4b;
-  --ink: #e9edf5; --ink2: #b4bccb; --muted: #7d8699;
+  --ink: #e9edf5; --ink2: #b4bccb; --muted: #8a93a6;
   --accent: #22c993; --accent2: #3b82f6; --accent-ink: #04130d; --danger: #f05d5d; --warn: #f0b14a;
   --radius: 14px; --radius-s: 10px; --shadow: 0 10px 30px rgba(0,0,0,.35);
   --mac: #a1a8b8; --win: #4aa3ff; --linux: #f0b14a; --ssh: #22c993; --rd: #ff7b54;
@@ -9,7 +9,7 @@
   color: var(--ink); background: var(--bg); color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
-  :root { --bg: #f3f5f9; --bg2: #eceff5; --panel: #fff; --panel2: #f7f8fb; --line: #e2e6ee; --line2: #d3d9e4; --ink: #121620; --ink2: #3c4556; --muted: #6c7587; --accent-ink: #fff; --accent: #10a877; --shadow: 0 10px 30px rgba(20,30,60,.12); color-scheme: light; }
+  :root { --bg: #f3f5f9; --bg2: #eceff5; --panel: #fff; --panel2: #f7f8fb; --line: #e2e6ee; --line2: #d3d9e4; --ink: #121620; --ink2: #3c4556; --muted: #5a6374; --accent-ink: #fff; --accent: #10a877; --shadow: 0 10px 30px rgba(20,30,60,.12); color-scheme: light; }
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
@@ -83,7 +83,7 @@ label.check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: va
 .me .who { min-width: 0; flex: 1; } .me .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .topbar { display: flex; align-items: center; gap: 10px; padding: 12px 22px; border-bottom: 1px solid var(--line); min-height: 60px; }
-.topbar h2 { font-size: 17px; margin-right: auto; }
+.topbar h1 { font-size: 17px; margin-right: auto; }
 .topbar .search { position: relative; width: min(300px, 40vw); }
 .topbar .search input { padding-left: 34px; }
 .topbar .search svg { position: absolute; left: 10px; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--muted); }
@@ -398,11 +398,11 @@ svg { color: var(--muted); }
 .row .acts { gap: 0; }
 
 /* ---------- themes: html[data-theme]; no attribute = follow the system ---------- */
-:root[data-theme="dark"] { --bg: #0b0d12; --bg2: #11141b; --panel: #161a23; --panel2: #1c212c; --line: #262c39; --line2: #323a4b; --ink: #e9edf5; --ink2: #b4bccb; --muted: #7d8699; --accent: #22c993; --accent-ink: #04130d; color-scheme: dark; }
-:root[data-theme="light"] { --bg: #f3f5f9; --bg2: #eceff5; --panel: #fff; --panel2: #f7f8fb; --line: #e2e6ee; --line2: #d3d9e4; --ink: #121620; --ink2: #3c4556; --muted: #6c7587; --accent: #10a877; --accent-ink: #fff; --shadow: 0 10px 30px rgba(20,30,60,.12); color-scheme: light; }
-:root[data-theme="midnight"] { --bg: #070b18; --bg2: #0c1224; --panel: #111a33; --panel2: #16213f; --line: #1f2c50; --line2: #2a3a66; --ink: #e6ecff; --ink2: #aab6dc; --muted: #6f7ca6; --accent: #6c8cff; --accent-ink: #fff; --accent2: #a78bfa; color-scheme: dark; }
-:root[data-theme="nord"] { --bg: #2e3440; --bg2: #323946; --panel: #3b4252; --panel2: #434c5e; --line: #4c566a; --line2: #566176; --ink: #eceff4; --ink2: #d8dee9; --muted: #9aa5ba; --accent: #88c0d0; --accent-ink: #1f2530; --accent2: #81a1c1; --danger: #bf616a; --warn: #ebcb8b; color-scheme: dark; }
-:root[data-theme="paper"] { --bg: #f6f1e7; --bg2: #efe8da; --panel: #fbf8f1; --panel2: #f3ecdf; --line: #e3d9c6; --line2: #d6cab3; --ink: #2b2620; --ink2: #554c40; --muted: #8a7f6f; --accent: #b5651d; --accent-ink: #fff; --accent2: #7a5c3a; --shadow: 0 10px 30px rgba(80,60,30,.12); color-scheme: light; }
+:root[data-theme="dark"] { --bg: #0b0d12; --bg2: #11141b; --panel: #161a23; --panel2: #1c212c; --line: #262c39; --line2: #323a4b; --ink: #e9edf5; --ink2: #b4bccb; --muted: #8a93a6; --accent: #22c993; --accent-ink: #04130d; color-scheme: dark; }
+:root[data-theme="light"] { --bg: #f3f5f9; --bg2: #eceff5; --panel: #fff; --panel2: #f7f8fb; --line: #e2e6ee; --line2: #d3d9e4; --ink: #121620; --ink2: #3c4556; --muted: #5a6374; --accent: #10a877; --accent-ink: #fff; --shadow: 0 10px 30px rgba(20,30,60,.12); color-scheme: light; }
+:root[data-theme="midnight"] { --bg: #070b18; --bg2: #0c1224; --panel: #111a33; --panel2: #16213f; --line: #1f2c50; --line2: #2a3a66; --ink: #e6ecff; --ink2: #aab6dc; --muted: #8390b8; --accent: #6c8cff; --accent-ink: #fff; --accent2: #a78bfa; color-scheme: dark; }
+:root[data-theme="nord"] { --bg: #2e3440; --bg2: #323946; --panel: #3b4252; --panel2: #434c5e; --line: #4c566a; --line2: #566176; --ink: #eceff4; --ink2: #d8dee9; --muted: #b4bdce; --accent: #88c0d0; --accent-ink: #1f2530; --accent2: #81a1c1; --danger: #bf616a; --warn: #ebcb8b; color-scheme: dark; }
+:root[data-theme="paper"] { --bg: #f6f1e7; --bg2: #efe8da; --panel: #fbf8f1; --panel2: #f3ecdf; --line: #e3d9c6; --line2: #d6cab3; --ink: #2b2620; --ink2: #554c40; --muted: #6b6152; --accent: #b5651d; --accent-ink: #fff; --accent2: #7a5c3a; --shadow: 0 10px 30px rgba(80,60,30,.12); color-scheme: light; }
 :root[data-theme="contrast"] { --bg: #000; --bg2: #000; --panel: #0a0a0a; --panel2: #141414; --line: #5a5a5a; --line2: #8a8a8a; --ink: #fff; --ink2: #f0f0f0; --muted: #c8c8c8; --accent: #ffd400; --accent-ink: #000; --danger: #ff6b6b; color-scheme: dark; }
 .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .theme { border: 1px solid var(--line2); border-radius: 12px; padding: 0; overflow: hidden; cursor: pointer; background: var(--bg2); color: var(--ink); text-align: left; }
@@ -640,3 +640,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .keydrop .keybox { -webkit-text-security: none; }
 .me button.avatar { border: 0; cursor: pointer; padding: 0; }
 .me .whoname { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 13px; color: var(--ink); }
+
+/* ---- keyboard focus: cards and tabs that act as buttons ---- */
+.rcard:focus-visible, .fcard:focus-visible, .stab:focus-visible, .nav:focus-visible, .btn:focus-visible, .icon-act:focus-visible, .theme:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
+.rcard[aria-disabled="true"] { cursor: default; }

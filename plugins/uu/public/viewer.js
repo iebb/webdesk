@@ -293,7 +293,7 @@ export async function mount(container, { device, wsUrl, onStatus, publicMode = t
   const clip = !publicMode && navigator.clipboard ? new ClipboardSync(decodeWire) : null;
   let clipHost = false; let pendingCopy = null; let pasting = null; const heldKeys = [];
   const textChannel = () => channels[1] && channels[1].readyState === 'open' ? channels[1] : control;
-  const sendClip = (text) => { if (!clip || !clipHost) return; const ch = textChannel(); if (!ch || ch.readyState !== 'open') return; for (const m of clip.offer(text)) ch.send(Uint8Array.from(m)); };
+  const sendClip = (text) => { if (!clip || !clipHost) return; const ch = textChannel(); if (!ch || ch.readyState !== 'open') return; for (const m of clip.offer(text, input ? (input.mac ? 'mac' : 'windows') : null)) ch.send(Uint8Array.from(m)); };
   const writeLocal = (text) => navigator.clipboard.writeText(text).then(() => { pendingCopy = null; }, () => { pendingCopy = text; });
   const onClipMessage = (data) => {
     if (!clip) return;

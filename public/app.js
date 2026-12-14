@@ -245,7 +245,7 @@ function renderShell() {
   if (sess) sess.el.hidden = false;
   // Keep live session elements attached so their video keeps playing.
   const park = h('div', { hidden: true }, [...state.sessions.values()].filter((s) => s !== sess).map((s) => s.el));
-  root().replaceChildren(h('div', { class: 'shell' + (sess ? ' in-session' : '') + (chat.open ? ' with-chat' : '') }, side, main, chat.open && chatPanel()), park);
+  root().replaceChildren(h('div', { class: 'shell' + (sess ? ' in-session' : '') + (chat.open ? ' with-chat' : '') }, side, chat.open && chatPanel(), main), park);
   if (sess) sess.focus?.();
 }
 const activeSession = () => state.sessions.get(state.view);
@@ -718,10 +718,24 @@ function newToken(perms) {
 }
 
 // ---------------- admin ----------------
+// Add-ons: agent CLIs and Chromium are downloaded on first use, or here.
+function addonsBody(ad) {
+  if (ad.items.some((x) => x.busy)) setTimeout(async () => { const el = $('#addons'); if (el) { try { el.replaceChildren(...addonsBody(await api('admin/addons', { bg: true }))); } catch {} } }, 2000);
+  const act = async (id, what) => { await api(`admin/addons/${id}/${what}`, { method: 'POST', body: {} }); $('#addons').replaceChildren(...addonsBody(await api('admin/addons'))); };
+  return [h('h3', {}, t('addons.title')), h('p', { class: 'desc' }, t('addons.desc')),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: ad.autoInstall, onchange: async (e) => { await api('admin/addons', { method: 'PUT', body: { autoInstall: e.target.checked } }); } }), t('addons.auto')),
+    ...ad.items.map((x) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon(x.id === 'chromium' ? 'monitor' : 'agent')),
+      h('div', { class: 'grow' }, h('b', {}, x.label), h('span', {}, x.busy ? (x.log.slice(-1)[0] || t('addons.working')) : x.error ? x.error : x.system ? t('addons.system') : x.installed ? t('addons.installed') : t('addons.notInstalled', { size: x.size }))),
+      h('div', { class: 'racts always' }, x.busy ? h('span', { class: 'chip' }, t('addons.working'))
+        : x.system ? null
+        : x.installed ? h('button', { class: 'icon-act danger', title: t('common.remove'), onclick: () => confirm(t('addons.removeConfirm', { name: x.label })) && act(x.id, 'remove') }, icon('trash'))
+        : h('button', { class: 'btn sm', onclick: () => act(x.id, 'install') }, t('addons.install')))))];
+}
+
 async function loadAdmin() {
   const el = $('#admin'); if (!el) return;
-  let users, st, pls, ai;
-  try { [users, st, pls, ai] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins'), api('admin/assistant')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
+  let users, st, pls, ai, ad;
+  try { [users, st, pls, ai, ad] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins'), api('admin/assistant'), api('admin/addons')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
   const methods = (m) => [m.passkeys && (m.passkeys > 1 ? t('admin.passkeysMany', { n: m.passkeys }) : t('admin.passkeysOne', { n: m.passkeys })), m.google && 'Google', m.password && t('admin.password')].filter(Boolean).join(' · ') || t('admin.noMethod');
   el.replaceChildren(h('div', { class: 'cards' },
     h('div', { class: 'card' }, h('h3', {}, t('admin.users')), h('p', { class: 'desc' }, t('admin.usersDesc')),
@@ -745,6 +759,7 @@ async function loadAdmin() {
           h('label', { class: 'field' }, t('chat.model'), h('select', { name: 'model' }, ai.models.map((m) => h('option', { value: m, selected: m === ai.model }, m)))),
           h('label', { class: 'field' }, t('chat.effort'), h('select', { name: 'effort' }, ai.efforts.map((x) => h('option', { value: x, selected: x === ai.effort }, x))))),
         h('button', { class: 'btn primary sm', type: 'submit' }, t('common.save')))),
+    h('div', { class: 'card', id: 'addons' }, addonsBody(ad)),
     h('div', { class: 'card' }, h('h3', {}, t('admin.plugins')), h('p', { class: 'desc' }, t('admin.pluginsDesc')),
       pls.map((p) => h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('plug')),
         h('div', { class: 'grow' }, h('b', {}, p.name, ' ', h('span', { class: 'muted small' }, p.version), ' ', !p.builtin && h('span', { class: 'chip' }, t('admin.external')), p.error && h('span', { class: 'chip warn' }, t('admin.failed'))),

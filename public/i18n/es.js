@@ -393,4 +393,13 @@ export default {
   'imp.nothing': "No hay nada seleccionado.",
   'imp.done': "{n} importadas",
   'imp.skipped': "{n} omitidas",
+  'addons.title': "Complementos",
+  'addons.desc': "Las herramientas opcionales grandes no están en la imagen. Se descargan la primera vez que se necesitan, o puedes instalarlas aquí.",
+  'addons.auto': "Descargar automáticamente al usarlas por primera vez",
+  'addons.installed': "Instalado",
+  'addons.system': "Ya disponible en este servidor",
+  'addons.notInstalled': "No instalado · {size}",
+  'addons.working': "Procesando…",
+  'addons.install': "Instalar",
+  'addons.removeConfirm': "¿Quitar {name}? Se volverá a descargar la próxima vez que haga falta.",
 };

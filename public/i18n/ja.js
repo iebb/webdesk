@@ -373,4 +373,13 @@ export default {
   'imp.nothing': "何も選択されていません。",
   'imp.done': "{n} 件インポートしました",
   'imp.skipped': "{n} 件スキップ",
+  'addons.title': "アドオン",
+  'addons.desc': "大きなオプションのツールはイメージに含まれていません。初めて必要になったときにダウンロードされます。ここからインストールすることもできます。",
+  'addons.auto': "初回使用時に自動でダウンロード",
+  'addons.installed': "インストール済み",
+  'addons.system': "このサーバーに既にあります",
+  'addons.notInstalled': "未インストール · {size}",
+  'addons.working': "処理中…",
+  'addons.install': "インストール",
+  'addons.removeConfirm': "{name} を削除しますか？次に必要になったとき再ダウンロードされます。",
 };

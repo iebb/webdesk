@@ -14,6 +14,7 @@ import * as hooks from './hooks.js';
 import * as agents from './agents.js';
 import * as assistant from './assistant.js';
 import { parseSessions } from './importers.js';
+import * as addons from './addons.js';
 import { Upstreams, Users, Thumbs } from './store.js';
 import * as auth from './auth.js';
 import * as identity from './identity.js';
@@ -179,6 +180,12 @@ async function api(req, res, url, s) {
     return json(res, 200, assistant.publicUser(s.user));
   }
   if (parts[0] === 'assistant' && m === 'GET') { const r = assistant.resolve(s.user); return json(res, 200, { enabled: !r.error, model: r.model || (r.agent === 'claude' ? 'Claude Code' : r.agent === 'codex' ? 'Codex' : ''), source: r.kind === 'cli' ? r.agent : r.own ? 'own-key' : 'gateway', publicMode: s.publicMode }); }
+  if (parts[0] === 'admin' && parts[1] === 'addons') {
+    if (rec?.role === 'user') return json(res, 403, { error: 'Admins only' });
+    if (m === 'PUT' && !parts[2]) { const b = await readJson(req, 1024); addons.setAutoInstall(b.autoInstall); }
+    if (m === 'POST' && parts[2] && ['install', 'remove'].includes(parts[3])) { addons.start(parts[3], parts[2]).catch(() => {}); }
+    return json(res, 200, { autoInstall: addons.autoInstall(), items: addons.status() });
+  }
   if (parts[0] === 'admin' && parts[1] === 'assistant') {
     if (rec?.role === 'user') return json(res, 403, { error: 'Admins only' });
     if (m === 'PUT') assistant.saveConfig(await readJson(req, 8192));

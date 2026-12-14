@@ -63,7 +63,7 @@ folder with a manifest and a couple of files.
   - In the container, workspaces run as a separate unprivileged user with their own `/workspaces` volume.
   - They can't read webdesk's data, keys or other users' secrets.
   - The plugin is off by default and admins-only.
-- **Agent CLIs:** the CLIs are preinstalled in the image (`--build-arg AGENT_PACKAGES=` to skip). Add an API key per
+- **Agent CLIs:** the CLIs and Chromium are not in the image; they download on first use into the `/tools` volume, or from **Admin → Add-ons**. Add an API key per
   workspace, or sign in from inside the terminal.
 
 **Let AI agents do the ops work: safely**
@@ -123,7 +123,7 @@ claude mcp add --transport http webdesk https://desk.example.com/mcp --header "A
 ## Quick start
 
 ```bash
-docker run -d --name webdesk -p 8080:8080 -v webdesk-data:/data -v webdesk-workspaces:/workspaces \
+docker run -d --name webdesk -p 8080:8080 -v webdesk-data:/data -v webdesk-workspaces:/workspaces -v webdesk-tools:/tools \
   -e WEBREMOTE_PUBLIC_URL=https://desk.example.com -e WEBREMOTE_TRUST_PROXY=1 \
   ghcr.io/iebb/webdesk:latest
 docker logs webdesk        # prints a one-time setup link

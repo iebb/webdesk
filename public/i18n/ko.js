@@ -373,4 +373,13 @@ export default {
   'imp.nothing': "선택한 항목이 없습니다.",
   'imp.done': "{n}개 가져옴",
   'imp.skipped': "{n}개 건너뜀",
+  'addons.title': "추가 구성 요소",
+  'addons.desc': "큰 선택 도구는 이미지에 포함되어 있지 않습니다. 처음 필요할 때 내려받거나 여기서 설치할 수 있습니다.",
+  'addons.auto': "처음 사용할 때 자동으로 내려받기",
+  'addons.installed': "설치됨",
+  'addons.system': "이 서버에 이미 있음",
+  'addons.notInstalled': "설치 안 됨 · {size}",
+  'addons.working': "처리 중…",
+  'addons.install': "설치",
+  'addons.removeConfirm': "{name}을(를) 삭제할까요? 다음에 필요할 때 다시 내려받습니다.",
 };

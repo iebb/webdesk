@@ -48,7 +48,7 @@ de una carpeta con un manifiesto y un par de archivos.
     `/workspaces`.
   - No pueden leer los datos ni las claves de webdesk, ni los secretos de otros usuarios.
   - El plugin está desactivado de forma predeterminada y es solo para administradores.
-- **CLI de agentes:** las CLI vienen preinstaladas en la imagen (`--build-arg AGENT_PACKAGES=` para omitirlas). Agrega una
+- **CLI de agentes:** las CLI y Chromium no están en la imagen; se descargan al usarlas por primera vez en el volumen `/tools`, o desde **Admin → Complementos**. Agrega una
   clave de API por espacio de trabajo o inicia sesión desde la terminal.
 
 **Deja que los agentes de IA hagan el trabajo de operaciones, con seguridad**

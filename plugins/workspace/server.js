@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as agents from '../../server/agents.js';
 import { Upstreams } from '../../server/store.js';
+import * as addons from '../../server/addons.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNNER = process.env.WEBDESK_WS_RUNNER || path.join(HERE, 'ws-run.sh');
@@ -27,7 +28,7 @@ export const runAgent = (args, env) => run(args, env);
 export const canUse = (role) => settings().adminsOnly === false || role === 'admin';
 
 function run(args, env) {
-  const full = { PATH: process.env.PATH, LANG: process.env.LANG || 'C.UTF-8', WEBDESK_WS_ROOT: ROOT, ...env };
+  const full = { PATH: addons.pathWith(), LANG: process.env.LANG || 'C.UTF-8', WEBDESK_WS_ROOT: ROOT, ...env };
   if (SUDO_USER) return spawn("sudo", ["-n", "-u", SUDO_USER, RUNNER, ...args], { env: full }); // env passes via the sudoers env_keep list
   if (!fs.existsSync(ROOT)) fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
   return spawn('sh', [RUNNER, ...args], { env: full });
@@ -82,7 +83,16 @@ const adapter = {
       WEBDESK_MCP_URL: `http://127.0.0.1:${PORT}/mcp`, WEBDESK_MCP_TOKEN: tok.token,
       ...(sec.anthropicKey ? { ANTHROPIC_API_KEY: sec.anthropicKey } : {}), ...(sec.openaiKey ? { OPENAI_API_KEY: sec.openaiKey } : {}),
     };
-    const child = run(['attach', id, ctx.upstream.config.agent || 'claude'], env);
+    const agentName = ctx.upstream.config.agent || 'claude';
+    const need = addons.forAgent(agentName);
+    if (need && !addons.installed(need)) {
+      send({ t: 'ready', connections: tok.count });
+      const say = (d) => ws.readyState === 1 && ws.send(Buffer.from(String(d).replace(/\r?\n/g, '\r\n')), { binary: true });
+      try { await addons.ensure(need, (l) => say('\x1b[90m' + l + '\x1b[0m')); say('\x1b[32mDone.\x1b[0m\r\n'); }
+      catch (e) { say(`\x1b[31m${e.message}\x1b[0m\r\nStarting a shell instead.\r\n`); }
+      if (ws.readyState !== 1) return;
+    }
+    const child = run(['attach', id, agentName], env);
     ctx.log(`workspace attach (${ctx.upstream.config.agent}), MCP scope ${tok.count} connection(s)`);
     send({ t: 'ready', connections: tok.count });
     const out = (d) => ws.readyState === 1 && ws.send(d, { binary: true });

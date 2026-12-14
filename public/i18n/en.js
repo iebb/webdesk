@@ -392,4 +392,13 @@ export default {
   'imp.nothing': "Nothing selected.",
   'imp.done': "Imported {n}",
   'imp.skipped': "{n} skipped",
+  'addons.title': "Add-ons",
+  'addons.desc': "Large optional tools are not in the image. They download the first time someone needs them, or install them here.",
+  'addons.auto': "Download automatically on first use",
+  'addons.installed': "Installed",
+  'addons.system': "Already available on this server",
+  'addons.notInstalled': "Not installed · {size}",
+  'addons.working': "Working…",
+  'addons.install': "Install",
+  'addons.removeConfirm': "Remove {name}? It downloads again the next time it is needed.",
 };

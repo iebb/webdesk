@@ -373,4 +373,13 @@ export default {
   'imp.nothing': "未选择任何项。",
   'imp.done': "已导入 {n} 个",
   'imp.skipped': "跳过 {n} 个",
+  'addons.title': "附加组件",
+  'addons.desc': "较大的可选工具不包含在镜像中。首次需要时会自动下载，也可以在这里安装。",
+  'addons.auto': "首次使用时自动下载",
+  'addons.installed': "已安装",
+  'addons.system': "本服务器上已有",
+  'addons.notInstalled': "未安装 · {size}",
+  'addons.working': "处理中…",
+  'addons.install': "安装",
+  'addons.removeConfirm': "删除 {name}？下次需要时会重新下载。",
 };

@@ -576,3 +576,18 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .imp-row input { margin: 0; accent-color: var(--accent); }
 .imp-row .kicon { width: 34px; height: 34px; }
 .imp-row .grow { display: grid; min-width: 0; } .imp-row .grow b { font-size: 13px; } .imp-row .grow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* assistant chat docks on the left, between the nav and the content */
+.shell.with-chat { grid-template-columns: 232px 380px 1fr; }
+.shell.in-session.with-chat { grid-template-columns: 52px 380px 1fr !important; }
+.chat { grid-column: auto; border-left: 0; border-right: 1px solid var(--line); }
+@media (max-width: 960px) {
+  .shell.with-chat { grid-template-columns: 84px 1fr; }
+  .shell.with-chat .chat { left: 84px; right: auto; border-right: 1px solid var(--line); }
+}
+@media (max-width: 560px) { .shell.with-chat .chat { left: 0; } }
+@media (min-width: 961px) {
+  .shell.with-chat > .side { grid-column: 1; grid-row: 1; }
+  .shell.with-chat > .chat { grid-column: 2; grid-row: 1; }
+  .shell.with-chat > .main { grid-column: 3; grid-row: 1; }
+}

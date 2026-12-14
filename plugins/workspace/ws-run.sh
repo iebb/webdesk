@@ -21,6 +21,7 @@ agent="${3:-shell}"
 
 mkdir -p "$home/project" "$home/.config/opencode" "$home/.codex"
 chmod 700 "$home"
+export PATH="${WEBDESK_TOOLS:-/tools}/bin:${WEBDESK_TOOLS:-/tools}/npm/bin:$PATH"
 export HOME="$home" TERM=xterm-256color LANG="${LANG:-C.UTF-8}"
 cd "$home/project"
 

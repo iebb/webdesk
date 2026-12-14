@@ -19,6 +19,7 @@
 //     {t:'key', type: keyDown|keyUp, key, code, keyCode, text, modifiers, location, repeat}
 //     {t:'text', text}  (typed/IME/pasted text → Input.insertText)    {t:'resize', w, h} (CSS px)
 //     {t:'nav', op: back|forward|reload|stop|go, url}   {t:'tab', id}   {t:'copy'}
+import * as addons from '../../server/addons.js';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -87,6 +88,10 @@ class Browser {
   log(...a) { console.log(`[browser:${this.id}]`, ...a); }
 
   async start() {
+    if (this.mode !== 'cdp' && !addons.installed('chromium')) {
+      this.broadcast({ t: 'notice', message: `Downloading ${addons.CATALOG.chromium.label} (${addons.CATALOG.chromium.size}, first use only)…` });
+      await addons.ensure('chromium');
+    }
     const wsUrl = this.mode === 'cdp' ? await this.remoteUrl() : await this.spawnLocal();
     this.cdp = await CDP.connect(wsUrl);
     this.cdp.on('disconnected', () => this.close('The browser connection closed.'));
@@ -118,7 +123,8 @@ class Browser {
   spawnLocal() {
     const id = this.id.replace(/[^A-Za-z0-9_-]/g, '');
     const args = ['start', id, String(this.viewport.w), String(this.viewport.h), ...(NO_SANDBOX ? ['nosandbox'] : [])];
-    const env = { PATH: process.env.PATH, LANG: process.env.LANG || 'C.UTF-8', WEBDESK_WS_ROOT: ROOT, ...(process.env.WEBDESK_CHROME ? { WEBDESK_CHROME: process.env.WEBDESK_CHROME } : {}) };
+    const chrome = process.env.WEBDESK_CHROME || addons.binPath('chromium');
+    const env = { PATH: addons.pathWith(), LANG: process.env.LANG || 'C.UTF-8', WEBDESK_WS_ROOT: ROOT, ...(chrome ? { WEBDESK_CHROME: chrome } : {}) };
     if (!SUDO_USER) fs.mkdirSync(path.join(ROOT, 'browsers'), { recursive: true, mode: 0o700 });
     const child = SUDO_USER
       ? spawn('sudo', ['-n', '-u', SUDO_USER, RUNNER, ...args], { env, stdio: ['ignore', 'ignore', 'pipe'] })

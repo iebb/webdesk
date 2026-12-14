@@ -238,6 +238,9 @@ async function turnCli(ws, s, st, text, scope, send, r) {
   const wsUp = Upstreams.get(r.workspace, s.user);
   if (!wsUp || wsUp.kind !== 'workspace' || wsUp.owner !== s.user) throw new Error('That agent workspace no longer exists. Pick another under Sign-in & security → Assistant.');
   const wmod = await import('../plugins/workspace/server.js');
+  const addons = await import('./addons.js');
+  const need = addons.forAgent(r.agent);
+  if (!addons.installed(need)) { send({ t: 'notice', message: `Downloading ${addons.CATALOG[need].label} (first use only)…` }); await addons.ensure(need); }
   if (!wmod.canUse(Users.get(s.user)?.role === 'user' ? 'user' : 'admin')) throw new Error('Agent workspaces are limited to admins on this gateway.');
   // A one-turn MCP token, scoped like the API path, with chat approval for exec/file tools.
   const mine = Upstreams.listFor(s.user).filter((u) => u.kind !== 'workspace').map((u) => u.id);

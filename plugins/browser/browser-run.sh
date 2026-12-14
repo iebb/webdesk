@@ -19,7 +19,7 @@ case "$w$h" in *[!0-9]*|"") echo "bad size" >&2; exit 2;; esac
 
 chrome="${WEBDESK_CHROME:-}"
 if [ -z "$chrome" ]; then
-  for c in chromium chromium-browser google-chrome-stable google-chrome \
+  for c in "${WEBDESK_TOOLS:-/tools}/bin/chromium" chromium chromium-browser google-chrome-stable google-chrome \
            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
            "/Applications/Chromium.app/Contents/MacOS/Chromium"; do
     if [ -x "$c" ] || command -v "$c" >/dev/null 2>&1; then chrome="$c"; break; fi

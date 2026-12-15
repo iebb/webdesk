@@ -549,4 +549,5 @@ export default {
   'sec.extLink': "关联",
   'org.database': "数据库",
   'dev.badList': "此连接返回了无法识别的设备列表。",
+  'org.network': "网络",
 };

@@ -569,4 +569,5 @@ export default {
   'sec.extLink': "Vincular",
   'org.database': "Bases de datos",
   'dev.badList': "Esta conexión devolvió una lista de dispositivos inesperada.",
+  'org.network': "Redes",
 };

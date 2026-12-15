@@ -549,4 +549,5 @@ export default {
   'sec.extLink': "連結",
   'org.database': "資料庫",
   'dev.badList': "此連線傳回了無法辨識的裝置清單。",
+  'org.network': "網路",
 };

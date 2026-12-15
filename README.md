@@ -179,6 +179,7 @@ Turn each on or off under **Admin → Plugins**; settings are on the same page.
 | Agent workspaces | off | Claude Code / Codex / OpenCode on the server |
 | Activity & recording | on | The Activity page, recordings, the `recent_activity` agent tool |
 | Databases | on | MySQL/MariaDB, PostgreSQL, MongoDB, Redis and SQLite (a file on one of your SSH hosts): query console with schema browser, CSV/JSON export, and read-only-by-default agent tools |
+| Tailscale | on | Your tailnet's devices with live status and addresses; add any as an SSH/RDP/VNC connection; agent tools to list, inspect and approve devices and read the access policy. Install Tailscale on the webdesk server so it can reach 100.x addresses. |
 | Cloudflare | off | Cloudflare Access sign-in; agent tools for zones, DNS, cache purge, tunnels |
 | Notifications | off | Slack, Discord or webhook messages when an agent needs approval or a run fails |
 

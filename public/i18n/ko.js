@@ -549,4 +549,5 @@ export default {
   'sec.extLink': "연결",
   'org.database': "데이터베이스",
   'dev.badList': "이 연결이 예상치 못한 기기 목록을 반환했습니다.",
+  'org.network': "네트워크",
 };

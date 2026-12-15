@@ -231,8 +231,8 @@ const pressable = (fn, label) => ({ role: 'button', tabindex: '0', 'aria-label':
 // ---------------- shell ----------------
 const kindOf = (k) => state.kinds.find((x) => x.kind === k);
 const KIND_ICON = { mysql: 'code', mongodb: 'code', sqlite: 'code', uu: 'monitor', rustdesk: 'devices', rdp: 'win', vnc: 'monitor', ssh: 'terminal', workspace: 'agent' };
-const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite', 'browser', 'workspace'];
-const KIND_SHORT = { mysql: 'MySQL', mongodb: 'MongoDB', sqlite: 'SQLite', uu: 'UU Remote', rustdesk: 'RustDesk', rdp: 'RDP', vnc: 'VNC', ssh: 'SSH', get workspace() { return t('kind.agents'); } };
+const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite', 'tailscale', 'browser', 'workspace'];
+const KIND_SHORT = { tailscale: 'Tailscale', mysql: 'MySQL', mongodb: 'MongoDB', sqlite: 'SQLite', uu: 'UU Remote', rustdesk: 'RustDesk', rdp: 'RDP', vnc: 'VNC', ssh: 'SSH', get workspace() { return t('kind.agents'); } };
 const byKind = (a, b) => (KIND_ORDER.indexOf(a.kind) + 1 || 99) - (KIND_ORDER.indexOf(b.kind) + 1 || 99) || String(a.name ?? a.label ?? '').localeCompare(String(b.name ?? b.label ?? ''));
 const KIND_DESC = (kind) => ({ uu: t('kind.desc.uu'), rustdesk: t('kind.desc.rustdesk'), rdp: t('kind.desc.rdp'), vnc: t('kind.desc.vnc'), ssh: t('kind.desc.ssh') })[kind];
 
@@ -349,7 +349,7 @@ function platformOf(u, d) {
 }
 
 // ---------------- organizer: folders you make, then everything else merged by type ----------------
-const CATS = [['desktop', 'org.desktop'], ['server', 'org.server'], ['database', 'org.database'], ['browser', 'org.browser'], ['agent', 'org.agent'], ['other', 'org.other']];
+const CATS = [['desktop', 'org.desktop'], ['server', 'org.server'], ['database', 'org.database'], ['network', 'org.network'], ['browser', 'org.browser'], ['agent', 'org.agent'], ['other', 'org.other']];
 const orgKey = (u, d) => `${u.id}:${d.id}`;
 async function saveOrg() { try { state.org = await api('organizer', { method: 'PUT', body: state.org }); } catch (e) { toast(e.message, true); } }
 function folderPath(f) { const parts = []; let x = f, n = 0; while (x && n++ < 32) { parts.unshift(x.name); x = state.org.folders.find((y) => y.id === x.parent); } return parts.join(' / '); }

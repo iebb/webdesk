@@ -568,4 +568,5 @@ export default {
   'sec.extLink': "Link",
   'org.database': "Databases",
   'dev.badList': "This connection returned an unexpected device list.",
+  'org.network': "Networks",
 };

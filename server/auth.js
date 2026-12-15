@@ -4,14 +4,34 @@
 // viewers use to disable clipboard/file transfer.
 import crypto from 'node:crypto';
 import otplib from 'otplib';
-import { Users } from './store.js';
+import { Users, Settings, JsonFile } from './store.js';
 import * as hooks from './hooks.js';
 
 const { authenticator } = otplib;
 authenticator.options = { window: 1 };
 
-export const IDLE_MS = Number(process.env.WEBREMOTE_IDLE_MIN || 15) * 60_000;
-export const ABSOLUTE_MS = Number(process.env.WEBREMOTE_ABSOLUTE_HOURS || 8) * 3_600_000;
+// Session lifetimes depend on the computer: short on a shared one, long on your own device.
+// Admins change them under Admin → Sessions; the env vars set the shared-computer defaults.
+export const SESSION_DEFAULTS = { sharedIdleMin: Number(process.env.WEBREMOTE_IDLE_MIN || 15), sharedMaxHours: Number(process.env.WEBREMOTE_ABSOLUTE_HOURS || 8), ownIdleHours: 72, ownMaxDays: 30 };
+const clampN = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) && n >= lo ? Math.min(hi, n) : d; };
+export function sessionPolicy() {
+  const c = Settings.get().sessions || {}, d = SESSION_DEFAULTS;
+  return { sharedIdleMin: clampN(c.sharedIdleMin, 1, 1440, d.sharedIdleMin), sharedMaxHours: clampN(c.sharedMaxHours, 1, 72, d.sharedMaxHours),
+    ownIdleHours: clampN(c.ownIdleHours, 1, 24 * 90, d.ownIdleHours), ownMaxDays: clampN(c.ownMaxDays, 1, 365, d.ownMaxDays) };
+}
+export function saveSessionPolicy(b = {}) {
+  const cur = sessionPolicy(), next = { ...cur };
+  for (const k of Object.keys(cur)) if (b[k] !== undefined && b[k] !== '') next[k] = Number(b[k]);
+  Settings.update({ config: { sessions: next } });
+  return sessionPolicy();
+}
+/** { idleMs, maxMs } for a session (shared until the user says it is their own device). */
+export function limitsOf(s) {
+  const p = sessionPolicy();
+  return s.publicMode !== false ? { idleMs: p.sharedIdleMin * 60_000, maxMs: p.sharedMaxHours * 3_600_000 } : { idleMs: p.ownIdleHours * 3_600_000, maxMs: p.ownMaxDays * 86_400_000 };
+}
+export const IDLE_MS = SESSION_DEFAULTS.sharedIdleMin * 60_000;
+export const ABSOLUTE_MS = SESSION_DEFAULTS.sharedMaxHours * 3_600_000;
 const SECURE = process.env.WEBREMOTE_INSECURE_COOKIE !== '1';
 const COOKIE = SECURE ? '__Host-wr' : 'wr';
 
@@ -36,9 +56,24 @@ function throttled(key, limit) { const f = fails.get(key); return f && f.until >
 function fail(key) { const f = fails.get(key); if (!f || f.until < Date.now()) fails.set(key, { n: 1, until: Date.now() + 15 * 60_000 }); else f.n++; }
 
 // ---- sessions
-const sessions = new Map(); // sid -> { user, csrf, created, seen, publicMode, ip, ua }
-setInterval(() => { for (const [k, s] of sessions) if (expired(s)) sessions.delete(k); for (const [k, f] of fails) if (f.until < Date.now()) fails.delete(k); }, 60_000).unref();
-const expired = (s) => Date.now() - s.seen > IDLE_MS || Date.now() - s.created > ABSOLUTE_MS;
+// Kept on disk (data/sessions.json, keyed by a hash of the cookie value) so updates and restarts don't sign
+// everyone out. The cookie value itself is never stored.
+const store = new JsonFile('sessions.json', {});
+const sessions = new Map(Object.entries(store.data)); // sha256(sid) -> { user, csrf, created, seen, publicMode, ip, ua }
+const keyOf = (sid) => crypto.createHash('sha256').update(String(sid)).digest('base64url');
+let saveTimer = null;
+const persist = (now = false) => {
+  const write = () => { saveTimer = null; store.data = Object.fromEntries(sessions); store.save(); };
+  if (now) { clearTimeout(saveTimer); write(); } else if (!saveTimer) saveTimer = setTimeout(write, 30_000).unref?.() || saveTimer;
+};
+const expired = (s) => { const { idleMs, maxMs } = limitsOf(s); return Date.now() - s.seen > idleMs || Date.now() - s.created > maxMs; };
+setInterval(() => {
+  let gone = 0; for (const [k, s] of sessions) if (expired(s)) { sessions.delete(k); gone++; }
+  for (const [k, f] of fails) if (f.until < Date.now()) fails.delete(k);
+  if (gone) persist();
+}, 60_000).unref();
+process.once('exit', () => { try { store.data = Object.fromEntries(sessions); store.save(); } catch {} });
+for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { try { store.data = Object.fromEntries(sessions); store.save(); } catch {} process.exit(0); });
 
 export function login({ user, password, totp, publicMode }, ip, ua) {
   if (throttled('u:' + user, 5) || throttled('ip:' + ip, 20)) return { error: 'Too many attempts. Try again later.' };
@@ -58,7 +93,7 @@ export function createSession(user, { publicMode = true, ip, ua, method }) {
   const sid = crypto.randomBytes(32).toString('base64url');
   // Shared vs. trusted is asked by a prompt right after sign-in; until answered the session is treated as shared.
   const s = { user, csrf: crypto.randomBytes(24).toString('base64url'), created: Date.now(), seen: Date.now(), publicMode: true, modeAsked: false, ip, ua: String(ua || '').slice(0, 200), method };
-  sessions.set(sid, s);
+  sessions.set(keyOf(sid), s); persist(true);
   console.log(`[auth] login user=${user} method=${method} ip=${ip}`);
   hooks.emit('auth.login', { user, method, ip, ua: s.ua });
   return { sid, session: s };
@@ -67,8 +102,10 @@ export function createSession(user, { publicMode = true, ip, ua, method }) {
 export const FRESH_MS = 10 * 60_000;
 export const isFresh = (s) => Date.now() - s.created < FRESH_MS;
 
-export function cookieFor(sid) {
-  return `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Strict${SECURE ? '; Secure' : ''}`;
+// On a shared computer the cookie ends with the browser; on your own device it lasts as long as the session may.
+export function cookieFor(sid, s = null) {
+  const age = s && s.publicMode === false ? `; Max-Age=${Math.floor((s.created + limitsOf(s).maxMs - Date.now()) / 1000)}` : '';
+  return `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Strict${SECURE ? '; Secure' : ''}${age}`;
 }
 export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${SECURE ? '; Secure' : ''}`;
 
@@ -83,11 +120,11 @@ function sidFrom(req) {
 // touch=false for background polling, so it cannot keep an idle session alive.
 export function sessionOf(req, touch = true) {
   const sid = sidFrom(req);
-  const s = sid && sessions.get(sid);
+  const k = sid && keyOf(sid), s = k && sessions.get(k);
   if (!s) return null;
-  if (expired(s)) { sessions.delete(sid); return null; }
-  if (touch) s.seen = Date.now();
-  return { sid, ...s, ref: s };
+  if (expired(s)) { sessions.delete(k); persist(); return null; }
+  if (touch) { if (Date.now() - s.seen > 60_000) persist(); s.seen = Date.now(); }
+  return { sid, ...s, ref: s, ...limitsOf(s) };
 }
 // Answer the "whose computer is this?" prompt once; afterwards only tightening to shared is allowed.
 export function setMode(s, publicMode) {
@@ -95,6 +132,7 @@ export function setMode(s, publicMode) {
   if (!ref.modeAsked) { ref.publicMode = publicMode !== false; ref.modeAsked = true; }
   else if (publicMode === true) ref.publicMode = true;
   else return false;
+  persist(true);
   console.log(`[auth] user=${ref.user} computer=${ref.publicMode ? 'shared' : 'trusted'}`);
   return true;
 }
@@ -135,8 +173,8 @@ export function deviceLabel(ua = '') {
   return `${br} on ${os}`;
 }
 
-export function logout(req) { const sid = sidFrom(req); if (sid) sessions.delete(sid); }
-export function logoutAllFor(user) { for (const [k, s] of sessions) if (s.user === user) sessions.delete(k); }
+export function logout(req) { const sid = sidFrom(req); if (sid) { sessions.delete(keyOf(sid)); persist(true); } }
+export function logoutAllFor(user) { for (const [k, s] of sessions) if (s.user === user) sessions.delete(k); persist(true); }
 
 // Same-origin check for state-changing requests and WebSocket upgrades.
 const PUBLIC_HOST = (() => { try { return process.env.WEBREMOTE_PUBLIC_URL ? new URL(process.env.WEBREMOTE_PUBLIC_URL).host : ''; } catch { return ''; } })();

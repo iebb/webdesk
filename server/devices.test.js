@@ -22,7 +22,7 @@ await new Promise((res, rej) => { const t = setInterval(() => { if (log.includes
 function browser() {
   const jar = new Map();
   const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
-  const take = (r) => { for (const c of r.headers.getSetCookie?.() || [r.headers.get('set-cookie')].filter(Boolean)) { const [kv, ...attrs] = c.split(';'); const [k, v] = kv.split('='); if (/max-age=0/i.test(attrs.join(';'))) jar.delete(k.trim()); else jar.set(k.trim(), v); } };
+  const take = (r) => { for (const c of r.headers.getSetCookie?.() || String(r.headers.get('set-cookie') || '').split(/,(?=\s*[\w-]+=)/).filter(Boolean)) { const [kv, ...attrs] = c.split(';'); const [k, v] = kv.split('='); if (/max-age=0/i.test(attrs.join(';'))) jar.delete(k.trim()); else jar.set(k.trim(), v); } };
   let csrf = '';
   const req = async (p, method = 'GET', body) => { const r = await fetch(B + p, { method, headers: { origin: B, cookie: cookie(), 'X-CSRF-Token': csrf, 'Content-Type': 'application/json', 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0' }, body: body && JSON.stringify(body) }); take(r); return { status: r.status, body: await r.json().catch(() => null) }; };
   return { jar, req, async login() { await req('/api/login', 'POST', { user: 'kim', password: 'pw-kim-1234567890', totp: otplib.authenticator.generate(secret) }); const me = await req('/api/me'); csrf = me.body.csrf; return me.body; } };

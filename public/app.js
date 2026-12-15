@@ -137,10 +137,54 @@ async function showLogin(msg = '') {
         try { const r = await fetch('/api/auth/ext/' + encodeURIComponent(x.key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); start(); }
         catch (e) { toast(e.message, true); }
       } }, icon('key'), t('login.ext', { name: x.label, who: x.identity })))),
+    h('button', { class: 'btn block', onclick: () => qrSignIn() }, icon('qr'), t('qr.button')),
     h('p', { class: 'muted small', style: 'margin:8px 0 0' }, t('login.sharedHint')),
     h('div', { class: 'divider' }, t('common.or')),
     h('button', { class: 'btn ghost block', onclick: (e) => { e.target.hidden = true; pwForm.hidden = false; pwForm.user.focus(); } }, t('login.usePassword')),
     pwForm, err)));
+}
+
+// Sign in with your phone: show a QR; the phone (already signed in) approves; this computer gets a session.
+let qrTimer = null;
+async function qrSignIn() {
+  clearTimeout(qrTimer);
+  let r;
+  try { r = await api('auth/qr/start', { method: 'POST', body: {} }); } catch (e) { toast(e.data?.error || e.message, true); return; }
+  const until = Date.now() + r.expiresIn;
+  const left = h('span', { class: 'muted small' });
+  const back = () => { clearTimeout(qrTimer); showLogin(); };
+  root().replaceChildren(h('main', { class: 'auth' }, h('div', { class: 'auth-card qrcard' }, brand(),
+    h('h1', {}, t('qr.title')), h('p', { class: 'sub' }, t('qr.sub')),
+    h('img', { class: 'qrimg', src: r.qrDataUrl, alt: t('qr.alt'), width: 240, height: 240 }),
+    h('p', {}, t('qr.code'), ' ', h('b', { class: 'qrcode' }, r.code)),
+    h('p', { class: 'muted small' }, t('qr.how')),
+    left,
+    h('div', { class: 'stack', style: 'margin-top:12px' }, h('button', { class: 'btn block', onclick: () => qrSignIn() }, icon('refresh'), t('qr.newCode')), h('button', { class: 'btn ghost block', onclick: back }, t('common.cancel'))))));
+  const poll = async () => {
+    const secs = Math.max(0, Math.round((until - Date.now()) / 1000));
+    left.textContent = t('qr.expires', { s: secs });
+    if (secs <= 0) { left.textContent = t('qr.expired'); return; }
+    try {
+      const p = await (await fetch('/api/auth/qr/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id, secret: r.secret }) })).json();
+      if (p.status === 'approved') { start(); return; }
+      if (p.status === 'denied') { showLogin(t('qr.denied')); return; }
+      if (p.status === 'expired') { left.textContent = t('qr.expired'); return; }
+    } catch {}
+    qrTimer = setTimeout(poll, 2000);
+  };
+  qrTimer = setTimeout(poll, 1500);
+}
+// The phone side: opened from the QR (#approve=<id>), after signing in if needed.
+async function approveSignIn(id) {
+  let v;
+  try { v = await api(`qr/${encodeURIComponent(id)}`); } catch (e) { toast(e.data?.error || e.message, true); return; }
+  dialog(t('qr.approveTitle'), [
+    h('p', {}, t('qr.approveText', { device: v.device, ip: v.ip })),
+    h('p', {}, t('qr.approveCode'), ' ', h('b', { class: 'qrcode' }, v.code)),
+    h('p', { class: 'muted small' }, t('qr.approveWarn')),
+  ], { submit: t('qr.approve'), cancel: t('qr.deny'),
+    onSubmit: async () => { await api(`qr/${encodeURIComponent(id)}`, { method: 'POST', body: { approve: true } }); toast(t('qr.approved')); },
+    onClose: () => { api(`qr/${encodeURIComponent(id)}`, { method: 'POST', body: { approve: false } }).catch(() => {}); } });
 }
 
 async function showInvite(token) {
@@ -1169,6 +1213,23 @@ function addonsBody(ad) {
         : h('button', { class: 'btn sm', onclick: () => act(x.id, 'install') }, t('addons.install')))))];
 }
 
+// Admin → Sessions: how long sign-ins last on shared computers and on people's own devices.
+async function loadSessionPolicy() {
+  const card = $('#sesscard'); if (!card) return;
+  let p; try { p = await api('admin/sessions'); } catch (e) { card.replaceChildren(h('h3', {}, t('sess2.title')), h('p', { class: 'desc' }, e.message)); return; }
+  const num = (name, label, min, max) => h('label', { class: 'field', style: 'margin:0;max-width:200px' }, label, h('input', { type: 'number', name, min, max, step: 'any', value: p[name], required: true }));
+  card.replaceChildren(h('h3', {}, t('sess2.title')), h('p', { class: 'desc' }, t('sess2.desc')),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      try { await api('admin/sessions', { method: 'PUT', body: Object.fromEntries([...f].map(([k, v]) => [k, Number(v)])) }); toast(t('common.saved')); loadSessionPolicy(); } catch (x) { toast(x.message, true); }
+    } },
+      h('div', { class: 'sublabel' }, t('sess2.shared')),
+      h('div', { class: 'row', style: 'border:0;gap:12px;flex-wrap:wrap' }, num('sharedIdleMin', t('sess2.idleMin'), 1, 1440), num('sharedMaxHours', t('sess2.maxHours'), 1, 72)),
+      h('div', { class: 'sublabel' }, t('sess2.own')),
+      h('div', { class: 'row', style: 'border:0;gap:12px;flex-wrap:wrap' }, num('ownIdleHours', t('sess2.idleHours'), 1, 2160), num('ownMaxDays', t('sess2.maxDays'), 1, 365)),
+      h('p', { class: 'muted small' }, t('sess2.note')),
+      h('button', { class: 'btn sm primary', type: 'submit' }, t('common.save'))));
+}
 async function loadAdmin() {
   const el = $('#admin'); if (!el) return;
   let users, st, pls, ai, ad, up;
@@ -1196,6 +1257,7 @@ async function loadAdmin() {
           h('label', { class: 'field' }, t('chat.model'), h('select', { name: 'model' }, ai.models.map((m) => h('option', { value: m, selected: m === ai.model }, m)))),
           h('label', { class: 'field' }, t('chat.effort'), h('select', { name: 'effort' }, ai.efforts.map((x) => h('option', { value: x, selected: x === ai.effort }, x))))),
         h('button', { class: 'btn primary sm', type: 'submit' }, t('common.save')))),
+    h('div', { class: 'card', id: 'sesscard' }, h('h3', {}, t('sess2.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
     h('div', { class: 'card', id: 'updates' }, updatesBody(up)),
     h('div', { class: 'card', id: 'addons' }, addonsBody(ad)),
     h('div', { class: 'card' }, h('h3', {}, t('admin.plugins')), h('p', { class: 'desc' }, t('admin.pluginsDesc')),
@@ -1205,6 +1267,7 @@ async function loadAdmin() {
         h('div', { class: 'acts' },
           p.settings && h('button', { class: 'btn sm', onclick: () => pluginSettings(p) }, t('admin.settings')),
           !p.error && h('button', { class: 'btn sm' + (p.enabled ? ' danger' : ''), onclick: async () => { await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { enabled: !p.enabled } }); state.kinds = await api('kinds'); loadAdmin(); } }, p.enabled ? t('common.turnOff') : t('common.turnOn'))))))));
+  loadSessionPolicy();
 }
 function pluginSettings(p) {
   dialog(t('admin.pluginSettings', { name: p.name }), p.settings.map((f) => fieldInput(f, p.values?.[f.key], p.secretsSet.includes(f.key))),
@@ -1483,6 +1546,7 @@ setLang('auto'); // before sign-in there are no prefs
 async function start() {
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get('invite')) return showInvite(hash.get('invite'));
+  if (/^[\w-]{10,40}$/.test(hash.get('approve') || '')) sessionStorage.setItem('wd.approve', hash.get('approve'));
   const authErr = hash.get('auth-error');
   if (location.hash === '#security') history.replaceState(null, '', '/settings/account');
   else if (location.hash) history.replaceState(null, '', location.pathname);
@@ -1504,5 +1568,7 @@ async function start() {
   if (route.view === 'open') routing = true; // keep the /open address while device lists load
   const loading = loadUpstreams();
   if (route.view === 'open') { routing = true; await loading.finally(() => { routing = false; }); applyRoute(true, route); } else { applyRoute(false, route); await loading; }
+  const approve = sessionStorage.getItem('wd.approve');
+  if (approve) { sessionStorage.removeItem('wd.approve'); approveSignIn(approve); }
 }
 start();

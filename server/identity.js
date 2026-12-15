@@ -46,6 +46,28 @@ function put(data, ttl = 5 * 60_000) { const id = crypto.randomBytes(18).toStrin
 function take(id) { const v = pending.get(String(id)); pending.delete(String(id)); return v && v.expires > Date.now() ? v : null; }
 setInterval(() => { for (const [k, v] of pending) if (v.expires < Date.now()) pending.delete(k); }, 60_000).unref();
 
+// ---------------- sign in with your phone (QR) ----------------
+// The computer asks for a request and shows a QR holding only its public id. You scan it with a phone
+// where you're already signed in (on your own device), check that the code matches, and approve. The
+// computer, polling with a separate secret only it knows, then gets its own new session. Requests are
+// single-use and live for 3 minutes; the phone sees the computer's browser, OS and IP before approving.
+const QR_TTL = 3 * 60_000;
+const qrs = new Map(); // public id -> { secretHash, code, ip, ua, expires, status, user? }
+const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
+setInterval(() => { for (const [k, v] of qrs) if (v.expires < Date.now() - 60_000) qrs.delete(k); }, 60_000).unref();
+export function qrView(id) {
+  const q = qrs.get(String(id));
+  if (!q || q.expires < Date.now() || q.status !== 'pending') return null;
+  return { code: q.code, device: auth.deviceLabel(q.ua), ip: q.ip, expires: q.expires };
+}
+export function qrDecide(id, user, approve) {
+  const q = qrs.get(String(id));
+  if (!q || q.expires < Date.now() || q.status !== 'pending') return false;
+  q.status = approve ? 'approved' : 'denied'; q.user = user;
+  console.log(`[auth] qr sign-in ${approve ? 'approved' : 'denied'} by ${user} for ${auth.deviceLabel(q.ua)} ip=${q.ip}`);
+  return true;
+}
+
 // ---------------- invites ----------------
 const invites = new JsonFile('invites.json', {}); // sha256(token) -> { user, role, expires, by }
 const hashTok = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
@@ -224,6 +246,25 @@ export async function publicApi(req, res, url, { json, readJson, clientIp }) {
     const { sid, session } = auth.createSession(found.name, { publicMode: body.publicMode, ip, ua: req.headers['user-agent'], method: key });
     return json(res, 200, { user: session.user }, { 'Set-Cookie': auth.cookieFor(sid) }), true;
   }
+  if (p === '/api/auth/qr/start') {
+    if (auth.isThrottled(ip)) return json(res, 429, { error: 'Too many attempts. Try again later.' }), true;
+    auth.noteFailure(ip); // each request counts toward the per-IP limit (20 per 15 minutes)
+    const id = crypto.randomBytes(18).toString('base64url'), secret = crypto.randomBytes(24).toString('base64url');
+    const code = String(crypto.randomInt(0, 100)).padStart(2, '0');
+    qrs.set(id, { secretHash: sha(secret), code, ip, ua: String(req.headers['user-agent'] || '').slice(0, 300), expires: Date.now() + QR_TTL, status: 'pending' });
+    const url = `${originOf(req)}/#approve=${id}`;
+    return json(res, 200, { id, secret, code, url, expiresIn: QR_TTL, qrDataUrl: await QRCode.toDataURL(url, { margin: 1, width: 240 }) }), true;
+  }
+  if (p === '/api/auth/qr/poll') {
+    const body = await readJson(req, 1024);
+    const q = qrs.get(String(body.id || ''));
+    if (!q || typeof body.secret !== 'string' || sha(body.secret) !== q.secretHash) return json(res, 404, { status: 'expired' }), true;
+    if (q.status === 'pending') return json(res, 200, { status: q.expires < Date.now() ? 'expired' : 'pending' }), true;
+    qrs.delete(String(body.id));
+    if (q.status !== 'approved' || !Users.get(q.user)) return json(res, 200, { status: 'denied' }), true;
+    const { sid, session } = auth.createSession(q.user, { publicMode: true, ip, ua: req.headers['user-agent'], method: 'qr' });
+    return json(res, 200, { status: 'approved', user: session.user }, { 'Set-Cookie': auth.cookieFor(sid) }), true;
+  }
   if (p === '/api/auth/invite') {
     if (auth.isThrottled(ip)) return json(res, 429, { error: 'Too many attempts. Try again later.' }), true;
     const body = await readJson(req, 4096);
@@ -247,6 +288,13 @@ export async function accountApi(req, res, parts, s, { json, readJson }) {
   const m = req.method;
   const me = Users.get(s.user);
   const isAdmin = Users.isAdmin(me);
+  // Approving a computer's QR sign-in. Only from your own device, and never while enrolling.
+  if (parts[0] === 'qr' && parts[1]) {
+    if (s.publicMode) return json(res, 403, { error: 'Approve sign-ins from your own device, not a shared computer.' }), true;
+    if (!Users.hasMethod(me)) return json(res, 403, { error: 'Add a sign-in method first.' }), true;
+    if (m === 'GET') { const v = qrView(parts[1]); return json(res, v ? 200 : 404, v || { error: 'This sign-in request has expired or was already used.' }), true; }
+    if (m === 'POST') { const b = await readJson(req, 256); return qrDecide(parts[1], s.user, b.approve === true) ? json(res, 200, { ok: true }) : json(res, 404, { error: 'This sign-in request has expired or was already used.' }), true; }
+  }
   if (parts[0] === 'account') {
     if (parts.length === 1 && m === 'GET') return json(res, 200, { ...accountView(s.user), extAvailable: (await detected(req)).map((d) => ({ key: d.key, name: d.pr.label, identity: d.label })), fresh: freshOrEnrolling(s), freshUntil: s.created + auth.FRESH_MS, googleAvailable: !!googleCfg() }), true;
     if (!['GET'].includes(m) && !freshOrEnrolling(s)) return json(res, 403, { error: 'For safety, sign out and sign in again (within 10 minutes) before changing sign-in methods.', reauth: true }), true;

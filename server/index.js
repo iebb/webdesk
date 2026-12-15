@@ -114,7 +114,12 @@ async function api(req, res, url, s) {
   const enrolling = !Users.hasMethod(rec);
   // A browser remembered as the user's own device skips the "whose computer" question.
   if (parts[0] === 'me' && m === 'GET' && !s.modeAsked && !enrolling && auth.trustedDevice(req, s.user)) { auth.setMode(s, false); s.publicMode = false; s.modeAsked = true; }
-  if (parts[0] === 'me' && m === 'GET') return json(res, 200, { user: s.user, role: Users.isAdmin(rec) ? 'admin' : 'user', csrf: s.csrf, publicMode: s.publicMode, modeAsked: s.modeAsked, method: s.method, enrolling, idleMs: auth.IDLE_MS, expiresAt: s.created + auth.ABSOLUTE_MS });
+  if (parts[0] === 'me' && m === 'GET') {
+    const lim = auth.limitsOf(s.ref);
+    // Own device: keep the cookie across browser restarts, for as long as the session may live.
+    return json(res, 200, { user: s.user, role: Users.isAdmin(rec) ? 'admin' : 'user', csrf: s.csrf, publicMode: s.ref.publicMode, modeAsked: s.ref.modeAsked, method: s.method, enrolling, idleMs: lim.idleMs, expiresAt: s.created + lim.maxMs },
+      s.ref.publicMode === false ? { 'Set-Cookie': auth.cookieFor(s.sid, s.ref) } : {});
+  }
   if (parts[0] === 'session' && parts[1] === 'mode' && m === 'POST') {
     const b = await readJson(req, 1024);
     if (!auth.setMode(s, b.publicMode !== false)) return json(res, 400, { error: 'This session is already trusted; sign out to change it.' });
@@ -124,7 +129,8 @@ async function api(req, res, url, s) {
     let cookie;
     if (b.publicMode === false && b.remember !== false) cookie = auth.rememberDevice(s.user, req.headers['user-agent']);
     if (b.publicMode !== false) { const id = auth.currentDeviceId(req); if (id) auth.forgetDevice(s.user, id); cookie = auth.forgetDeviceCookie(); }
-    return json(res, 200, { publicMode: s.ref.publicMode }, cookie ? { 'Set-Cookie': cookie } : {});
+    const cookies = [auth.cookieFor(s.sid, s.ref), ...(cookie ? [cookie] : [])];
+    return json(res, 200, { publicMode: s.ref.publicMode }, { 'Set-Cookie': cookies });
   }
   if (parts[0] === 'devices') {
     const cur = auth.currentDeviceId(req);
@@ -209,6 +215,11 @@ async function api(req, res, url, s) {
     return json(res, 200, assistant.publicUser(s.user));
   }
   if (parts[0] === 'assistant' && m === 'GET') { const r = assistant.resolve(s.user); return json(res, 200, { enabled: !r.error, model: r.model || (r.agent === 'claude' ? 'Claude Code' : r.agent === 'codex' ? 'Codex' : ''), source: r.kind === 'cli' ? r.agent : r.own ? 'own-key' : 'gateway', publicMode: s.publicMode }); }
+  if (parts[0] === 'admin' && parts[1] === 'sessions') {
+    if (!Users.isAdmin(rec)) return json(res, 403, { error: 'Admins only' });
+    if (m === 'PUT') return json(res, 200, auth.saveSessionPolicy(await readJson(req, 1024)));
+    return json(res, 200, { ...auth.sessionPolicy(), defaults: auth.SESSION_DEFAULTS });
+  }
   if (parts[0] === 'admin' && parts[1] === 'updates') {
     if (!Users.isAdmin(rec)) return json(res, 403, { error: 'Admins only' });
     if (m === 'POST') {

@@ -739,3 +739,8 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .rbadge.thumb svg { display: none; }
 .kicon svg { stroke-width: 1.7; }
 .brand-accent { color: #11a5a8; } :root[data-theme="contrast"] .brand-accent { color: inherit; }
+
+/* ---- sign in with your phone ---- */
+.qrcard { text-align: center; }
+.qrimg { display: block; margin: 14px auto 10px; width: 240px; height: 240px; border-radius: 10px; background: #fff; padding: 8px; box-sizing: content-box; }
+.qrcode { font: 700 22px/1 "Google Sans Code", ui-monospace, monospace; letter-spacing: .12em; }

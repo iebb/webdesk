@@ -1,10 +1,13 @@
 // SFTP files viewer: the generic /sdk/files.js browser over the SSH plugin's file protocol (see ../sftp.js).
 import { keepAlive } from '/sdk/keepalive.js';
 import { createFileBrowser } from '/sdk/files.js';
+import { zipParts } from '/sdk/zip.js';
 import { handlePrompt } from '/sdk/prompts.js';
 import { t, register } from '/i18n/index.js';
 import strings from './i18n.js';
 register('ssh', strings);
+
+const MAX_FILES = 20_000, MAX_BYTES = 4 * 1024 ** 3;
 
 export async function mount(container, { wsUrl, device, onStatus, onClose }) {
   const ws = new WebSocket(wsUrl + '?mode=files');
@@ -23,9 +26,33 @@ export async function mount(container, { wsUrl, device, onStatus, onClose }) {
     mkdir: (path) => request('mkdir', { path }),
     rename: (from, to) => request('rename', { from, to }),
     remove: (path, dir) => request('remove', { path, dir }),
-    async download(path, onProgress) {
-      const r = await request('download', { path }, { onProgress });
-      return new Blob(r.chunks);
+    downloadFolders: true,
+    async download(path, onProgress, { dir = false } = {}) {
+      if (!dir) { const r = await request('download', { path }, { onProgress }); return new Blob(r.chunks); }
+      // Folder: walk it with list, fetch each file, zip in the browser. Symlinks are skipped (no loops,
+      // nothing outside the folder). Same limits as UU folder downloads.
+      const files = []; let total = 0;
+      const walk = async (abs, rel) => {
+        for (const e of (await request('list', { path: abs })).entries) {
+          if (e.link) continue;
+          const a = (abs.endsWith('/') ? abs : abs + '/') + e.name, r = rel ? rel + '/' + e.name : e.name;
+          if (e.dir) await walk(a, r);
+          else {
+            files.push({ abs: a, path: r, size: e.size, mtime: e.mtime });
+            total += e.size;
+            if (files.length > MAX_FILES) throw new Error(t('ssh.zipTooMany'));
+            if (total > MAX_BYTES) throw new Error(t('ssh.zipTooLarge'));
+          }
+        }
+      };
+      await walk(path, '');
+      let done = 0;
+      for (const f of files) {
+        const r = await request('download', { path: f.abs }, { onProgress: (n) => onProgress?.(done + n, total) });
+        f.parts = r.chunks; done += f.size; onProgress?.(done, total);
+      }
+      const root = path.replace(/\/+$/, '').split('/').pop() || 'folder';
+      return new Blob(zipParts(files, { root }), { type: 'application/zip' });
     },
     async upload(path, file, onProgress) {
       const id = nextId;

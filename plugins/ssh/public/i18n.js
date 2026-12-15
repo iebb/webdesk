@@ -2,6 +2,8 @@
 // namespace: t('ssh.ed.save'). Pure data (no imports) so tests can load it in Node.
 export default {
   en: {
+    'zipTooMany': "This folder has too many files to download as a zip (20,000 maximum).",
+    'zipTooLarge': "This folder is too large to download in the browser (4 GB maximum).",
     'term.connecting': 'Connecting to {name}…',
     'term.exited': 'process exited',
     'term.exitedCode': 'process exited with code {code}',
@@ -160,6 +162,8 @@ export default {
     'qo.noRecent': 'No recent files yet. Type an absolute path.',
   },
   'zh-CN': {
+    'zipTooMany': "文件夹中的文件太多，无法打包为 zip 下载（最多 20,000 个）。",
+    'zipTooLarge': "文件夹太大，无法在浏览器中下载（最大 4 GB）。",
     'term.connecting': '正在连接 {name}…',
     'term.exited': '进程已退出',
     'term.exitedCode': '进程已退出，退出码 {code}',
@@ -318,6 +322,8 @@ export default {
     'qo.noRecent': '还没有最近的文件。请输入绝对路径。',
   },
   'zh-TW': {
+    'zipTooMany': "資料夾中的檔案太多，無法打包成 zip 下載（最多 20,000 個）。",
+    'zipTooLarge': "資料夾太大，無法在瀏覽器中下載（最大 4 GB）。",
     'term.connecting': '正在連線到 {name}…',
     'term.exited': '程序已結束',
     'term.exitedCode': '程序已結束，結束代碼 {code}',
@@ -476,6 +482,8 @@ export default {
     'qo.noRecent': '還沒有最近的檔案。請輸入絕對路徑。',
   },
   ja: {
+    'zipTooMany': "フォルダー内のファイルが多すぎて zip でダウンロードできません（最大 20,000 件）。",
+    'zipTooLarge': "フォルダーが大きすぎてブラウザーでダウンロードできません（最大 4 GB）。",
     'term.connecting': '{name} に接続中…',
     'term.exited': 'プロセスが終了しました',
     'term.exitedCode': 'プロセスが終了しました（終了コード {code}）',
@@ -634,6 +642,8 @@ export default {
     'qo.noRecent': '最近のファイルはまだありません。絶対パスを入力してください。',
   },
   ko: {
+    'zipTooMany': "폴더에 파일이 너무 많아 zip으로 다운로드할 수 없습니다 (최대 20,000개).",
+    'zipTooLarge': "폴더가 너무 커서 브라우저에서 다운로드할 수 없습니다 (최대 4GB).",
     'term.connecting': '{name}에 연결 중…',
     'term.exited': '프로세스가 종료되었습니다',
     'term.exitedCode': '프로세스가 종료되었습니다 (종료 코드 {code})',
@@ -792,6 +802,8 @@ export default {
     'qo.noRecent': '아직 최근 파일이 없습니다. 절대 경로를 입력하세요.',
   },
   es: {
+    'zipTooMany': "La carpeta tiene demasiados archivos para descargarla como zip (máximo 20.000).",
+    'zipTooLarge': "La carpeta es demasiado grande para descargarla en el navegador (máximo 4 GB).",
     'term.connecting': 'Conectando con {name}…',
     'term.exited': 'el proceso terminó',
     'term.exitedCode': 'el proceso terminó con el código {code}',

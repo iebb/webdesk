@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Settings } from './store.js';
 import * as hooks from './hooks.js';
+import * as record from './record.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIRS = [path.join(ROOT, 'plugins'), ...(process.env.WEBDESK_PLUGIN_DIRS || path.join(process.env.WEBREMOTE_DATA_DIR || path.join(ROOT, 'data'), 'plugins')).split(':').filter(Boolean)];
@@ -20,6 +21,10 @@ const DEFAULT_ACTIONS = { desktop: ['Desktop', 'monitor'], terminal: ['Terminal'
 export const plugins = new Map();   // id -> { manifest, dir, publicDir, protocols, routes, settings, error, builtin }
 const protocols = new Map();        // kind -> adapter (with .plugin)
 const tools = [];                   // standalone agent tools from webdesk.tool()
+const pages = [];                   // sidebar pages from webdesk.page()
+const signins = [];                 // sign-in providers from webdesk.signin()
+// Top-level paths the app already uses; plugin pages cannot take them.
+const RESERVED = new Set(['api', 'auth', 'ws', 'mcp', 'plugins', 'vendor', 'sdk', 'i18n', 'resources', 'connections', 'settings', 'admin', 'open', 'index.html', 'app.js', 'app.css', 'icon.svg', 'manifest.webmanifest']);
 
 const enabledMap = () => Settings.get().plugins || {};
 export const isEnabled = (id) => { const v = enabledMap()[id]; return v === undefined ? plugins.get(id)?.manifest?.defaultEnabled !== false : v !== false; };
@@ -51,15 +56,46 @@ function pluginApi(p) {
       if (!/^[a-z][a-z0-9_]{1,62}$/.test(def?.name || '') || typeof def.handler !== 'function') throw new Error('tool() needs a snake_case name and a handler');
       tools.push({ ...def, plugin: p.manifest.id });
     },
-    /** JSON API route for signed-in users: /api/plugins/<id><path>. handler(ctx, body, req) -> object */
-    route(method, routePath, handler) { p.routes.push({ method: method.toUpperCase(), path: routePath, handler }); },
+    /**
+     * JSON API route for signed-in users: /api/plugins/<id><path>. The path may hold parameters
+     * ('/items/:id'), passed as ctx.params. handler(ctx, body, req, res) -> object; a handler that
+     * writes the response itself (streams, files) just returns after using res.
+     */
+    route(method, routePath, handler) {
+      const keys = [];
+      const re = new RegExp('^' + String(routePath).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\/:([A-Za-z_]\w*)/g, (_, k) => { keys.push(k); return '/([^/]+)'; }) + '$');
+      p.routes.push({ method: method.toUpperCase(), path: routePath, re, keys, handler });
+    },
+    /**
+     * A page in the sidebar and command palette: { id, path, label, icon?, module, adminOnly? }.
+     * path is its top-level address (/path/...); module is a browser file in public/ exporting
+     * mount(container, sdk) -> { dispose(), update?(rest) }. See PLUGINS.md for the sdk.
+     */
+    page(def) {
+      if (!/^[a-z][a-z0-9-]{1,30}$/.test(def?.path || '') || RESERVED.has(def.path) || pages.some((x) => x.path === def.path)) throw new Error(`page() needs a free, lower-case path (got "${def?.path}")`);
+      if (!def.module || !def.label) throw new Error('page() needs label and module');
+      pages.push({ plugin: p.manifest.id, id: String(def.id || def.path), path: def.path, label: def.label, labels: def.labels || null, icon: def.icon || 'plug', adminOnly: !!def.adminOnly,
+        module: `/plugins/${p.manifest.id}/${String(def.module).replace(/^\.?\//, '')}` });
+    },
+    /**
+     * A sign-in method that trusts an identity the request already carries (an SSO proxy, mTLS, …):
+     * { id, label, detect(req) -> Promise<{ subject, label? } | null> }. Users link it once from
+     * Settings while signed in; after that, detect() finding the same subject signs them in.
+     */
+    signin(def) {
+      if (!/^[a-z][a-z0-9-]{1,30}$/.test(def?.id || '') || typeof def.detect !== 'function') throw new Error('signin() needs an id and detect(req)');
+      signins.push({ plugin: p.manifest.id, id: def.id, label: def.label || def.id, detect: def.detect });
+    },
+    /** Receive what happens in sessions and agent runs to store or forward it (see server/record.js). */
+    recorder(sink) { record.register(p.manifest.id, sink, () => isEnabled(p.manifest.id)); },
     /** Subscribe to gateway events (see hooks.js for names). */
     on: (event, fn) => hooks.on(event, fn, p.manifest.id),
     /** Admin-editable settings for this plugin; secret fields are encrypted at rest. */
     settings(fields) { p.settings = fields; },
     getSettings() {
       const all = Settings.get().pluginSettings?.[p.manifest.id] || {};
-      return { ...all, ...(Settings.secrets()[`plugin:${p.manifest.id}`] || {}) };
+      const defaults = Object.fromEntries((p.settings || []).filter((f) => f.default !== undefined).map((f) => [f.key, f.default]));
+      return { ...defaults, ...all, ...(Settings.secrets()[`plugin:${p.manifest.id}`] || {}) };
     },
   };
 }
@@ -121,15 +157,27 @@ export const cspExtra = (id) => plugins.get(id)?.manifest?.csp || null;
 export function findRoute(id, method, subpath) {
   const p = plugins.get(id);
   if (!p || p.error || !isEnabled(id)) return null;
-  return p.routes.find((r) => r.method === method && r.path === subpath) || null;
+  for (const r of p.routes) {
+    if (r.method !== method) continue;
+    const m = r.re.exec(subpath); if (!m) continue;
+    const params = {}; r.keys.forEach((k, i) => { try { params[k] = decodeURIComponent(m[i + 1]); } catch { params[k] = m[i + 1]; } });
+    return { ...r, params };
+  }
+  return null;
 }
+/** Plugin pages the user may see (enabled plugins only). */
+export const pagesFor = (role) => pages.filter((x) => isEnabled(x.plugin) && (!x.adminOnly || role === 'admin'));
+export const pageByPath = (seg) => pages.find((x) => x.path === seg && isEnabled(x.plugin)) || null;
+/** Enabled sign-in providers. */
+export const signinProviders = () => signins.filter((x) => isEnabled(x.plugin));
 
 export function adminList() {
   return [...plugins.values()].map((p) => ({
     id: p.manifest?.id, name: p.manifest?.name || p.manifest?.id, version: p.manifest?.version || '', description: p.manifest?.description || '',
     license: p.manifest?.license || '', builtin: p.builtin, enabled: isEnabled(p.manifest?.id), error: p.error || null,
-    protocols: p.protocols, routes: p.routes.length, settings: p.settings ? p.settings.map(({ key, label, type, secret }) => ({ key, label, type, secret: !!secret })) : null,
-    values: p.settings ? Object.fromEntries(p.settings.filter((f) => !f.secret).map((f) => [f.key, (Settings.get().pluginSettings?.[p.manifest.id] || {})[f.key] ?? ''])) : null,
+    protocols: p.protocols, routes: p.routes.length, pages: pages.filter((x) => x.plugin === p.manifest?.id).map((x) => x.label), signins: signins.filter((x) => x.plugin === p.manifest?.id).map((x) => x.label),
+    settings: p.settings ? p.settings.map(({ key, label, type, secret, help, options }) => ({ key, label, type, secret: !!secret, help, options })) : null,
+    values: p.settings ? Object.fromEntries(p.settings.filter((f) => !f.secret).map((f) => [f.key, (Settings.get().pluginSettings?.[p.manifest.id] || {})[f.key] ?? f.default ?? ''])) : null,
     secretsSet: p.settings ? Object.keys(Settings.secrets()[`plugin:${p.manifest.id}`] || {}) : [],
   }));
 }

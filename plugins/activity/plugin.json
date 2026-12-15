@@ -1,0 +1,8 @@
+{
+  "id": "activity",
+  "name": "Activity & recording",
+  "version": "1.0.0",
+  "description": "Records agent runs, terminals and (optionally) remote desktops, encrypted, and replays them on the Activity page. Agents can read past runs through the recent_activity tool.",
+  "server": "server/index.js",
+  "license": "MIT"
+}

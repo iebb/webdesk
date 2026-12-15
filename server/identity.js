@@ -12,6 +12,19 @@ import {
 import { Users, UsersAdmin, Settings, JsonFile } from './store.js';
 import * as auth from './auth.js';
 import { revokeAllFor } from './agents.js';
+import * as plugins from './plugins.js';
+
+// Sign-in methods from plugins (webdesk.signin): an identity the request already carries, such as a
+// Cloudflare Access login. A user links it once while signed in; afterwards it signs them in.
+const extKey = (pr) => `${pr.plugin}:${pr.id}`;
+async function detected(req) {
+  const out = [];
+  for (const pr of plugins.signinProviders()) {
+    try { const id = await pr.detect(req); if (id?.subject) out.push({ pr, key: extKey(pr), subject: String(id.subject).slice(0, 200), label: String(id.label || id.subject).slice(0, 120) }); }
+    catch (e) { console.warn(`[signin] ${extKey(pr)}: ${e.message}`); }
+  }
+  return out;
+}
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const fromB64u = (s) => new Uint8Array(Buffer.from(String(s), 'base64url'));
@@ -166,13 +179,14 @@ function accountView(name) {
     password: !!(r.password && r.totp),
     passkeys: (r.passkeys || []).map((k) => ({ id: k.id, name: k.name, createdAt: k.createdAt, lastUsed: k.lastUsed, synced: !!k.backedUp })),
     google: (r.google || []).map((g) => ({ sub: g.sub, email: g.email, linkedAt: g.linkedAt, lastUsed: g.lastUsed })),
+    ext: (r.ext || []).map((x) => ({ provider: x.provider, label: x.label, subject: x.subject, name: plugins.signinProviders().find((pr) => extKey(pr) === x.provider)?.label || x.provider, linkedAt: x.linkedAt, lastUsed: x.lastUsed })),
   };
 }
 
 // Routes before sign-in. Returns true if handled.
 export async function publicApi(req, res, url, { json, readJson, clientIp }) {
   const p = url.pathname, m = req.method;
-  if (p === '/api/auth/methods' && m === 'GET') return json(res, 200, { google: !!googleCfg(), passkey: true, password: true }), true;
+  if (p === '/api/auth/methods' && m === 'GET') return json(res, 200, { google: !!googleCfg(), passkey: true, password: true, ext: (await detected(req)).map((d) => ({ key: d.key, label: d.pr.label, identity: d.label })) }), true;
   if (m !== 'POST' || !p.startsWith('/api/auth/')) return false;
   if (!auth.originOk(req)) return json(res, 403, { error: 'Bad origin' }), true;
   const ip = clientIp(req);
@@ -198,6 +212,18 @@ export async function publicApi(req, res, url, { json, readJson, clientIp }) {
     const { sid, session } = auth.createSession(found.name, { publicMode: body.publicMode, ip, ua: req.headers['user-agent'], method: 'passkey' });
     return json(res, 200, { user: session.user }, { 'Set-Cookie': auth.cookieFor(sid) }), true;
   }
+  if (p.startsWith('/api/auth/ext/')) {
+    if (auth.isThrottled(ip)) return json(res, 429, { error: 'Too many attempts. Try again later.' }), true;
+    const key = decodeURIComponent(p.slice('/api/auth/ext/'.length));
+    const body = await readJson(req, 1024);
+    const d = (await detected(req)).find((x) => x.key === key);
+    if (!d) { auth.noteFailure(ip); return json(res, 401, { error: 'No signed-in identity was found for this method.' }), true; }
+    const found = Users.findBy((r) => (r.ext || []).some((x) => x.provider === key && x.subject === d.subject));
+    if (!found) { auth.noteFailure(ip); return json(res, 401, { error: `${d.label} is not linked to any user here. Sign in another way and link it under Settings → Account.` }), true; }
+    Users.update(found.name, (r) => { const x = r.ext.find((y) => y.provider === key && y.subject === d.subject); x.lastUsed = Date.now(); x.label = d.label; });
+    const { sid, session } = auth.createSession(found.name, { publicMode: body.publicMode, ip, ua: req.headers['user-agent'], method: key });
+    return json(res, 200, { user: session.user }, { 'Set-Cookie': auth.cookieFor(sid) }), true;
+  }
   if (p === '/api/auth/invite') {
     if (auth.isThrottled(ip)) return json(res, 429, { error: 'Too many attempts. Try again later.' }), true;
     const body = await readJson(req, 4096);
@@ -207,7 +233,7 @@ export async function publicApi(req, res, url, { json, readJson, clientIp }) {
     delete invites.data[k]; invites.save();
     if (!Users.get(inv.user)) Users.set(inv.user, { role: inv.role, createdAt: Date.now(), passkeys: [], google: [] });
     else { // re-invite = account recovery: old sign-in methods (possibly an attacker's) and sessions are dropped
-      Users.update(inv.user, (r) => { r.role = inv.role; delete r.password; delete r.totp; r.passkeys = []; r.google = []; r.devices = []; });
+      Users.update(inv.user, (r) => { r.role = inv.role; delete r.password; delete r.totp; r.passkeys = []; r.google = []; r.ext = []; r.devices = []; });
       auth.logoutAllFor(inv.user); revokeAllFor(inv.user);
     }
     const { sid, session } = auth.createSession(inv.user, { publicMode: body.publicMode, ip, ua: req.headers['user-agent'], method: 'invite' });
@@ -222,9 +248,9 @@ export async function accountApi(req, res, parts, s, { json, readJson }) {
   const me = Users.get(s.user);
   const isAdmin = Users.isAdmin(me);
   if (parts[0] === 'account') {
-    if (parts.length === 1 && m === 'GET') return json(res, 200, { ...accountView(s.user), fresh: freshOrEnrolling(s), freshUntil: s.created + auth.FRESH_MS, googleAvailable: !!googleCfg() }), true;
+    if (parts.length === 1 && m === 'GET') return json(res, 200, { ...accountView(s.user), extAvailable: (await detected(req)).map((d) => ({ key: d.key, name: d.pr.label, identity: d.label })), fresh: freshOrEnrolling(s), freshUntil: s.created + auth.FRESH_MS, googleAvailable: !!googleCfg() }), true;
     if (!['GET'].includes(m) && !freshOrEnrolling(s)) return json(res, 403, { error: 'For safety, sign out and sign in again (within 10 minutes) before changing sign-in methods.', reauth: true }), true;
-    const remaining = (r, change) => { const c = structuredClone({ password: r.password, totp: r.totp, passkeys: r.passkeys || [], google: r.google || [] }); change(c); return Users.hasMethod(c); };
+    const remaining = (r, change) => { const c = structuredClone({ password: r.password, totp: r.totp, passkeys: r.passkeys || [], google: r.google || [], ext: r.ext || [] }); change(c); return Users.hasMethod(c); };
 
     if (parts[1] === 'passkeys' && parts[2] === 'options' && m === 'POST') {
       const options = await generateRegistrationOptions({
@@ -255,6 +281,21 @@ export async function accountApi(req, res, parts, s, { json, readJson }) {
       const id = decodeURIComponent(parts[2]);
       if (!remaining(me, (c) => { c.passkeys = c.passkeys.filter((k) => k.id !== id); })) return json(res, 400, { error: 'This is your last sign-in method. Add another one first.' }), true;
       Users.update(s.user, (r) => { r.passkeys = (r.passkeys || []).filter((k) => k.id !== id); });
+      return json(res, 200, accountView(s.user)), true;
+    }
+    if (parts[1] === 'ext' && parts[2] && m === 'POST') {
+      const key = decodeURIComponent(parts[2]);
+      const d = (await detected(req)).find((x) => x.key === key);
+      if (!d) return json(res, 400, { error: 'No identity to link was found in this request.' }), true;
+      const other = Users.findBy((r) => (r.ext || []).some((x) => x.provider === key && x.subject === d.subject));
+      if (other && other.name !== s.user) return json(res, 409, { error: `${d.label} is already linked to another user.` }), true;
+      Users.update(s.user, (r) => { r.ext = (r.ext || []).filter((x) => !(x.provider === key && x.subject === d.subject)).concat({ provider: key, subject: d.subject, label: d.label, linkedAt: Date.now() }); });
+      return json(res, 200, accountView(s.user)), true;
+    }
+    if (parts[1] === 'ext' && parts[2] && parts[3] && m === 'DELETE') {
+      const key = decodeURIComponent(parts[2]), sub = decodeURIComponent(parts[3]);
+      if (!remaining(me, (c) => { c.ext = c.ext.filter((x) => !(x.provider === key && x.subject === sub)); })) return json(res, 400, { error: 'This is your last sign-in method. Add another one first.' }), true;
+      Users.update(s.user, (r) => { r.ext = (r.ext || []).filter((x) => !(x.provider === key && x.subject === sub)); });
       return json(res, 200, accountView(s.user)), true;
     }
     if (parts[1] === 'google' && parts[2] && m === 'DELETE') {

@@ -18,7 +18,7 @@ import { serveEditor } from './editor.js';
 import { inspectKey, generateKey } from './keys.js';
 import * as vault from './vault.js';
 import { reachable } from '../../server/probe.js';
-import * as recorder from '../../server/recorder.js';
+import * as recorder from '../../server/record.js';
 
 const { Client } = ssh2;
 const fp = (key) => 'SHA256:' + crypto.createHash('sha256').update(key).digest('base64').replace(/=+$/, '');

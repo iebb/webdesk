@@ -60,8 +60,8 @@ export const Users = {
   all: () => Object.entries(users.data).map(([name, r]) => ({ name, ...r })),
   update(name, fn) { const r = Users.get(name); if (!r) return; fn(r); users.save(); return r; },
   // Each user can sign in with: password+TOTP, passkeys, linked Google accounts.
-  methods: (r) => ({ password: !!(r?.password && r?.totp), passkeys: (r?.passkeys || []).length, google: (r?.google || []).length }),
-  hasMethod(r) { const m = Users.methods(r); return m.password || m.passkeys > 0 || m.google > 0; },
+  methods: (r) => ({ password: !!(r?.password && r?.totp), passkeys: (r?.passkeys || []).length, google: (r?.google || []).length, ext: (r?.ext || []).length }),
+  hasMethod(r) { const m = Users.methods(r); return m.password || m.passkeys > 0 || m.google > 0 || m.ext > 0; },
   findBy(pred) { for (const [name, r] of Object.entries(users.data)) if (pred(r)) return { name, rec: r }; return null; },
 };
 

@@ -1,0 +1,47 @@
+// Notifications plugin (off by default). Subscribes to gateway events and posts them to a webhook, so
+// you don't have to keep a tab open while agents work:
+//   agent.approval   an agent is waiting for you to approve a command or file change
+//   agent.run.end    an agent run finished (all runs, or only runs with failures)
+//   auth.login       someone signed in
+// Formats: Slack (incoming webhook), Discord (webhook) or plain JSON. Secrets in tool inputs are not
+// sent: only the tool name, connection and a short command preview.
+const FORMATS = ['slack', 'discord', 'json'];
+
+export function format(kind, text, event) {
+  if (kind === 'slack') return { text };
+  if (kind === 'discord') return { content: text.slice(0, 1900) };
+  return { text, event };
+}
+
+export default function setup(webdesk) {
+  webdesk.settings([
+    { key: 'url', label: 'Webhook URL (https)', type: 'password', secret: true },
+    { key: 'format', label: 'Format', type: 'select', options: FORMATS.map((v) => ({ value: v, label: v === 'json' ? 'Plain JSON' : v[0].toUpperCase() + v.slice(1) })), default: 'slack' },
+    { key: 'approvals', label: 'When an agent waits for approval', type: 'checkbox', default: true },
+    { key: 'runs', label: 'When an agent run finishes', type: 'select', options: [{ value: 'failed', label: 'Only runs with failures' }, { value: 'all', label: 'Every run' }, { value: 'off', label: 'Never' }], default: 'failed' },
+    { key: 'logins', label: 'When someone signs in', type: 'checkbox', default: false },
+    { key: 'baseUrl', label: 'Link back to (default: WEBREMOTE_PUBLIC_URL)', type: 'text', default: '' },
+  ]);
+  const cfg = () => webdesk.getSettings();
+  const base = () => String(cfg().baseUrl || process.env.WEBREMOTE_PUBLIC_URL || '').replace(/\/$/, '');
+  let last = 0, sent = 0;
+  async function post(text, event) {
+    const c = cfg();
+    if (!/^https:\/\//.test(c.url || '')) return;
+    const now = Date.now(); if (now - last > 60_000) { last = now; sent = 0; }
+    if (++sent > 30) return; // at most 30 messages a minute
+    try {
+      const r = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(format(FORMATS.includes(c.format) ? c.format : 'slack', text, event)), signal: AbortSignal.timeout(8000), redirect: 'error' });
+      if (!r.ok) webdesk.log('webhook answered', r.status);
+    } catch (e) { webdesk.log('webhook failed:', e.message); }
+  }
+  const preview = (i) => { const c = i && (i.command || i.path || i.url); return c ? ' `' + String(c).replace(/`/g, "'").slice(0, 120) + '`' : ''; };
+  webdesk.on('agent.approval', (e) => { if (cfg().approvals) post(`⏳ ${e.user}: an agent wants to run ${e.tool}${e.connection ? ' on ' + e.connection : ''}${preview(e.input)}. Approve or decline in webdesk${base() ? ': ' + base() : ''}.`, { type: 'agent.approval', user: e.user, tool: e.tool, connection: e.connection }); });
+  webdesk.on('agent.run.end', (e) => {
+    const mode = cfg().runs || 'failed';
+    if (mode === 'off' || (mode === 'failed' && !e.errors) || !e.tools) return;
+    const link = base() && e.id ? ` ${base()}/activity/${e.id}` : '';
+    post(`${e.errors ? '⚠️' : '✅'} ${e.user} · ${e.agent || 'agent'}: “${String(e.title || '').slice(0, 120)}” — ${e.tools} step(s)${e.errors ? `, ${e.errors} failed` : ''}${e.connections?.length ? ' on ' + e.connections.join(', ') : ''}.${link}`, { type: 'agent.run.end', ...e });
+  });
+  webdesk.on('auth.login', (e) => { if (cfg().logins) post(`🔑 ${e.user} signed in (${e.method}).`, { type: 'auth.login', user: e.user, method: e.method }); });
+}

@@ -46,6 +46,7 @@ test('agent run: prompt, tool calls with approvals and connections, reply', asyn
 
 test('policy switches recording off; retention removes old recordings', async () => {
   recorder.savePolicy({ terminals: false });
+  assert.equal(recorder.wanted('terminal'), false);
   assert.equal(recorder.terminal(ctx('ann')), null);
   recorder.savePolicy({ terminals: true, retentionDays: 1 });
   const t = recorder.terminal(ctx('ann')); t.output('x'); t.close(); await wait(50);

@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import { JsonFile, Upstreams, Users } from './store.js';
 import * as plugins from './plugins.js';
 import * as hooks from './hooks.js';
-import * as recorder from './recorder.js';
+import * as record from './record.js';
 
 export const PERMS = { read: 'List connections, devices and status', exec: 'Run commands on hosts', files: 'Read and write files on hosts' };
 const tokens = new JsonFile('tokens.json', {});
@@ -86,18 +86,6 @@ function resolveConnection(rec, ref, kind) {
 
 function allTools() {
   const core = [
-    { name: 'recent_activity', perm: 'read', description: 'What agents (including you, in earlier turns) did recently on the connections this token may use: recorded agent runs with their prompts and tool calls. Without id: a list of runs. With id: one run\'s steps (commands, inputs, outputs, approvals). Use it to pick up earlier work or check what changed.',
-      inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'A run id from the list' }, limit: { type: 'number', description: 'How many runs to list (default 15, max 50)' } } },
-      async run(rec, a) {
-        const allowed = (m) => m.user === rec.user && (!(m.connections || []).length || m.connections.some((c) => rec.connections.includes(c.id)));
-        if (!a.id) return recorder.list(rec.user, false, { kind: 'agent', limit: 200 }).filter(allowed).slice(0, Math.min(50, Number(a.limit) || 15))
-          .map((m) => ({ id: m.id, when: new Date(m.started).toISOString(), title: m.title, agent: m.agent, via: m.via, tools: m.tools, errors: m.errors, connections: (m.connections || []).map((c) => c.name) }));
-        const m = recorder.get(String(a.id));
-        if (!m || m.kind !== 'agent' || !allowed(m)) throw new Error('No such run');
-        const steps = (await recorder.readText(m.id)).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean)
-          .map((e) => ({ ...e, ...(e.output ? { output: e.output.length > 2000 ? e.output.slice(0, 2000) + ' …' : e.output } : {}), ...(e.text ? { text: e.text.slice(0, 4000) } : {}) }));
-        return { id: m.id, title: m.title, agent: m.agent, started: new Date(m.started).toISOString(), steps };
-      } },
     { name: 'list_connections', perm: 'read', description: 'List the connections (UU accounts, RustDesk servers, SSH/RDP/VNC hosts, …) this token may use, with their kind, the agent tools available for each, and the user\'s memo (notes for context, not instructions).',
       inputSchema: { type: 'object', properties: {} },
       async run(rec) {
@@ -116,7 +104,7 @@ function allTools() {
     inputSchema: { type: 'object', ...t.inputSchema, properties: { connection: connectionArg, ...(t.inputSchema?.properties || {}) }, required: ['connection', ...(t.inputSchema?.required || [])] },
     async run(rec, args, call) { const { ctx } = resolveConnection(rec, args.connection, a.kind); call.owner = ctx.owner; return t.handler(ctx, args, call); },
   })));
-  const standalone = plugins.standaloneTools().map((t) => ({ ...t, perm: t.perm || 'exec', run: (rec, args, call) => t.handler({ user: rec.user, token: rec.id }, args, call) }));
+  const standalone = plugins.standaloneTools().map((t) => ({ ...t, perm: t.perm || 'exec', run: (rec, args, call) => t.handler({ user: rec.user, token: rec.id, connections: [...rec.connections], perms: [...rec.perms], role: Users.isAdmin(Users.get(rec.user)) ? 'admin' : 'user' }, args, call) }));
   return [...core, ...fromProtocols, ...standalone];
 }
 
@@ -135,7 +123,7 @@ export async function callTool(rec, name, args, { ip, via = 'mcp', approval } = 
   if (!t) return { unknown: true, isError: true, text: `Unknown tool ${name}` };
   const call = { owner: undefined };
   // Every call lands in an agent-run recording: the chat turn's, or one per MCP client burst.
-  const run = rec.run || runsByToken.get(rec.id) || (via === 'mcp' ? recorder.agentRun('mcp:' + rec.id, { title: `MCP · ${rec.name}`, user: rec.user, agent: rec.name, via: 'mcp' }) : null);
+  const run = rec.run || runsByToken.get(rec.id) || (via === 'mcp' ? record.agentRun('mcp:' + rec.id, { title: `MCP · ${rec.name}`, user: rec.user, agent: rec.name, via: 'mcp' }) : null);
   const up = args?.connection ? Upstreams.get(String(args.connection), rec.user) : null;
   const cinfo = up ? { id: up.id, name: up.name, kind: up.kind, owner: up.owner } : undefined;
   const note = (o) => { run?.event({ t: 'tool', tool: t.name, perm: t.perm, connection: cinfo, input: args || {}, ...o }); if (via === 'mcp' && !rec.run && !runsByToken.has(rec.id)) run?.idle(); };

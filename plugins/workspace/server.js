@@ -16,7 +16,7 @@ import * as agents from '../../server/agents.js';
 import { Upstreams } from '../../server/store.js';
 import * as addons from '../../server/addons.js';
 import * as sandbox from '../../server/sandbox.js';
-import * as recorder from '../../server/recorder.js';
+import * as recorder from '../../server/record.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNNER = process.env.WEBDESK_WS_RUNNER || path.join(HERE, 'ws-run.sh');

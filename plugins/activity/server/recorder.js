@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { JsonFile, Settings, DATA, subKey } from './store.js';
+import { JsonFile, Settings, DATA, subKey } from '../../../server/store.js';
 
 const DIR = path.join(DATA, 'recordings');
 fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
@@ -25,23 +25,23 @@ const fileOf = (id, kind) => path.join(DIR, `${id}.${EXT[kind]}.gz.sealed`);
 const live = new Map(); // id -> Recorder
 
 export const DEFAULTS = { agents: true, terminals: true, desktops: false, retentionDays: 30, maxMB: 2048 };
+// Stored as this plugin's settings (Admin → Plugins → Activity).
+const stored = () => Settings.get().pluginSettings?.activity || {};
+const bool = (v, d) => (v === undefined || v === '' ? d : v === true || v === 'true' || v === 'on');
 export function policy() {
-  const c = Settings.get().recording || {};
-  const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) && n >= lo ? Math.min(hi, Math.round(n)) : d; };
+  const c = stored();
+  const num = (v, lo, hi, d) => { const n = Number(v); return v !== '' && Number.isFinite(n) && n >= lo ? Math.min(hi, Math.round(n)) : d; };
   return {
-    agents: c.agents !== false, terminals: c.terminals !== false, desktops: c.desktops === true,
+    agents: bool(c.agents, DEFAULTS.agents), terminals: bool(c.terminals, DEFAULTS.terminals), desktops: bool(c.desktops, DEFAULTS.desktops),
     retentionDays: num(c.retentionDays, 1, 3650, DEFAULTS.retentionDays), maxMB: num(c.maxMB, 50, 1 << 20, DEFAULTS.maxMB),
   };
 }
 export function savePolicy(b = {}) {
-  const cur = policy();
-  Settings.update({ config: { recording: {
-    agents: b.agents ?? cur.agents, terminals: b.terminals ?? cur.terminals, desktops: b.desktops ?? cur.desktops,
-    retentionDays: b.retentionDays ?? cur.retentionDays, maxMB: b.maxMB ?? cur.maxMB,
-  } } });
+  const all = Settings.get().pluginSettings || {};
+  Settings.update({ config: { pluginSettings: { ...all, activity: { ...stored(), ...b } } } });
   return policy();
 }
-const wanted = (kind) => { const p = policy(); return kind === 'agent' ? p.agents : kind === 'terminal' ? p.terminals : p.desktops; };
+export const wanted = (kind) => { const p = policy(); return kind === 'agent' ? p.agents : kind === 'terminal' ? p.terminals : p.desktops; };
 
 // ---- sealed, compressed writer ----
 class Recorder {
@@ -136,6 +136,8 @@ export function agentRun(key, meta) {
       if (m && e.t === 'tool') {
         m.tools++; if (e.ok === false) m.errors++; if (e.approval === 'user') m.approvals++;
         if (e.connection && !m.connections.some((c) => c.id === e.connection.id)) m.connections.push(e.connection);
+        const cmd = e.input && typeof e.input === 'object' ? e.input.command || e.input.path || e.input.url : null;
+        if (cmd && (m.commands ||= []).length < 20) m.commands.push(String(cmd).slice(0, 200));
         if (e.connection?.owner && e.connection.owner !== m.user) m.owners = [...new Set([...(m.owners || []), e.connection.owner])];
       }
     },
@@ -150,11 +152,25 @@ export function agentRun(key, meta) {
 export function canSee(m, user, isAdmin) {
   return isAdmin || m.user === user || m.owner === user || (m.owners || []).includes(user);
 }
-export function list(user, isAdmin, { kind, q, limit = 200 } = {}) {
+export function list(user, isAdmin, { kind, q, since = 0, limit = 200 } = {}) {
   const ql = String(q || '').toLowerCase();
-  return Object.values(index.data).filter((m) => canSee(m, user, isAdmin) && (!kind || m.kind === kind)
-    && (!ql || `${m.title} ${m.user} ${m.agent || ''} ${m.connection?.name || ''} ${(m.connections || []).map((c) => c.name).join(' ')}`.toLowerCase().includes(ql)))
+  return Object.values(index.data).filter((m) => canSee(m, user, isAdmin) && (!kind || m.kind === kind) && m.started >= since
+    && (!ql || `${m.title} ${m.user} ${m.agent || ''} ${m.connection?.name || ''} ${(m.connections || []).map((c) => c.name).join(' ')} ${(m.commands || []).join(' ')}`.toLowerCase().includes(ql)))
     .sort((a, b) => b.started - a.started).slice(0, Math.min(1000, limit)).map((m) => ({ ...m, live: live.has(m.id) }));
+}
+export const isLive = (id) => live.has(id);
+/** Counts for the Activity header: last 24 hours and last 7 days. */
+export function summary(user, isAdmin) {
+  const now = Date.now(), out = {};
+  for (const [k, span] of [['day', 86_400_000], ['week', 7 * 86_400_000]]) {
+    const xs = Object.values(index.data).filter((m) => canSee(m, user, isAdmin) && m.started >= now - span);
+    const agents = xs.filter((m) => m.kind === 'agent');
+    out[k] = { runs: agents.length, steps: agents.reduce((n, m) => n + (m.tools || 0), 0), approvals: agents.reduce((n, m) => n + (m.approvals || 0), 0),
+      errors: agents.reduce((n, m) => n + (m.errors || 0), 0), terminals: xs.filter((m) => m.kind === 'terminal').length, desktops: xs.filter((m) => m.kind === 'desktop').length };
+  }
+  out.live = Object.values(index.data).filter((m) => live.has(m.id) && canSee(m, user, isAdmin)).length;
+  out.policy = policy();
+  return out;
 }
 export const get = (id) => (Object.hasOwn(index.data, id) ? index.data[id] : null);
 

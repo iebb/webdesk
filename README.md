@@ -168,9 +168,25 @@ gateway.
 | `WEBREMOTE_RECORDING_DIR` | off | guacd session recordings for RDP/VNC. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | none | Or set them in **Admin**. |
 
+## Built-in plugins
+
+Turn each on or off under **Admin → Plugins**; settings are on the same page.
+
+| Plugin | Default | What it adds |
+|---|---|---|
+| UU Remote, RustDesk, RDP & VNC, SSH | on | The connection types |
+| Browser | on | Headless Chromium you and agents can drive |
+| Agent workspaces | off | Claude Code / Codex / OpenCode on the server |
+| Activity & recording | on | The Activity page, recordings, the `recent_activity` agent tool |
+| Cloudflare | off | Cloudflare Access sign-in; agent tools for zones, DNS, cache purge, tunnels |
+| Notifications | off | Slack, Discord or webhook messages when an agent needs approval or a run fails |
+
+Writing your own is described in [PLUGINS.md](PLUGINS.md): protocols, pages, agent tools, sign-in methods, recorders,
+events and settings.
+
 ## Activity and recording
 
-Agents now do much of the work on your machines, so webdesk records what happened and lets you replay it from **Activity**:
+Agents now do much of the work on your machines, so the **Activity & recording** plugin (on by default; turn it off and nothing is recorded) records what happened and lets you replay it from **Activity**:
 
 - **Agent runs**: every assistant turn, Claude Code/Codex chat turn and MCP client. You see the prompt, each tool call with its connection, input and output, whether you approved it (or it was auto-approved or declined), the timing, and the reply.
 - **Terminals**: SSH and agent-workspace terminals as asciicast, with play/pause, speed, idle skipping and seeking. Only screen output is stored, never keystrokes.
@@ -178,7 +194,7 @@ Agents now do much of the work on your machines, so webdesk records what happene
 
 Agents can read this history too: the MCP tool `recent_activity` lists earlier runs and their steps, so a new session can pick up where the last one stopped.
 
-Recordings are gzip-compressed and encrypted per recording with a key derived from the master key. Admins choose what is recorded, how many days it is kept and the total size cap (**Admin → Recording**). People see `● REC` in the session bar while a session is recorded. Each user sees their own sessions and anything that touched their connections; admins see everything. Playback is refused on shared computers. UU Remote and RustDesk go straight from the browser to the device, so they cannot be recorded by the gateway.
+Recordings are gzip-compressed and encrypted per recording with a key derived from the master key. Admins choose what is recorded, which connections are never recorded, how many days recordings are kept and the total size cap (**Admin → Plugins → Activity & recording**). Each recording can be downloaded (`.jsonl`, asciicast `.cast`, Guacamole `.guac`). People see `● REC` in the session bar while a session is recorded. Each user sees their own sessions and anything that touched their connections; admins see everything. Playback is refused on shared computers. UU Remote and RustDesk go straight from the browser to the device, so they cannot be recorded by the gateway.
 
 ## Updating from the web
 

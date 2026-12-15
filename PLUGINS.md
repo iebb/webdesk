@@ -64,9 +64,11 @@ export default function setup(webdesk) {
 
 `route(method, path, handler)` adds a JSON endpoint at `/api/plugins/<id><path>` for signed-in users.
 - **Writes are protected:** they go through the gateway's CSRF and same-origin checks.
-- **Inputs:** the handler gets `ctx = { user, role, publicMode, upstreams() }`, then the parsed JSON body (or the query
-  string for GET), then the raw request.
-- **Output:** return a JSON-serializable value. To fail, throw an error with a `status` property.
+- **Inputs:** the handler gets `ctx = { user, role, publicMode, params, upstreams() }`, then the parsed JSON body (or the
+  query string for GET and DELETE), then the raw request and response.
+- **Parameters:** paths may contain `:name` segments, such as `/items/:id/data`. They arrive decoded in `ctx.params`.
+- **Output:** return a JSON-serializable value. To fail, throw an error with a `status` property. To stream a file or
+  any other body, write to the response yourself (`res.writeHead(…)`, `stream.pipe(res)`) and return nothing.
 
 ### Events
 
@@ -81,8 +83,12 @@ break the gateway.
 | `session.open` | `{ user, owner, upstream: { id, kind, name }, deviceId, action }`. `owner` differs from `user` on shared connections. |
 | `session.close` | same as `session.open`, plus `durationMs` |
 | `upstream.create` / `upstream.update` / `upstream.delete` | `{ user, upstream }` |
+| `agent.approval` | `{ user, tool, connection?, input, via }`: an agent is waiting for the user to approve a step |
+| `agent.run.start` | `{ user, title, agent, via, id }` |
+| `agent.run.end` | `{ user, title, agent, via, id, tools, errors, approvals, declined, connections, started, ended }` |
 
-These are enough for an audit log, a Slack notifier, usage metering, and similar.
+These are enough for an audit log, notifications, usage metering, and similar. The built-in
+[`plugins/notify`](plugins/notify) posts approvals and finished runs to Slack, Discord or any webhook in about 60 lines.
 
 ### Agent tools (MCP)
 
@@ -99,14 +105,64 @@ webdesk.protocol({ ..., tools: [{
 }] });
 
 // Standalone (not tied to a connection):
-webdesk.tool({ name: 'oncall_page', perm: 'exec', description: '…', inputSchema: { properties: {} }, handler: async ({ user, token }, args) => '…' });
+webdesk.tool({ name: 'oncall_page', perm: 'exec', description: '…', inputSchema: { properties: {} }, handler: async ({ user, token, role, connections, perms }, args, call) => '…' });
 ```
+
+Standalone tools get the token's owner, its `role` (`admin` or `user`), and the `connections` and `perms` the token
+allows, so a tool can refuse non-admins or stay inside the token's scope. See [`plugins/cloudflare`](plugins/cloudflare).
 
 - **Arguments:** the gateway adds the `connection` argument for you, checks the token's scope and permission, rate-limits
   calls, and writes the call to the audit log. Set `call.detail` to say what happened.
 - **Results:** return a string or a JSON-serializable value. Throw an error to report a failure to the agent.
 - **No browser:** an agent never has a browser behind it, so never prompt for anything. Fail with a clear message
   instead (see `connect(ctx, null)` in the SSH plugin).
+
+### Pages
+
+`webdesk.page({ id, path, label, labels?, icon?, module, adminOnly? })` adds a page to the sidebar and the command
+palette, at `/<path>` (and `/<path>/<anything>` for detail views). `module` is a file in `public/` that exports:
+
+```js
+export function mount(container, sdk, { rest, navigate }) {
+  // sdk: { h, icon, md, t, api, toast, lang, pressable, copy, dialog, me, go, openSession }
+  //   h(tag, attrs, ...children) builds elements like the core UI; api('plugins/<id>/x') calls your routes.
+  // rest: what follows /<path>/ in the address; navigate(rest) changes it (Back/Forward work).
+  return { update(rest) { /* the address changed */ }, dispose() { /* stop timers */ } };
+}
+```
+
+`labels` is `{ en, 'zh-CN', ja, … }` for the sidebar name. Paths the app already uses can't be taken. The Activity
+page ([`plugins/activity`](plugins/activity)) is a complete example.
+
+### Sign-in methods
+
+`webdesk.signin({ id, label, detect(req) })` adds a sign-in method based on an identity the request already carries,
+such as a header from an SSO proxy. `detect` returns `{ subject, label }` or `null`, and must verify what it trusts (a
+signed token, not a plain header). Users link the identity once under **Settings → Account** while signed in. After that,
+the login screen offers **Continue with <label>**. It never creates accounts. See the Cloudflare Access sign-in in
+[`plugins/cloudflare`](plugins/cloudflare).
+
+### Recording
+
+`webdesk.recorder(sink)` receives what happens in sessions and agent runs. With no enabled recorder, nothing is
+recorded at all.
+
+```js
+webdesk.recorder({
+  terminal(ctx, { device, cols, rows, title }) { return { id, output(chunk) {}, resize(cols, rows) {}, close() {} }; },  // or null
+  desktop(ctx, { protocol, width, height })    { return { id, output(guacInstructions) {}, close() {} }; },
+  agentRun(key, { title, user, agent, via })   { return { id, event(e) {}, close() {} }; },  // e.t: prompt | tool | reply | note
+  records(kind) { return true; },  // 'agent' | 'terminal' | 'desktop': shows ● REC in session bars
+});
+```
+
+Several recorders can run at once. For example, the Activity plugin stores recordings while another plugin forwards tool
+calls to a SIEM.
+
+### Settings
+
+`settings(fields)` uses the same field types as protocols (`text`, `number`, `password`, `textarea`, `checkbox`,
+`select` with `options`). `default` values apply until an admin changes them, and `getSettings()` returns them merged.
 
 ### Protocols
 

@@ -2,7 +2,7 @@
 // Target credentials are injected here, server-side; the browser only ever sees
 // Guacamole drawing instructions. In public-computer mode clipboard is disabled.
 import net from 'node:net';
-import * as recorder from '../../server/recorder.js';
+import * as recorder from '../../server/record.js';
 import { reachable } from '../../server/probe.js';
 import crypto from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';

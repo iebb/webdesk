@@ -685,3 +685,10 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .palbtn kbd { margin-left: auto; }
 @media (max-width: 560px) { .pal-back { padding-top: 10px; } .pal-foot, .pal-kind { display: none; } .pal-item { padding: 11px 10px; } }
 @media (max-width: 960px) { .palbtn { display: none; } }
+
+/* ---- assistant subscriptions ---- */
+.sublabel { font-size: 12px; font-weight: 600; color: var(--ink2); margin: 4px 0 2px; }
+.subs .grow b { display: flex; gap: 8px; align-items: center; }
+.subs .grow b .chip { font-weight: 500; }
+.asst-more { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.asst-more summary { cursor: pointer; font-size: 13px; color: var(--ink2); }

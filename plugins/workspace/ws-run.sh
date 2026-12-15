@@ -4,6 +4,8 @@
 #   ws-run attach <workspace-id> <agent>      attach to (or start) the workspace's tmux session
 #   ws-run resize <workspace-id> <cols> <rows>
 #   ws-run stop <workspace-id>                 stop a running one-turn `run`
+#   ws-run status <workspace-id> <claude|codex>   is the CLI signed in here? prints signed-in|signed-out
+#   ws-run signout <workspace-id> <claude|codex>  forget the CLI login stored in this workspace
 #   ws-run run <workspace-id> <claude|codex> <prompt> [resume-id]   one non-interactive turn, JSON lines on stdout
 # Environment from the gateway: WEBDESK_MCP_URL, WEBDESK_MCP_TOKEN, ANTHROPIC_API_KEY, OPENAI_API_KEY, WEBDESK_WS_ROOT
 set -eu
@@ -18,6 +20,23 @@ if [ "$cmd" = stop ]; then
   pid="$(cat "$home/.webdesk-run.pid" 2>/dev/null || true)"
   case "$pid" in *[!0-9]*|"") exit 0;; esac
   kill -TERM "$pid" 2>/dev/null || true; rm -f "$home/.webdesk-run.pid"; exit 0
+fi
+# Subscription logins live in the workspace home (Claude Code: ~/.claude/.credentials.json or the
+# oauthAccount in ~/.claude.json; Codex: ~/.codex/auth.json). Only presence is reported, never content.
+if [ "$cmd" = status ] || [ "$cmd" = signout ]; then
+  case "${3:-}" in
+    claude) files="$home/.claude/.credentials.json" ;;
+    codex)  files="$home/.codex/auth.json" ;;
+    *) echo "bad agent" >&2; exit 2 ;;
+  esac
+  if [ "$cmd" = signout ]; then
+    rm -f "$files"
+    [ "$3" = claude ] && [ -f "$home/.claude.json" ] && command -v python3 >/dev/null 2>&1 && python3 -I -c 'import json,sys;p=sys.argv[1];d=json.load(open(p));d.pop("oauthAccount",None);json.dump(d,open(p,"w"))' "$home/.claude.json" 2>/dev/null
+    tmux kill-session -t "$sess-login" 2>/dev/null || true
+    echo signed-out; exit 0
+  fi
+  if [ -s "$files" ] || { [ "$3" = claude ] && grep -q '"oauthAccount"' "$home/.claude.json" 2>/dev/null; }; then echo signed-in; else echo signed-out; fi
+  exit 0
 fi
 if [ "$cmd" = resize ]; then
   tmux resize-window -t "$sess" -x "$3" -y "$4" 2>/dev/null || true
@@ -73,6 +92,10 @@ case "$agent" in
   claude)   run="claude --mcp-config $home/.webdesk-mcp.json" ;;
   codex)    run="codex" ;;
   opencode) run="opencode" ;;
+  # Sign-in sessions for the assistant: Claude Code asks to log in on first start (choose your
+  # Claude subscription); Codex uses the device-code flow, which works from a remote browser.
+  claude-login) run="claude" ;;
+  codex-login)  run="codex login --device-auth" ;;
   *)        run="${SHELL:-/bin/sh} -l" ;;
 esac
 first="$(printf '%s' "$run" | cut -d' ' -f1)"
@@ -82,6 +105,10 @@ if [ "$agent" != shell ] && ! command -v "$first" >/dev/null 2>&1; then
 fi
 # When the agent exits, keep a shell in the same session.
 inner="$run; echo; echo '[webdesk] agent exited — you are in a shell; type exit to end the session.'; exec ${SHELL:-/bin/sh} -l"
+case "$agent" in *-login)
+  inner="$run; echo; echo '[webdesk] Sign-in finished. You can close this tab and go back to Settings.'; exec ${SHELL:-/bin/sh} -l"
+  sess="$sess-login"; tmux kill-session -t "$sess" 2>/dev/null || true ;;
+esac
 if command -v tmux >/dev/null 2>&1; then
   set -- tmux new-session -A -s "$sess" -c "$home/project" "$inner"
 else

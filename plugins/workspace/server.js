@@ -27,6 +27,16 @@ let settings = () => ({});
 export const runAgent = (args, env) => run(args, env);
 /** Stop a one-turn run (the gateway cannot signal sudo'd processes directly). */
 export const stopAgent = (id) => { try { run(['stop', id], {}).on('error', () => {}); } catch {} };
+/** Is the agent CLI (claude|codex) signed in inside this workspace? Resolves 'signed-in' | 'signed-out'. */
+export function loginState(id, agent, action = 'status') {
+  return new Promise((resolve) => {
+    let out = '';
+    const p = run([action, String(id).replace(/[^A-Za-z0-9_-]/g, ''), agent], {});
+    p.stdout.on('data', (d) => { out += d; });
+    p.on('error', () => resolve('signed-out'));
+    p.on('close', () => resolve(out.includes('signed-in') ? 'signed-in' : 'signed-out'));
+  });
+}
 export const canUse = (role) => settings().adminsOnly === false || role === 'admin';
 
 function run(args, env) {
@@ -60,7 +70,7 @@ const adapter = {
   category: 'agent', monogram: 'AI',
   label: 'Agent workspace',
   description: 'Run Claude Code, Codex or OpenCode on the webdesk server, wired to your other connections.',
-  actions: { terminal: { viewer: 'terminal.js', label: 'Open', icon: 'agent' } },
+  actions: { terminal: { viewer: 'terminal.js', label: 'Open', icon: 'agent' }, login: { viewer: 'terminal.js', label: 'Sign in', icon: 'key' } },
   fields: [
     { key: 'agent', label: 'Agent', type: 'select', options: Object.entries(AGENTS).map(([value, label]) => ({ value, label })), default: 'claude' },
     { key: 'connections', label: 'Connections the agent may use (one name per line; blank = all of yours)', type: 'textarea' },
@@ -71,9 +81,9 @@ const adapter = {
   ],
   async listDevices(ctx) {
     const a = ctx.upstream.config.agent || 'claude';
-    return [{ id: 'main', name: `${AGENTS[a] || a} · ${ctx.upstream.name}`, platform: 'Agent', online: true }];
+    return [{ id: 'main', name: `${AGENTS[a] || a} · ${ctx.upstream.name}`, platform: 'Agent', online: true, actions: ['terminal', ...(['claude', 'codex'].includes(a) ? ['login'] : [])] }];
   },
-  async viewerConfig(ctx) { return { publicMode: ctx.session.publicMode }; },
+  async viewerConfig(ctx, deviceId, req, mode) { return { publicMode: ctx.session.publicMode, login: mode === 'login' }; },
   async wsSession(ctx, ws, { query }) {
     const send = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
     if (settings().adminsOnly !== false && ctx.session.role !== 'admin') { send({ t: 'error', message: 'Agent workspaces are limited to admins on this gateway.' }); return ws.close(1000); }
@@ -86,8 +96,11 @@ const adapter = {
       WEBDESK_MCP_URL: `http://127.0.0.1:${PORT}/mcp`, WEBDESK_MCP_TOKEN: tok.token,
       ...(sec.anthropicKey ? { ANTHROPIC_API_KEY: sec.anthropicKey } : {}), ...(sec.openaiKey ? { OPENAI_API_KEY: sec.openaiKey } : {}),
     };
-    const agentName = ctx.upstream.config.agent || 'claude';
-    const need = addons.forAgent(agentName);
+    const base = ctx.upstream.config.agent || 'claude';
+    // ?login=1: a sign-in session for the CLI (Claude subscription / ChatGPT for Codex).
+    const login = query.get('login') === '1' && ['claude', 'codex'].includes(base);
+    const agentName = login ? base + '-login' : base;
+    const need = addons.forAgent(base);
     if (need && !addons.installed(need)) {
       send({ t: 'ready', connections: tok.count });
       const say = (d) => ws.readyState === 1 && ws.send(Buffer.from(String(d).replace(/\r?\n/g, '\r\n')), { binary: true });

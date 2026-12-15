@@ -16,7 +16,7 @@ export async function mount(container, { wsUrl, viewerConfig, device, onStatus, 
   });
   onStatus('');
   term.setStatus(t('workspace.starting'));
-  ws = new WebSocket(`${wsUrl}?cols=${term.cols}&rows=${term.rows}`);
+  ws = new WebSocket(`${wsUrl}?cols=${term.cols}&rows=${term.rows}${viewerConfig.login ? '&login=1' : ''}`);
   keepAlive(ws);
   ws.binaryType = 'arraybuffer';
   ws.onmessage = (e) => {

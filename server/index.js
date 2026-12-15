@@ -190,6 +190,16 @@ async function api(req, res, url, s) {
     }
   }
   // In-app assistant: status for everyone, settings for admins.
+  if (parts[0] === 'assistant' && parts[1] === 'subscription') {
+    const role = Users.isAdmin(rec) ? 'admin' : 'user';
+    if (m === 'GET') return json(res, 200, await assistant.subscriptionStatus(s.user, role));
+    if (m === 'POST') {
+      if (s.publicMode) return json(res, 403, { error: 'Sign in with your subscription on your own device, not a shared computer.' });
+      const b = await readJson(req, 1024), agent = String(b.agent || '');
+      if (b.action === 'signout') return json(res, 200, await assistant.signOutSubscription(s.user, role, agent));
+      return json(res, 200, await assistant.useSubscription(s.user, role, agent));
+    }
+  }
   if (parts[0] === 'assistant' && parts[1] === 'me') {
     if (m === 'PUT') { if (s.publicMode) return json(res, 403, { error: 'Set up your own assistant credentials on your own device, not a shared computer.' }); await assistant.saveUserConfig(s.user, await readJson(req, 8192)); }
     return json(res, 200, assistant.publicUser(s.user));

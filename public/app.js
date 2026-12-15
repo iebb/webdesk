@@ -987,7 +987,11 @@ async function loadAsst() {
   const modelBox = h('label', { class: 'field' }, t('asst.model'), h('input', { name: 'model', value: a.model, placeholder: 'claude-opus-5-5', autocomplete: 'off', spellcheck: 'false' }));
   const sync = () => { keyBox.hidden = sel.value !== 'apikey'; cliBox.hidden = !sel.value.endsWith('-cli'); modelBox.hidden = sel.value.endsWith('-cli'); };
   sel.addEventListener('change', sync); sync();
+  const subs = h('div', { class: 'subs' }, h('div', { class: 'skeleton', style: 'height:96px' }));
+  loadSubs(subs);
   card.replaceChildren(h('h3', {}, t('asst.title')), h('p', { class: 'desc' }, t('asst.desc')),
+    h('div', { class: 'sublabel' }, t('sub.title')), subs,
+    h('details', { class: 'asst-more', open: !['claude-cli', 'codex-cli'].includes(a.provider) && a.provider !== 'gateway' }, h('summary', {}, t('sub.other')),
     h('form', { autocomplete: 'off', onsubmit: async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
       try {
@@ -997,7 +1001,45 @@ async function loadAsst() {
     } },
       h('label', { class: 'field' }, t('asst.provider'), sel), keyBox, cliBox, modelBox,
       h('button', { class: 'btn primary sm', type: 'submit', disabled: state.me.publicMode, title: state.me.publicMode ? t('asst.shared') : '' }, t('common.save')),
-      state.me.publicMode && h('p', { class: 'muted small' }, t('asst.shared'))));
+      state.me.publicMode && h('p', { class: 'muted small' }, t('asst.shared')))));
+}
+// Subscriptions: the chat runs Claude Code (Claude Pro/Max) or Codex (ChatGPT) signed in with the
+// user's own account, in a private workspace the gateway creates for it.
+async function loadSubs(box) {
+  let st; try { st = await api('assistant/subscription'); } catch (e) { box.replaceChildren(h('p', { class: 'muted small' }, e.message)); return; }
+  if (st.unavailable) { box.replaceChildren(h('p', { class: 'muted small' }, st.unavailable)); return; }
+  const shared = state.me.publicMode;
+  const act = async (agent, action) => {
+    try {
+      const r = await api('assistant/subscription', { method: 'POST', body: { agent, action } });
+      state.assistant = await api('assistant'); chat.ws?.close();
+      return r;
+    } catch (e) { toast(e.message, true); return null; }
+  };
+  const signIn = async (agent) => {
+    const r = await act(agent, 'use'); if (!r) return;
+    await loadUpstreams();
+    const u = state.upstreams.find((x) => x.id === r.workspace.id);
+    if (!u) return toast(t('sub.notFound'), true);
+    toast(t('sub.followSteps'));
+    openSession(u, { id: 'main', name: r.workspace.name }, 'login');
+  };
+  const row = (agent, title, plan) => {
+    const s = st[agent];
+    const chip = s.active && s.signedIn ? h('span', { class: 'chip ok' }, t('sub.inUse')) : s.signedIn ? h('span', { class: 'chip' }, t('sub.signedIn')) : h('span', { class: 'chip' }, t('sub.notSignedIn'));
+    return h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon('agent')),
+      h('div', { class: 'grow' }, h('b', {}, title, ' ', chip), h('span', {}, plan)),
+      !shared && h('div', { class: 'acts' },
+        !s.signedIn && h('button', { class: 'btn sm primary', onclick: () => signIn(agent) }, t('sub.signIn')),
+        s.signedIn && !s.active && h('button', { class: 'btn sm primary', onclick: async () => { if (await act(agent, 'use')) { toast(t('sub.nowUsing', { name: title })); renderShell(); loadSecurity(); } } }, t('sub.use')),
+        s.signedIn && h('button', { class: 'btn sm', onclick: () => signIn(agent) }, t('sub.reSignIn')),
+        s.signedIn && h('button', { class: 'btn sm danger', onclick: async () => { if (confirm(t('sub.signOutConfirm', { name: title })) && await act(agent, 'signout')) { renderShell(); loadSecurity(); } } }, t('sub.signOut'))));
+  };
+  box.replaceChildren(
+    row('claude', 'Claude', t('sub.claudePlan')),
+    row('codex', 'ChatGPT · Codex', t('sub.codexPlan')),
+    h('div', { class: 'row' }, h('p', { class: 'muted small', style: 'margin:0;flex:1' }, shared ? t('asst.shared') : t('sub.hint')),
+      h('button', { class: 'btn sm ghost', onclick: () => loadSubs(box) }, icon('refresh'), t('sub.check'))));
 }
 
 async function loadAgents() {

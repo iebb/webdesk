@@ -94,6 +94,45 @@ export function publicUser(user) {
   return { provider: u.provider, model: u.model, baseURL: u.baseURL, workspace: u.workspace, keySet: !!u.key, gatewayAvailable: config().enabled,
     workspaces: Upstreams.listFor(user).filter((x) => x.kind === 'workspace' && x.owner === user).map((x) => ({ id: x.id, name: x.name })) };
 }
+// ---------- subscriptions (Claude Pro/Max through Claude Code, ChatGPT through Codex) ----------
+// The chat runs the official CLI in a private agent workspace that belongs to the user, signed in
+// with their own account. webdesk never sees or stores the subscription credentials: they stay in
+// that workspace's home, readable only by its sandbox user.
+const SUB_AGENTS = { claude: 'claude-cli', codex: 'codex-cli' };
+const subWorkspace = (user, agent) => Upstreams.listFor(user).find((x) => x.kind === 'workspace' && x.owner === user && x.config?.assistantFor === agent);
+async function workspaceModule(role) {
+  const wmod = await import('../plugins/workspace/server.js');
+  if (!wmod.canUse(role)) throw Object.assign(new Error('Agent workspaces are limited to admins on this gateway, so subscriptions cannot be used. Ask an admin to allow workspaces for everyone.'), { status: 403 });
+  return wmod;
+}
+/** { claude: {workspace, signedIn, active}, codex: {...} } */
+export async function subscriptionStatus(user, role) {
+  const u = userConfig(user), out = {};
+  let wmod = null; try { wmod = await workspaceModule(role); } catch (e) { return { unavailable: e.message }; }
+  for (const agent of Object.keys(SUB_AGENTS)) {
+    const w = subWorkspace(user, agent);
+    out[agent] = { workspace: w ? { id: w.id, name: w.name } : null, signedIn: w ? (await wmod.loginState(w.id, agent)) === 'signed-in' : false, active: !!w && u.provider === SUB_AGENTS[agent] && u.workspace === w.id };
+  }
+  return out;
+}
+/** Make sure the user has a sign-in workspace for `agent`, and use it for chat. */
+export async function useSubscription(user, role, agent) {
+  if (!SUB_AGENTS[agent]) throw Object.assign(new Error('Unknown subscription'), { status: 400 });
+  await workspaceModule(role);
+  let w = subWorkspace(user, agent);
+  if (!w) w = Upstreams.create(user, 'workspace', agent === 'claude' ? 'Assistant · Claude' : 'Assistant · ChatGPT', { agent, connections: '', allowExec: true, allowFiles: true, assistantFor: agent }, {});
+  Users.update(user, (r) => { const cur = r.assistant || {}; r.assistant = { ...cur, provider: SUB_AGENTS[agent], workspace: w.id }; });
+  return { workspace: { id: w.id, name: w.name } };
+}
+export async function signOutSubscription(user, role, agent) {
+  const wmod = await workspaceModule(role);
+  const w = subWorkspace(user, agent);
+  if (w) await wmod.loginState(w.id, agent, 'signout');
+  const u = userConfig(user);
+  if (w && u.provider === SUB_AGENTS[agent] && u.workspace === w.id) Users.update(user, (r) => { r.assistant = { ...(r.assistant || {}), provider: 'gateway' }; });
+  return { ok: true };
+}
+
 /** What this user's chat runs on, or { error }. */
 export function resolve(user) {
   const g = config(), u = userConfig(user);
@@ -102,7 +141,7 @@ export function resolve(user) {
     return { kind: 'api', key: u.key, baseURL: u.baseURL, model: u.model || g.model, effort: g.effort, own: true };
   }
   if (u.provider === 'claude-cli' || u.provider === 'codex-cli') {
-    if (!u.workspace) return { error: 'Pick the agent workspace where you signed in to the CLI.' };
+    if (!u.workspace) return { error: 'Sign in with your subscription under Settings → Assistant & agents.' };
     return { kind: 'cli', agent: u.provider === 'claude-cli' ? 'claude' : 'codex', workspace: u.workspace, own: true };
   }
   if (!g.enabled) return { error: g.configured ? 'The assistant is turned off on this gateway. You can use your own API key or Claude/Codex login under Sign-in & security.' : 'No gateway key is set. Use your own API key or Claude/Codex login under Sign-in & security, or ask an admin to add one.' };
@@ -261,7 +300,7 @@ async function turnCli(ws, s, st, text, scope, send, r) {
   const addons = await import('./addons.js');
   const need = addons.forAgent(r.agent);
   if (!addons.installed(need)) { send({ t: 'notice', message: `Downloading ${addons.CATALOG[need].label} (first use only)…` }); await addons.ensure(need); }
-  if (!wmod.canUse(Users.get(s.user)?.role === 'user' ? 'user' : 'admin')) throw new Error('Agent workspaces are limited to admins on this gateway.');
+  if (!wmod.canUse(Users.isAdmin(Users.get(s.user)) ? 'admin' : 'user')) throw new Error('Agent workspaces are limited to admins on this gateway.');
   // A one-turn MCP token, scoped like the API path, with chat approval for exec/file tools.
   const mine = Upstreams.listFor(s.user).filter((u) => u.kind !== 'workspace').map((u) => u.id);
   const conns = Array.isArray(scope.connections) ? scope.connections.filter((id) => mine.includes(id)) : mine;
@@ -304,7 +343,7 @@ async function turnCli(ws, s, st, text, scope, send, r) {
   }
   if (failed) {
     const login = /log ?in|auth|unauthori|credential|api key|not signed/i.test(failed);
-    send({ t: 'error', message: login ? `${r.agent === 'claude' ? 'Claude Code' : 'Codex'} is not signed in. Open the workspace “${wsUp.name}”, run ${r.agent === 'claude' ? '`claude` and /login' : '`codex login`'}, then try again.` : failed.slice(0, 400) });
+    send({ t: 'error', message: login ? `${r.agent === 'claude' ? 'Claude Code' : 'Codex'} is not signed in. Sign in under Settings → Assistant & agents (${r.agent === 'claude' ? 'Claude subscription' : 'ChatGPT subscription'}), then try again.` : failed.slice(0, 400) });
   }
   send({ t: 'done', stop: failed ? 'error' : 'end_turn' });
 }

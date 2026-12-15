@@ -13,12 +13,13 @@ const el = (tag, props = {}, ...kids) => {
 };
 const READ_START = /^\s*(select|show|describe|desc|explain|with|values|table|pragma)\b/i;
 const MONGO_READ = /^\s*\{\s*"(find|aggregate|count|countDocuments|distinct|listCollections|listIndexes|collStats|dbStats|explain|ping)"/;
+const REDIS_READ = /^\s*(get|mget|getrange|strlen|exists|type|ttl|pttl|h(get|mget|getall|keys|vals|len|exists|strlen|scan)|l(range|len|index|pos)|s(members|card|ismember|scan|randmember)|z(range|revrange|rangebyscore|card|count|score|rank|revrank|scan)|x(range|revrange|len|info)|scan|dbsize|info|ping|time|memory|object)\b/i;
 const quoteIdent = (kind, n) => (kind === 'mysql' ? '`' + n.replace(/`/g, '``') + '`' : '"' + n.replace(/"/g, '""') + '"');
 
 export async function mount(container, { upstream, viewerConfig: cfg, onStatus, onClose }) {
   onStatus?.('');
   if (!document.querySelector('link[data-dbconsole]')) document.head.append(el('link', { rel: 'stylesheet', href: '/plugins/databases/console.css', dataset: { dbconsole: '1' } }));
-  const kind = cfg.kind, mongo = kind === 'mongodb';
+  const kind = cfg.kind, mongo = kind === 'mongodb', redis = kind === 'redis';
   const call = async (name, body = {}) => {
     const r = await fetch(`/api/upstreams/${encodeURIComponent(upstream.id)}/x/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': cfg.csrf }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
@@ -33,7 +34,7 @@ export async function mount(container, { upstream, viewerConfig: cfg, onStatus, 
   const filter = el('input', { type: 'search', className: 'dbc-filter', placeholder: t('databases.filter'), oninput: () => drawSchema() });
   const tree = el('div', { className: 'dbc-tree' }, el('div', { className: 'dbc-muted' }, t('databases.loading')));
   const side = el('aside', { className: 'dbc-side' }, el('div', { className: 'dbc-sidehead' }, el('b', { textContent: t('databases.schema') }), el('button', { type: 'button', className: 'btn sm ghost', textContent: '↻', title: 'Refresh', onclick: () => loadSchema() })), filter, tree);
-  const editor = el('textarea', { className: 'dbc-editor', spellcheck: false, placeholder: mongo ? t('databases.phMongo') : t('databases.phSql'), value: history()[0] || '' });
+  const editor = el('textarea', { className: 'dbc-editor', spellcheck: false, placeholder: mongo ? t('databases.phMongo') : redis ? t('databases.phRedis') : t('databases.phSql'), value: history()[0] || '' });
   editor.setAttribute('autocapitalize', 'off'); editor.setAttribute('autocomplete', 'off');
   const writeBox = el('input', { type: 'checkbox', disabled: !cfg.canWrite });
   const runBtn = el('button', { type: 'button', className: 'btn sm primary', textContent: t('databases.run'), title: t('databases.runHint'), onclick: () => runQuery() });
@@ -46,7 +47,7 @@ export async function mount(container, { upstream, viewerConfig: cfg, onStatus, 
     el('div', { className: 'fb-tools' }, runBtn), histSel,
     cfg.canWrite ? el('label', { className: 'dbc-write' }, writeBox, t('databases.allowChanges')) : el('span', { className: 'dbc-ro', title: t('databases.readOnlyHint'), textContent: t('databases.readOnly') }),
     info, viewSel);
-  const help = mongo ? el('div', { className: 'dbc-help', textContent: t('databases.mongoHelp') }) : null;
+  const help = mongo || redis ? el('div', { className: 'dbc-help', textContent: t(mongo ? 'databases.mongoHelp' : 'databases.redisHelp') }) : null;
   const results = el('div', { className: 'dbc-results' }, el('div', { className: 'dbc-muted dbc-pad', textContent: t('databases.empty') }));
   const main = el('section', { className: 'dbc-main' }, editor, help, bar, results);
   const root = el('div', { className: 'dbc' }, side, main);
@@ -66,11 +67,11 @@ export async function mount(container, { upstream, viewerConfig: cfg, onStatus, 
       ...(schema.databases?.length ? [el('div', { className: 'dbc-muted', textContent: schema.databases.join(', ') })] : []),
       ...items.map((x) => {
         const open = () => {
-          editor.value = mongo ? JSON.stringify({ find: x.name, filter: {}, limit: 100 }, null, 2) : `SELECT * FROM ${quoteIdent(kind, x.name)} LIMIT 100`;
+          editor.value = x.open || (mongo ? JSON.stringify({ find: x.name, filter: {}, limit: 100 }, null, 2) : `SELECT * FROM ${quoteIdent(kind, x.name)} LIMIT 100`);
           runQuery();
         };
         return el('details', { className: 'dbc-item' },
-          el('summary', {}, el('span', { className: 'dbc-name', textContent: x.name, title: x.name }), x.type === 'view' ? el('span', { className: 'dbc-tag', textContent: 'view' }) : null,
+          el('summary', {}, el('span', { className: 'dbc-name', textContent: x.name, title: x.name }), x.type === 'view' || redis ? el('span', { className: 'dbc-tag', textContent: x.type }) : null,
             x.count != null ? el('span', { className: 'dbc-count', textContent: Number(x.count).toLocaleString() }) : null,
             el('button', { type: 'button', className: 'dbc-open', textContent: '▶', title: t('databases.run'), onclick: (e) => { e.preventDefault(); open(); } })),
           el('div', { className: 'dbc-cols' }, (x.columns || []).map((c) => el('div', { className: 'dbc-col', title: c.type, onclick: () => insert(mongo ? `"${c.name}"` : quoteIdent(kind, c.name)) },
@@ -86,7 +87,7 @@ export async function mount(container, { upstream, viewerConfig: cfg, onStatus, 
     const query = (editor.selectionStart !== editor.selectionEnd ? editor.value.slice(editor.selectionStart, editor.selectionEnd) : editor.value).trim();
     if (!query) return;
     const write = writeBox.checked;
-    const isRead = mongo ? MONGO_READ.test(query) : READ_START.test(query.replace(/^(\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)+/, ''));
+    const isRead = redis ? query.split('\n').every((l) => !l.trim() || REDIS_READ.test(l)) : mongo ? MONGO_READ.test(query) : READ_START.test(query.replace(/^(\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)+/, ''));
     if (write && !isRead && !confirm(t('databases.confirmWrite'))) return;
     busy = true; runBtn.disabled = true; info.textContent = t('databases.loading'); info.className = 'dbc-info';
     try {

@@ -1,6 +1,8 @@
 // Strings for the database console, registered as the "databases" namespace. Pure data.
 export default {
   "en": {
+    "phRedis": "GET user:1",
+    "redisHelp": "One Redis command per line, as in redis-cli: GET, HGETALL, LRANGE k 0 99, ZRANGE z 0 9 WITHSCORES, SCAN 0 MATCH user:* COUNT 100, INFO. KEYS and admin commands are not available.",
     "schema": "Schema",
     "filter": "Filter tables",
     "run": "Run",
@@ -26,6 +28,8 @@ export default {
     "mongoHelp": "Write a MongoDB command as JSON: find, aggregate, count, distinct, listIndexes… With changes allowed: insert, update, delete, createIndexes.",
   },
   "zh-CN": {
+    "phRedis": "GET user:1",
+    "redisHelp": "每行一条 Redis 命令，写法同 redis-cli：GET、HGETALL、LRANGE k 0 99、ZRANGE z 0 9 WITHSCORES、SCAN 0 MATCH user:* COUNT 100、INFO。不支持 KEYS 和管理命令。",
     "schema": "结构",
     "filter": "筛选表",
     "run": "运行",
@@ -51,6 +55,8 @@ export default {
     "mongoHelp": "用 JSON 写 MongoDB 命令：find、aggregate、count、distinct、listIndexes… 允许修改时还可以用 insert、update、delete、createIndexes。",
   },
   "zh-TW": {
+    "phRedis": "GET user:1",
+    "redisHelp": "每行一條 Redis 命令，寫法同 redis-cli：GET、HGETALL、LRANGE k 0 99、ZRANGE z 0 9 WITHSCORES、SCAN 0 MATCH user:* COUNT 100、INFO。不支援 KEYS 和管理命令。",
     "schema": "結構",
     "filter": "篩選資料表",
     "run": "執行",
@@ -76,6 +82,8 @@ export default {
     "mongoHelp": "用 JSON 撰寫 MongoDB 命令：find、aggregate、count、distinct、listIndexes… 允許修改時還可以用 insert、update、delete、createIndexes。",
   },
   "ja": {
+    "phRedis": "GET user:1",
+    "redisHelp": "1 行に 1 つの Redis コマンドを redis-cli と同じように書きます：GET、HGETALL、LRANGE k 0 99、ZRANGE z 0 9 WITHSCORES、SCAN 0 MATCH user:* COUNT 100、INFO。KEYS と管理コマンドは使えません。",
     "schema": "スキーマ",
     "filter": "テーブルを絞り込む",
     "run": "実行",
@@ -101,6 +109,8 @@ export default {
     "mongoHelp": "MongoDB のコマンドを JSON で書きます：find、aggregate、count、distinct、listIndexes… 変更を許可すると insert、update、delete、createIndexes も使えます。",
   },
   "ko": {
+    "phRedis": "GET user:1",
+    "redisHelp": "한 줄에 Redis 명령 하나를 redis-cli처럼 씁니다: GET, HGETALL, LRANGE k 0 99, ZRANGE z 0 9 WITHSCORES, SCAN 0 MATCH user:* COUNT 100, INFO. KEYS와 관리 명령은 쓸 수 없습니다.",
     "schema": "스키마",
     "filter": "테이블 필터",
     "run": "실행",
@@ -126,6 +136,8 @@ export default {
     "mongoHelp": "MongoDB 명령을 JSON으로 작성합니다: find, aggregate, count, distinct, listIndexes… 변경이 허용되면 insert, update, delete, createIndexes도 쓸 수 있습니다.",
   },
   "es": {
+    "phRedis": "GET user:1",
+    "redisHelp": "Un comando de Redis por línea, como en redis-cli: GET, HGETALL, LRANGE k 0 99, ZRANGE z 0 9 WITHSCORES, SCAN 0 MATCH user:* COUNT 100, INFO. KEYS y los comandos de administración no están disponibles.",
     "schema": "Esquema",
     "filter": "Filtrar tablas",
     "run": "Ejecutar",

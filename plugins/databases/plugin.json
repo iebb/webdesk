@@ -2,7 +2,7 @@
   "id": "databases",
   "name": "Databases",
   "version": "1.0.0",
-  "description": "MySQL/MariaDB, MongoDB and SQLite (on an SSH host): a query console with a schema browser, and read-only-by-default agent tools.",
+  "description": "MySQL/MariaDB, PostgreSQL, MongoDB, Redis and SQLite (on an SSH host): a query console with a schema browser, and read-only-by-default agent tools.",
   "server": "server/index.js",
   "license": "MIT"
 }

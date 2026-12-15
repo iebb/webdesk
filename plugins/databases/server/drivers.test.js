@@ -83,3 +83,54 @@ test('mongodb: schema, find/aggregate, read-only allowlist, writes', { skip: !mo
   assert.equal(many.rows.length, 1); assert.equal(many.truncated, true);
   await DRIVERS.mongodb.query(conn, '{"drop": "users"}', { write: true });
 });
+
+test('redis command parsing and the read-only allowlist', async () => {
+  const { redisTokens, redisCommands } = await import('./drivers.js');
+  assert.deepEqual(redisTokens(`SET "a b" 'c d' "x\\"y\\n"`), ['SET', 'a b', 'c d', 'x"y\n']);
+  assert.deepEqual(redisTokens('GET ""'), ['GET', '']);
+  assert.throws(() => redisTokens('GET "a'), /quote/);
+  assert.doesNotThrow(() => redisCommands('GET a\n# note\nHGETALL h\nMEMORY USAGE k', false));
+  for (const [cmd, why] of [['SET a 1', /changes data/], ['KEYS *', /SCAN/], ['FLUSHALL', /not available/], ['CONFIG GET *', /not available/], ['EVAL "return 1" 0', /not available/], ['MEMORY PURGE', /read-only/]])
+    assert.throws(() => redisCommands(cmd, false), why, cmd);
+  assert.throws(() => redisCommands('FLUSHDB', true), /not available/, 'admin commands stay blocked with changes allowed');
+  assert.doesNotThrow(() => redisCommands('SET a 1\nEXPIRE a 60', true));
+});
+
+const pgUrl = process.env.WEBDESK_TEST_PG?.split(':');
+test('postgres: schema, rows, read-only transaction, writes', { skip: !pgUrl && 'WEBDESK_TEST_PG not set' }, async () => {
+  const conn = { config: { host: pgUrl[0], port: pgUrl[1], username: pgUrl[2], database: pgUrl[4] }, secrets: { password: pgUrl[3] } };
+  await DRIVERS.postgres.query(conn, 'DROP TABLE IF EXISTS items; DROP SCHEMA IF EXISTS app CASCADE', { write: true });
+  await DRIVERS.postgres.query(conn, "CREATE TABLE items (id serial PRIMARY KEY, name text, price numeric(8,2), meta jsonb, made timestamp); CREATE SCHEMA app; CREATE TABLE app.logs (id bigint)", { write: true });
+  const ins = await DRIVERS.postgres.query(conn, `INSERT INTO items (name, price, meta, made) VALUES ('pen', 1.50, '{"c":"blue"}', '2026-12-15 10:00:00'), ('中文', NULL, NULL, NULL)`, { write: true });
+  assert.equal(ins.affected, 2);
+  const s = await DRIVERS.postgres.schema(conn);
+  const it = s.items.find((x) => x.name === 'items');
+  assert.ok(it && it.columns.find((c) => c.name === 'id').key === 'PRI' && it.open.includes('"items"'));
+  assert.ok(s.items.some((x) => x.name === 'app.logs' && x.open.includes('"app"."logs"')));
+  const r = await DRIVERS.postgres.query(conn, 'SELECT id, name, price, meta, made FROM items ORDER BY id');
+  assert.deepEqual(r.rows[0], [1, 'pen', '1.50', '{"c":"blue"}', '2026-12-15 10:00:00']);
+  assert.equal(r.rows[1][1], '中文');
+  await assert.rejects(DRIVERS.postgres.query(conn, 'DELETE FROM items'), /Only reading/);
+  await assert.rejects(DRIVERS.postgres.query(conn, 'WITH d AS (DELETE FROM items RETURNING *) SELECT * FROM d'), /Read-only/, 'the read-only transaction refuses it');
+  assert.equal((await DRIVERS.postgres.query(conn, 'SELECT count(*) FROM items')).rows[0][0], '2');
+  await assert.rejects(DRIVERS.postgres.query({ ...conn, secrets: { password: 'wrong' } }, 'SELECT 1'), /refused/);
+  await DRIVERS.postgres.query(conn, 'DROP TABLE items; DROP SCHEMA app CASCADE', { write: true });
+});
+
+const redisUrl = process.env.WEBDESK_TEST_REDIS;
+test('redis: keys, typed reads, read-only, writes', { skip: !redisUrl && 'WEBDESK_TEST_REDIS not set' }, async () => {
+  const conn = { config: { db: 0 }, secrets: { url: redisUrl } };
+  await DRIVERS.redis.query(conn, 'DEL wd:s wd:h wd:z wd:l\nSET wd:s "hello world"\nHSET wd:h a 1 b 2\nZADD wd:z 1 x 2 y\nRPUSH wd:l p q r', { write: true });
+  const s = await DRIVERS.redis.schema(conn);
+  const byName = Object.fromEntries(s.items.map((x) => [x.name, x]));
+  assert.equal(byName['wd:h'].type, 'hash'); assert.equal(byName['wd:h'].open, 'HGETALL wd:h'); assert.equal(byName['wd:z'].open, 'ZRANGE wd:z 0 99 WITHSCORES');
+  assert.deepEqual((await DRIVERS.redis.query(conn, 'GET wd:s')).rows, [['hello world']]);
+  const h = await DRIVERS.redis.query(conn, 'HGETALL wd:h'); assert.deepEqual(h.columns, ['field', 'value']); assert.deepEqual(h.rows, [['a', '1'], ['b', '2']]);
+  assert.deepEqual((await DRIVERS.redis.query(conn, 'ZRANGE wd:z 0 -1 WITHSCORES')).rows, [['x', '1'], ['y', '2']]);
+  assert.deepEqual((await DRIVERS.redis.query(conn, 'LRANGE wd:l 0 -1', { limit: 2 })).rows, [[1, 'p'], [2, 'q']]);
+  const sc = await DRIVERS.redis.query(conn, 'SCAN 0 MATCH wd:* COUNT 100'); assert.equal(sc.columns[0], 'key'); assert.ok(sc.rows.length >= 1);
+  const multi = await DRIVERS.redis.query(conn, 'GET wd:s\nTTL wd:s'); assert.deepEqual(multi.columns, ['command', 'result']); assert.equal(multi.rows[1][1], -1);
+  await assert.rejects(DRIVERS.redis.query(conn, 'DEL wd:s'), /changes data/);
+  await assert.rejects(DRIVERS.redis.query({ ...conn, secrets: { url: redisUrl.replace(/:[^:@]*@/, ':wrong@') } }, 'PING'), /refused/);
+  const d = await DRIVERS.redis.query(conn, 'DEL wd:s wd:h wd:z wd:l', { write: true }); assert.equal(d.affected, 4);
+});

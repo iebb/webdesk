@@ -653,3 +653,13 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .fb-mi:hover, .fb-mi:focus { background: var(--panel2); outline: none; }
 .fb-mi.danger { color: var(--danger); }
 @media (pointer: coarse) { .fb-mi { padding: 11px 12px; } }
+
+/* ---- file browser selection ---- */
+.fb-check { width: 15px; height: 15px; margin: 0; flex: none; accent-color: var(--accent); cursor: pointer; }
+.fb-head .fb-name button { border: 0; background: none; color: var(--muted); padding: 0; font: inherit; cursor: pointer; text-align: left; } .fb-head .fb-name button.on { color: var(--ink); }
+.fb-row.sel, .fb-row.sel:hover { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.fb-sel { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); font-size: 13px; }
+.fb-sel[hidden] { display: none; }
+.fb-selcount { flex: 1; font-weight: 600; }
+.fb-sel .btn.danger { color: var(--danger); }
+@media (pointer: fine) { .fb-row:not(.sel):not(:hover):not(:focus-within) .fb-check:not(:checked) { opacity: .35; } }

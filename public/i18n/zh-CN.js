@@ -548,4 +548,5 @@ export default {
   'sec.extDesc': "使用公司代理已验证的身份登录（例如 Cloudflare Access）。在这里关联一次即可；它不会自行创建账户。",
   'sec.extLink': "关联",
   'org.database': "数据库",
+  'dev.badList': "此连接返回了无法识别的设备列表。",
 };

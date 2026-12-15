@@ -416,7 +416,7 @@ function renderDevices() {
       items.push({ u, d, key: orgKey(u, d) });
     }
   }
-  items.sort((a, b) => (b.d.online === true) - (a.d.online === true) || a.d.name.localeCompare(b.d.name));
+  items.sort((a, b) => (b.d.online === true) - (a.d.online === true) || String(a.d.name ?? '').localeCompare(String(b.d.name ?? '')));
   const folders = state.org.folders;
   const ids = new Set(folders.map((f) => f.id));
   if (state.folder && !ids.has(state.folder)) state.folder = null;
@@ -493,7 +493,12 @@ async function loadUpstreams() {
   for (const id of [...state.devices.keys()]) if (!state.upstreams.some((u) => u.id === id)) state.devices.delete(id);
   refreshLists();
   await Promise.all(state.upstreams.filter((u) => u.available && u.signedIn !== false).map(async (u) => {
-    try { state.devices.set(u.id, await api(`upstreams/${u.id}/devices`, { bg: true })); } catch (e) { state.devices.set(u.id, e); }
+    // Every device gets a string id and name, whatever the plugin returned (sorting, search and cards rely on it).
+    try {
+      const list = await api(`upstreams/${u.id}/devices`, { bg: true });
+      if (!Array.isArray(list)) throw new Error(t('dev.badList'));
+      state.devices.set(u.id, list.filter((d) => d && typeof d === 'object').map((d) => ({ ...d, id: String(d.id ?? ''), name: String(d.name || d.id || u.name || '—') })));
+    } catch (e) { state.devices.set(u.id, e); }
     refreshLists();
   }));
 }

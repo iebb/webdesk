@@ -61,7 +61,7 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
     crumbsOf(cwd).forEach((c, i) => { if (i) crumbs.append(el('span', { textContent: '›' })); crumbs.append(el('button', { type: 'button', textContent: c.label, onclick: () => go(c.path) })); });
     crumbs.scrollLeft = crumbs.scrollWidth;
     const shown = entries.filter((x) => showHidden || !x.name.startsWith('.'))
-      .sort((a, b) => (b.dir - a.dir) || (sortBy === 'mtime' ? b.mtime - a.mtime : sortBy === 'size' ? b.size - a.size : a.name.localeCompare(b.name, undefined, { numeric: true })));
+      .sort((a, b) => (b.dir - a.dir) || (sortBy === 'mtime' ? b.mtime - a.mtime : sortBy === 'size' ? b.size - a.size : String(a.name ?? '').localeCompare(String(b.name ?? ''), undefined, { numeric: true })));
     shownNow = shown;
     for (const k of [...selected.keys()]) if (!shown.some((x) => (x.path || join(cwd, x.name)) === k)) selected.delete(k);
     const all = shown.length > 0 && shown.every((x) => selected.has(x.path || join(cwd, x.name)));

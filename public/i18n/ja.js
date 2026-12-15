@@ -548,4 +548,5 @@ export default {
   'sec.extDesc': "会社のプロキシが確認済みの ID（例：Cloudflare Access）でサインインします。ここで一度リンクしてください。アカウントが自動で作られることはありません。",
   'sec.extLink': "リンク",
   'org.database': "データベース",
+  'dev.badList': "この接続から予期しないデバイス一覧が返されました。",
 };

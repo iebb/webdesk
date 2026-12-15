@@ -568,4 +568,5 @@ export default {
   'sec.extDesc': "Entra con una identidad que el proxy de tu empresa ya verificó (por ejemplo Cloudflare Access). Vincúlala aquí una vez; nunca crea cuentas por sí sola.",
   'sec.extLink': "Vincular",
   'org.database': "Bases de datos",
+  'dev.badList': "Esta conexión devolvió una lista de dispositivos inesperada.",
 };

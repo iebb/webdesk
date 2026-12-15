@@ -56,7 +56,11 @@ const P = {
   phone: 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2',
   google: 'M21 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.1a4.4 4.4 0 0 1-1.9 2.9v2.4h3.1c1.8-1.7 2.7-4.1 2.7-7.1zM12 21c2.6 0 4.7-.9 6.3-2.3l-3.1-2.4c-.9.6-2 .9-3.2.9-2.5 0-4.6-1.7-5.3-3.9H3.5v2.5A9.5 9.5 0 0 0 12 21zM6.7 13.3a5.7 5.7 0 0 1 0-3.6V7.2H3.5a9.5 9.5 0 0 0 0 8.6zM12 6.8c1.4 0 2.6.5 3.6 1.4l2.7-2.7A9.5 9.5 0 0 0 3.5 7.2l3.2 2.5C7.4 8.5 9.5 6.8 12 6.8z',
 };
-const icon = (name, attrs = {}) => h('svg', { viewBox: '0 0 24 24', fill: name === 'google' || name === 'play' ? 'currentColor' : 'none', stroke: name === 'google' || name === 'play' ? 'none' : 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', ...attrs }, h('path', { d: P[name] }));
+// icon(name): a built-in icon, or SVG path data from a plugin (24×24, stroked).
+const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]{4,4000}$/;
+const icon = (name, attrs = {}) => h('svg', { viewBox: '0 0 24 24', fill: name === 'google' || name === 'play' ? 'currentColor' : 'none', stroke: name === 'google' || name === 'play' ? 'none' : 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', ...attrs }, h('path', { d: P[name] ?? (PATH_DATA.test(name || '') ? name : P.monitor) }));
+/** The glyph of a connection type: its plugin's icon, else the monogram text. */
+const kindMark = (kind) => { const k = kindOf(kind); return k?.icon ? icon(k.icon) : (k?.monogram || String(kind).slice(0, 3).toUpperCase()); };
 
 // ---------------- state, api, toast ----------------
 const state = { pages: [], folder: null, org: { folders: [], place: {}, memos: {} }, thumbs: {}, me: null, kinds: [], upstreams: [], devices: new Map(), sessions: new Map(), view: 'devices', filter: 'all', query: '', methods: { google: false } };
@@ -97,7 +101,7 @@ async function passkeyCreate(options) {
 const passkeyErr = (e) => (e?.name === 'NotAllowedError' ? t('passkey.cancelled') : e?.name === 'InvalidStateError' ? t('passkey.exists') : e?.message || t('passkey.failed'));
 
 // ---------------- sign-in screens ----------------
-function brand() { return h('div', { class: 'brandmark' }, h('img', { src: '/icon.svg', alt: '' }), h('b', {}, 'webdesk')); }
+function brand() { return h('div', { class: 'brandmark' }, h('img', { src: '/icon.svg', alt: '' }), h('b', {}, 'web', h('span', { class: 'brand-accent' }, 'desk'))); }
 
 async function showLogin(msg = '') {
   state.me = null;
@@ -227,9 +231,9 @@ const pressable = (fn, label) => ({ role: 'button', tabindex: '0', 'aria-label':
 // ---------------- shell ----------------
 const kindOf = (k) => state.kinds.find((x) => x.kind === k);
 const KIND_ICON = { mysql: 'code', mongodb: 'code', sqlite: 'code', uu: 'monitor', rustdesk: 'devices', rdp: 'win', vnc: 'monitor', ssh: 'terminal', workspace: 'agent' };
-const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh', 'mysql', 'mongodb', 'sqlite', 'browser', 'workspace'];
+const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite', 'browser', 'workspace'];
 const KIND_SHORT = { mysql: 'MySQL', mongodb: 'MongoDB', sqlite: 'SQLite', uu: 'UU Remote', rustdesk: 'RustDesk', rdp: 'RDP', vnc: 'VNC', ssh: 'SSH', get workspace() { return t('kind.agents'); } };
-const byKind = (a, b) => (KIND_ORDER.indexOf(a.kind) + 1 || 99) - (KIND_ORDER.indexOf(b.kind) + 1 || 99) || a.name.localeCompare(b.name);
+const byKind = (a, b) => (KIND_ORDER.indexOf(a.kind) + 1 || 99) - (KIND_ORDER.indexOf(b.kind) + 1 || 99) || String(a.name ?? a.label ?? '').localeCompare(String(b.name ?? b.label ?? ''));
 const KIND_DESC = (kind) => ({ uu: t('kind.desc.uu'), rustdesk: t('kind.desc.rustdesk'), rdp: t('kind.desc.rdp'), vnc: t('kind.desc.vnc'), ssh: t('kind.desc.ssh') })[kind];
 
 function renderShell() {
@@ -239,7 +243,7 @@ function renderShell() {
     h('button', { class: 'nav palbtn', title: `${t('pal.title')} (${PAL_KEY})`, onclick: () => openPalette() }, icon('search'), h('span', { class: 'label' }, t('pal.short')), h('kbd', {}, PAL_KEY)),
     nav('devices', 'devices', t('nav.devices'), total || null),
     nav('connections', 'links', t('nav.connections'), state.upstreams.length || null),
-    ...state.pages.filter((pg) => !pg.adminOnly).map((pg) => nav('pg:' + pg.path, P[pg.icon] ? pg.icon : 'plug', pageLabel(pg))),
+    ...state.pages.filter((pg) => !pg.adminOnly).map((pg) => nav('pg:' + pg.path, pg.icon || 'plug', pageLabel(pg))),
     state.assistant?.enabled && h('button', { class: 'nav' + (chat.open ? ' active' : ''), onclick: () => toggleChat() }, icon('agent'), h('span', { class: 'label' }, t('chat.title'))),
     h('div', { class: 'sect' }, t('nav.account')),
     nav('security', 'gear', t('nav.settings')),
@@ -403,7 +407,7 @@ function renderDevices() {
   for (const u of state.upstreams) {
     if (!['all', 'online'].includes(state.filter) && state.filter !== u.kind) continue;
     const list = state.devices.get(u.id);
-    const note = (msg, ...btn) => notices.push(h('div', { class: 'row' }, h('div', { class: 'kicon mono' }, kindOf(u.kind)?.monogram || u.kind), h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, msg)), h('div', { class: 'acts' }, ...btn)));
+    const note = (msg, ...btn) => notices.push(h('div', { class: 'row' }, h('div', { class: 'kicon' + (kindOf(u.kind)?.icon ? '' : ' mono') }, kindMark(u.kind)), h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, msg)), h('div', { class: 'acts' }, ...btn)));
     if (u.signedIn === false) { note(t('dev.signedOut'), h('button', { class: 'btn sm primary', onclick: () => qrLogin(u) }, icon('qr'), t('dev.signInQr'))); continue; }
     if (list === undefined) { loading = true; continue; }
     if (list instanceof Error) { note(list.message); continue; }
@@ -472,7 +476,7 @@ function deviceCard(u, d) {
   const cardLabel = off ? `${d.name} · ${t('dev.offline')}` : `${main.label}: ${d.name}`;
   return h('div', { class: `rcard${off ? ' offline' : ''}`, onclick: connect, title: cardLabel, ...pressable(connect, cardLabel), 'aria-disabled': off ? 'true' : null },
     h('div', { class: 'rbadge' + (thumb ? ' thumb' : ''), style: thumb ? `background-image:url("${thumb.image}")` : null },
-      !thumb && (k.monogram || u.kind), h('i', { class: 'dot ' + (d.online === false ? 'off' : d.online ? 'on' : ''), title: d.online === false ? t('dev.offline') : null })),
+      !thumb && kindMark(u.kind), h('i', { class: 'dot ' + (d.online === false ? 'off' : d.online ? 'on' : ''), title: d.online === false ? t('dev.offline') : null })),
     h('div', { class: 'rmeta' },
       h('b', { title: d.name }, d.name),
       h('span', {}, memo ? [icon('note'), ' ', memo.split('\n')[0]] : `${label} · ${u.name}`)),
@@ -503,7 +507,7 @@ function renderConnections() {
     const mine = u.access === 'owner', manage = mine || u.access === 'manage';
     const shareNote = mine ? (u.shares?.length ? t('conn.sharedWith', { list: u.shares.map((x) => { const nm = x.to === 'everyone' ? t('conn.everyone') : x.to.slice(5); return x.role === 'manage' ? t('conn.withManage', { name: nm }) : nm; }).join(', ') }) : '')
       : t('conn.sharedBy', { owner: u.owner }) + (u.access === 'manage' ? ' · ' + t('conn.youCanManage') : '');
-    return h('div', { class: 'row' }, h('div', { class: 'kicon mono' }, k?.monogram || u.kind),
+    return h('div', { class: 'row' }, h('div', { class: 'kicon' + (k?.icon ? '' : ' mono') }, kindMark(u.kind)),
       h('div', { class: 'grow' }, h('b', {}, u.name), h('span', {}, [`${k?.label || u.kind} · ${status}`, shareNote].filter(Boolean).join(' · ')), state.org.memos[u.id] && h('span', { class: 'memo' }, icon('note'), state.org.memos[u.id].split('\n')[0])),
       h('div', { class: 'racts always' },
         manage && k?.hasLogin && h('button', { class: 'icon-act' + (u.signedIn ? '' : ' attn'), title: u.signedIn ? t('conn.resignIn') : t('conn.signIn'), onclick: () => qrLogin(u) }, icon('qr')),
@@ -535,7 +539,7 @@ function importSessions() {
     list.replaceChildren(items.length ? h('div', { class: 'imp-head muted small' }, t('imp.found', { n: items.length }), ' · ', [...new Set(items.map((x) => x.format))].join(', ')) : h('p', { class: 'muted small' }, t('imp.none')),
       ...items.map((x) => h('label', { class: 'imp-row' + (x.available ? '' : ' off') },
         h('input', { type: 'checkbox', checked: x.pick, disabled: !x.available, onchange: (e) => { x.pick = e.target.checked; } }),
-        h('span', { class: 'kicon mono' }, kindOf(x.kind)?.monogram || x.kind.toUpperCase()),
+        h('span', { class: 'kicon' + (kindOf(x.kind)?.icon ? '' : ' mono') }, kindMark(x.kind)),
         h('span', { class: 'grow' }, h('b', {}, x.name), h('span', { class: 'muted small' }, [`${x.values.username ? x.values.username + '@' : ''}${x.values.host}${x.values.port ? ':' + x.values.port : ''}`, x.folder.length && '📁 ' + x.folder.join(' / '), x.duplicate && t('imp.dup'), !x.available && t('imp.unavailable'), ...x.warnings.map((w) => WARN[w])].filter(Boolean).join(' · '))))));
   }
   dialog(t('imp.title'), [
@@ -556,7 +560,7 @@ function importSessions() {
 
 function pickKind() {
   dialog(t('conn.addTitle'), h('div', { class: 'kindpick' }, [...state.kinds].sort(byKind).map((k) =>
-    h('button', { type: 'button', onclick: () => { $('#dlg').close(); setTimeout(() => addUpstream(k.kind), 0); } }, h('div', { class: `kicon ${k.kind}` }, icon(KIND_ICON[k.kind] || 'plug')), h('b', {}, k.label), h('span', {}, k.description || KIND_DESC(k.kind) || '')))), { wide: true });
+    h('button', { type: 'button', onclick: () => { $('#dlg').close(); setTimeout(() => addUpstream(k.kind), 0); } }, h('div', { class: `kicon ${k.kind}` }, icon(k.icon || KIND_ICON[k.kind] || 'plug')), h('b', {}, k.label), h('span', {}, k.description || KIND_DESC(k.kind) || '')))), { wide: true });
 }
 
 function fieldInput(f, value, editing, u) {
@@ -755,7 +759,7 @@ function paletteItems() {
       const acts = d.actions ? all.filter((x) => d.actions.includes(x.id)) : all;
       const [, ic, plat] = platformOf(u, d);
       const off = d.online === false ? ' · ' + t('dev.offline') : '';
-      acts.forEach((a, i) => add(`dev:${u.id}:${d.id}:${a.id}`, t('pal.gResources'), i ? (P[a.icon] ? a.icon : 'monitor') : ic,
+      acts.forEach((a, i) => add(`dev:${u.id}:${d.id}:${a.id}`, t('pal.gResources'), i ? (P[a.icon] ? a.icon : 'monitor') : k.icon || ic,
         i ? `${d.name} · ${a.label}` : d.name, `${plat} · ${u.name}${off}`, () => openSession(u, d, a.id), `${u.kind} ${a.id} ${state.org.memos[orgKey(u, d)] || ''}`));
     }
   }
@@ -765,7 +769,7 @@ function paletteItems() {
   page('connections', 'links', t('nav.connections'));
   for (const [tab, ic] of SET_TABS) page('security', ic, `${t('nav.settings')} › ${t('set.' + tab)}`, tab);
   if (state.me.role === 'admin') page('admin', 'users', t('nav.admin'));
-  for (const pg of state.pages) add('page:pg:' + pg.path, t('pal.gPages'), P[pg.icon] ? pg.icon : 'plug', pageLabel(pg), t('pal.page'), () => go('pg:' + pg.path));
+  for (const pg of state.pages) add('page:pg:' + pg.path, t('pal.gPages'), pg.icon || 'plug', pageLabel(pg), t('pal.page'), () => go('pg:' + pg.path));
   const cmd = (id, ic, label, run, words) => add('cmd:' + id, t('pal.gCommands'), ic, label, '', run, words);
   cmd('add', 'plus', t('conn.add'), () => { go('connections'); pickKind(); }, 'new connection host server');
   cmd('import', 'folder', t('imp.button'), () => { go('connections'); importSessions(); }, 'termius ssh_config putty');

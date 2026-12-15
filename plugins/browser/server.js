@@ -688,6 +688,7 @@ export const tools = [
 // ---------------- protocol ----------------
 const adapter = {
   kind: 'browser',
+  icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9S14.5 18.4 12 21M12 3c-2.5 2.6-3.7 5.6-3.7 9s1.2 6.4 3.7 9",
   category: 'browser', monogram: 'WEB',
   label: 'Browser',
   description: 'A headless Chromium you can watch and drive live, and let AI agents control.',

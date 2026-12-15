@@ -102,9 +102,11 @@ async function tunnel(ctx, ws, { query }, proto) {
 
 const clamp = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, Math.round(n))) : d; };
 
+const ICONS = { rdp: "M3.5 4.5h17v15h-17zM3.5 9h17M12 9v10.5M3.5 14.25H12", vnc: "M3 4.5h18v12H3zM8.5 20h7M12 16.5V20M6.5 10.5S8.5 7.5 12 7.5s5.5 3 5.5 3-2 3-5.5 3-5.5-3-5.5-3zM12 11.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" };
 function make(proto, label, extraFields) {
   return {
     kind: proto,
+    icon: ICONS[proto],
     category: 'desktop', monogram: proto.toUpperCase(),
     label,
     actions: { desktop: 'viewer.js' },

@@ -733,3 +733,9 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .actbar .filters { margin: 0; } .actbar .search { position: relative; flex: 1; min-width: 180px; max-width: 320px; margin-left: auto; }
 .actbar .search input { padding-left: 34px; } .actbar .search svg { position: absolute; left: 10px; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--muted); }
 .actcmds { display: block; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- connection-type glyphs (plugin icons) ---- */
+.rbadge svg { width: 22px; height: 22px; color: var(--muted); }
+.rbadge.thumb svg { display: none; }
+.kicon svg { stroke-width: 1.7; }
+.brand-accent { color: #11a5a8; } :root[data-theme="contrast"] .brand-accent { color: inherit; }

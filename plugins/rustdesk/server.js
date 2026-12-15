@@ -27,6 +27,7 @@ function backendUrl(cfg, name) {
 const hashCalls = new Map(); // user -> recent rd-hash timestamps
 const adapter = {
   kind: 'rustdesk',
+  icon: "M3 4.5h18v12H3zM8.5 20h7M12 16.5V20M9 11a3 3 0 0 1 5.4-1.8M15 10a3 3 0 0 1-5.4 1.8M14.6 7.4v1.9h-1.9M9.4 13.6v-1.9h1.9",
   category: 'desktop', monogram: 'RD',
   label: 'RustDesk server',
   description: 'Your own RustDesk ID/relay server and its devices.',

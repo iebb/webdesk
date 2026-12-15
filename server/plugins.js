@@ -16,6 +16,8 @@ import * as record from './record.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIRS = [path.join(ROOT, 'plugins'), ...(process.env.WEBDESK_PLUGIN_DIRS || path.join(process.env.WEBREMOTE_DATA_DIR || path.join(ROOT, 'data'), 'plugins')).split(':').filter(Boolean)];
 const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
+/** A plugin icon: SVG path data for a 24×24 stroked line icon (or a built-in icon name). */
+export const ICON = /^([a-z][a-z0-9-]{0,30}|[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]{4,4000})$/;
 const DEFAULT_ACTIONS = { desktop: ['Desktop', 'monitor'], terminal: ['Terminal', 'terminal'], files: ['Files', 'folder'] };
 
 export const plugins = new Map();   // id -> { manifest, dir, publicDir, protocols, routes, settings, error, builtin }
@@ -47,6 +49,7 @@ function pluginApi(p) {
         actions[id] = { label: spec.label || label, icon: spec.icon || icon, viewer: spec.viewer.startsWith('/') ? spec.viewer : `/plugins/${p.manifest.id}/${spec.viewer.replace(/^\.?\//, '')}` };
       }
       if (!Object.keys(actions).length) throw new Error(`protocol "${adapter.kind}" declares no actions`);
+      if (adapter.icon !== undefined && !ICON.test(String(adapter.icon))) { log(`ignoring invalid icon for ${adapter.kind}`); adapter = { ...adapter, icon: undefined }; }
       const a = Object.assign(Object.create(adapter), { plugin: p.manifest.id, resolvedActions: actions, defaultAction: Object.keys(actions)[0] });
       protocols.set(adapter.kind, a); p.protocols.push(adapter.kind);
       return a;
@@ -74,7 +77,7 @@ function pluginApi(p) {
     page(def) {
       if (!/^[a-z][a-z0-9-]{1,30}$/.test(def?.path || '') || RESERVED.has(def.path) || pages.some((x) => x.path === def.path)) throw new Error(`page() needs a free, lower-case path (got "${def?.path}")`);
       if (!def.module || !def.label) throw new Error('page() needs label and module');
-      pages.push({ plugin: p.manifest.id, id: String(def.id || def.path), path: def.path, label: def.label, labels: def.labels || null, icon: def.icon || 'plug', adminOnly: !!def.adminOnly,
+      pages.push({ plugin: p.manifest.id, id: String(def.id || def.path), path: def.path, label: def.label, labels: def.labels || null, icon: ICON.test(String(def.icon || '')) ? def.icon : 'plug', adminOnly: !!def.adminOnly,
         module: `/plugins/${p.manifest.id}/${String(def.module).replace(/^\.?\//, '')}` });
     },
     /**

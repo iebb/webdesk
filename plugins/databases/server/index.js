@@ -11,6 +11,14 @@
 import { DRIVERS, looksLikeWrite } from './drivers.js';
 import { reachable } from '../../../server/probe.js';
 
+// Line icons on a 24×24 grid (stroke, currentColor): a cylinder plus a small mark per engine.
+const ICONS = {
+  "mysql": "M2.5 6c0-1.66 2.69-3 6-3s6 1.34 6 3-2.69 3-6 3-6-1.34-6-3zM2.5 6v11.5c0 1.66 2.69 3 6 3M14.5 6v4.5M2.5 11.75c0 1.66 2.69 3 6 3M12 21.5c3.6-.6 5.9-3.3 6.6-7.8.9 2 2 3.4 3.4 4.3-1.6.2-2.7.9-3.4 2.1",
+  "postgres": "M2.5 6c0-1.66 2.69-3 6-3s6 1.34 6 3-2.69 3-6 3-6-1.34-6-3zM2.5 6v11.5c0 1.66 2.69 3 6 3M14.5 6v4.5M2.5 11.75c0 1.66 2.69 3 6 3M14.5 13h3.5a3.5 3.5 0 0 1 3.5 3.5v.5a2 2 0 0 1-2 2M16.5 13v6.5a2 2 0 0 1-2 2M19 16h.01",
+  "mongodb": "M2.5 6c0-1.66 2.69-3 6-3s6 1.34 6 3-2.69 3-6 3-6-1.34-6-3zM2.5 6v11.5c0 1.66 2.69 3 6 3M14.5 6v4.5M2.5 11.75c0 1.66 2.69 3 6 3M18 11.5c2.8 2.8 2.8 6.7 0 10-2.8-3.3-2.8-7.2 0-10zM18 14.5v7.5",
+  "redis": "M2.5 6c0-1.66 2.69-3 6-3s6 1.34 6 3-2.69 3-6 3-6-1.34-6-3zM2.5 6v11.5c0 1.66 2.69 3 6 3M14.5 6v4.5M2.5 11.75c0 1.66 2.69 3 6 3M12 14.5l4.75-2.25 4.75 2.25-4.75 2.25zM12 18l4.75 2.25L21.5 18",
+  "sqlite": "M2.5 6c0-1.66 2.69-3 6-3s6 1.34 6 3-2.69 3-6 3-6-1.34-6-3zM2.5 6v11.5c0 1.66 2.69 3 6 3M14.5 6v4.5M2.5 11.75c0 1.66 2.69 3 6 3M21.5 12c-4.8.4-8 3.9-8.3 9.5M13.2 21.5l5.3-6.3M16 18h3.5"
+};
 const KINDS = {
   mysql: { label: 'MySQL / MariaDB', monogram: 'SQL', tool: 'mysql', lang: 'sql' },
   postgres: { label: 'PostgreSQL', monogram: 'PG', tool: 'pg', lang: 'sql' },
@@ -83,7 +91,7 @@ export default function setup(webdesk) {
   for (const [kind, k] of Object.entries(KINDS)) {
     const p = k.tool;
     webdesk.protocol({
-      kind, label: k.label, category: 'database', monogram: k.monogram,
+      kind, label: k.label, category: 'database', monogram: k.monogram, icon: ICONS[kind],
       description: kind === 'sqlite' ? 'Query a SQLite file on one of your SSH hosts.' : kind === 'redis' ? 'Browse keys and run Redis commands; let agents read them.' : `Browse and query ${k.label} databases; let agents read them.`,
       actions: { query: { viewer: 'console.js', label: 'Query', icon: 'code' } },
       fields: FIELDS[kind],

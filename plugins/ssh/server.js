@@ -194,6 +194,7 @@ const adapter = {
   /** For other plugins (via webdesk.connection): run one command on this host. Host key must be pinned. */
   async runCommand(ctx, command, opts = {}) { return withConn(ctx, (conn) => exec(conn, command, opts)); },
   kind: 'ssh',
+  icon: "M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V6A1.5 1.5 0 0 1 4 4.5zM6.5 9.5l3 2.5-3 2.5M11.5 15h5",
   category: 'server', monogram: 'SSH',
   tools,
   label: 'SSH host',

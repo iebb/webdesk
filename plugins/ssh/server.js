@@ -18,6 +18,7 @@ import { serveEditor } from './editor.js';
 import { inspectKey, generateKey } from './keys.js';
 import * as vault from './vault.js';
 import { reachable } from '../../server/probe.js';
+import * as recorder from '../../server/recorder.js';
 
 const { Client } = ssh2;
 const fp = (key) => 'SHA256:' + crypto.createHash('sha256').update(key).digest('base64').replace(/=+$/, '');
@@ -110,15 +111,18 @@ async function terminal(ctx, ws, conn, query, command) {
   const open = command ? (cb) => conn.exec(command, { pty }, cb) : (cb) => conn.shell(pty, cb);
   open((err, s) => {
     if (err) { send(ws, { t: 'error', message: 'Could not open a shell: ' + err.message }); return ws.close(); }
-    send(ws, { t: 'ready' });
-    s.on('data', (d) => { if (ws.readyState === 1) ws.send(d, { binary: true }); });
-    s.stderr.on('data', (d) => { if (ws.readyState === 1) ws.send(d, { binary: true }); });
+    // Recorded (output only, never keystrokes) when the admin turned terminal recording on.
+    const rec = recorder.terminal(ctx, { device: command ? 'agent' : 'shell', cols, rows, title: `${ctx.upstream.config.username || ''}@${ctx.upstream.config.host || ctx.upstream.name}` });
+    send(ws, { t: 'ready', recording: !!rec });
+    s.on('data', (d) => { rec?.output(d); if (ws.readyState === 1) ws.send(d, { binary: true }); });
+    s.stderr.on('data', (d) => { rec?.output(d); if (ws.readyState === 1) ws.send(d, { binary: true }); });
     s.on('exit', (code, signal) => send(ws, { t: 'exit', code, signal }));
-    s.on('close', () => { if (ws.readyState <= 1) ws.close(1000); });
+    s.on('close', () => { rec?.close(); if (ws.readyState <= 1) ws.close(1000); });
+    ws.on('close', () => rec?.close());
     ws.on('message', (d, bin) => {
       if (bin) { s.write(d); return; }
       let m; try { m = JSON.parse(d); } catch { return; }
-      if (m.t === 'resize') s.setWindow(Math.min(300, Math.max(4, m.rows | 0)), Math.min(500, Math.max(10, m.cols | 0)), 0, 0);
+      if (m.t === 'resize') { const r = Math.min(300, Math.max(4, m.rows | 0)), c = Math.min(500, Math.max(10, m.cols | 0)); s.setWindow(r, c, 0, 0); rec?.resize(c, r); }
     });
   });
 }

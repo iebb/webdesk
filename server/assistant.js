@@ -23,6 +23,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { Settings, Upstreams, Users, seal, unseal } from './store.js';
 import * as agents from './agents.js';
+import * as recorder from './recorder.js';
 
 export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh'];
@@ -152,8 +153,8 @@ export function resolve(user) {
 const UI_TOOLS = [
   { name: 'open_session', description: 'Open a session to a resource in the user\'s browser tab (desktop, terminal, editor, files, ... as offered by list_devices). Use when the user wants to see or use a machine themselves.',
     input_schema: { type: 'object', properties: { connection: { type: 'string', description: 'Connection id' }, device: { type: 'string', description: 'Device id from list_devices' }, action: { type: 'string', description: 'desktop | terminal | editor | files | agent | …' } }, required: ['connection', 'device'] } },
-  { name: 'show_view', description: 'Switch the user\'s tab to a page: resources, connections, security or admin.',
-    input_schema: { type: 'object', properties: { view: { type: 'string', enum: ['devices', 'connections', 'security', 'admin'] } }, required: ['view'] } },
+  { name: 'show_view', description: 'Switch the user\'s tab to a page: resources, connections, activity (recordings of agent runs and sessions), security or admin.',
+    input_schema: { type: 'object', properties: { view: { type: 'string', enum: ['devices', 'connections', 'activity', 'security', 'admin'] } }, required: ['view'] } },
 ];
 const ORG_TOOLS = [
   { name: 'set_memo', description: 'Set or clear the user\'s private memo on a connection or on one device ("<connectionId>:<deviceId>"). Memos on connections are shown to agents as instructions.',
@@ -214,7 +215,12 @@ export async function handleSocket(ws, s, { origin }) {
     if (!text) return;
     st.busy = true;
     const r = resolve(s.user);
-    try { if (r.error) throw new Error(r.error); await (r.kind === 'cli' ? turnCli : turn)(ws, s, st, text, m.scope || {}, send, r); }
+    // Record the turn: prompt, every tool call (in agents.callTool) and the reply.
+    let reply = '';
+    st.run = recorder.agentRun('chat:' + crypto.randomBytes(8).toString('hex'), { title: text, user: s.user, agent: r.kind === 'cli' ? (r.agent === 'claude' ? 'Claude Code' : 'Codex') : r.model || 'assistant', via: 'chat' });
+    st.run.event({ t: 'prompt', text: text.slice(0, 20000), scope: { exec: !!m.scope?.exec, files: !!m.scope?.files, autoApprove: !!m.scope?.autoApprove } });
+    const sendRec = (o) => { if (o.t === 'text' && typeof o.d === 'string') reply += o.d; if (o.t === 'error') st.run?.event({ t: 'note', text: o.message }); send(o); };
+    try { if (r.error) throw new Error(r.error); await (r.kind === 'cli' ? turnCli : turn)(ws, s, st, text, m.scope || {}, sendRec, r); }
     catch (e) {
       const msg = e instanceof Anthropic.AuthenticationError ? (r.own ? 'Your API key was rejected. Update it under Sign-in & security → Assistant.' : 'The Anthropic API key was rejected. An admin can update it under Admin.')
         : e instanceof Anthropic.RateLimitError ? 'Rate limited by the Anthropic API. Try again shortly.'
@@ -222,7 +228,11 @@ export async function handleSocket(ws, s, { origin }) {
         : e instanceof Anthropic.APIError ? (r.own && r.baseURL ? `The API server answered with an error (${e.status ?? 'no response'}).` : `Anthropic API error ${e.status}: ${e.message}`) : e.message;
       if (msg) send({ t: 'error', message: msg });
       send({ t: 'done', stop: 'error' });
-    } finally { st.busy = false; st.abort = null; }
+    } finally {
+      st.busy = false; st.abort = null;
+      if (reply) st.run?.event({ t: 'reply', text: reply.slice(0, 64 << 10) });
+      st.run?.close(); st.run = null;
+    }
   });
 }
 
@@ -232,7 +242,7 @@ async function turn(ws, s, st, text, scope, send, cfg) {
   const mine = Upstreams.listFor(s.user).map((u) => u.id);
   const conns = Array.isArray(scope.connections) ? scope.connections.filter((id) => mine.includes(id)) : mine;
   const perms = ['read', ...(scope.exec ? ['exec'] : []), ...(scope.files ? ['files'] : [])];
-  const grant = { id: 'chat:' + s.sid.slice(0, 8), user: s.user, connections: conns, perms, expires: Infinity };
+  const grant = { id: 'chat:' + s.sid.slice(0, 8), user: s.user, connections: conns, perms, expires: Infinity, run: st.run };
   const autoApprove = !!scope.autoApprove && !s.publicMode;
   const reg = agents.toolsFor(grant);
   const tools = [
@@ -270,17 +280,19 @@ async function turn(ws, s, st, text, scope, send, cfg) {
       send({ t: 'tool', id: b.id, name: b.name, input, needsApproval });
       if (needsApproval) {
         const ok = await new Promise((res) => st.pending.set(b.id, res));
-        if (!ok) { send({ t: 'tool_result', id: b.id, text: 'Declined by the user.', isError: true }); return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'The user declined this action. Ask before trying something else.' }; }
+        if (!ok) { st.run?.event({ t: 'tool', tool: b.name, perm, input, ok: false, approval: 'declined', output: 'Declined by the user.' }); send({ t: 'tool_result', id: b.id, text: 'Declined by the user.', isError: true }); return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'The user declined this action. Ask before trying something else.' }; }
       }
       let r;
       if (UI_TOOLS.some((t) => t.name === b.name)) {
         send({ t: 'ui_call', id: b.id, name: b.name, input });
         const out = await new Promise((res) => { st.uiPending.set(b.id, res); setTimeout(() => res('The browser did not answer.'), 20_000); });
         r = { text: out, isError: false };
+        st.run?.event({ t: 'tool', tool: b.name, perm: 'ui', input, ok: true, approval: 'none', output: out });
       } else if (ORG_TOOLS.some((t) => t.name === b.name)) {
         try { r = { text: orgTool(s.user, b.name, input), isError: false }; } catch (e) { r = { text: e.message, isError: true }; }
+        st.run?.event({ t: 'tool', tool: b.name, perm: 'organizer', input, ok: !r.isError, approval: 'none', output: r.text });
       } else {
-        r = await agents.callTool(grant, b.name, input, { via: 'chat' });
+        r = await agents.callTool(grant, b.name, input, { via: 'chat', approval: needsApproval ? 'user' : perm === 'read' ? 'none' : 'auto' });
       }
       const clipped = r.text.length > 60_000 ? r.text.slice(0, 60_000) + '\n[truncated]' : r.text;
       send({ t: 'tool_result', id: b.id, text: clipped.slice(0, 8000), isError: r.isError });
@@ -307,12 +319,13 @@ async function turnCli(ws, s, st, text, scope, send, r) {
   const perms = ['read', ...(conns.length && scope.exec ? ['exec'] : []), ...(conns.length && scope.files ? ['files'] : [])];
   const tok = agents.createToken(s.user, { name: 'Assistant chat (CLI)', connections: conns, perms, days: 1, ephemeral: true });
   const autoApprove = !!scope.autoApprove && !s.publicMode;
+  if (st.run) agents.runsByToken.set(tok.id, st.run);
   agents.hooksByToken.set(tok.id, async (name, input, perm) => {
     const id = 'cli_' + crypto.randomBytes(6).toString('hex');
     const needs = (perm === 'exec' || perm === 'files') && !autoApprove;
     send({ t: 'tool', id, name, input, needsApproval: needs });
     const ok = needs ? await new Promise((res) => st.pending.set(id, res)) : true;
-    return { ok, done: (out, isError) => send({ t: 'tool_result', id, text: String(out).slice(0, 8000), isError }) };
+    return { ok, approval: needs ? 'user' : perm === 'read' ? 'none' : 'auto', done: (out, isError) => send({ t: 'tool_result', id, text: String(out).slice(0, 8000), isError }) };
   });
   const env = { WEBDESK_MCP_URL: `http://127.0.0.1:${PORT}/mcp`, WEBDESK_MCP_TOKEN: tok.token };
   const id = wsUp.id.replace(/[^A-Za-z0-9_-]/g, '');
@@ -339,6 +352,7 @@ async function turnCli(ws, s, st, text, scope, send, r) {
   } finally {
     st.child = null;
     agents.hooksByToken.delete(tok.id);
+    agents.runsByToken.delete(tok.id);
     agents.revokeToken(s.user, tok.id);
   }
   if (failed) {

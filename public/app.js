@@ -43,6 +43,7 @@ const P = {
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   palette: 'M12 3a9 9 0 1 0 0 18c.8 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8zM7.5 12h.01M10 8h.01M14 8h.01M16.5 12h.01',
+  activity: 'M3 12h4l3-8 4 16 3-8h4',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2M14 18h2v2h4',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
@@ -234,6 +235,7 @@ function renderShell() {
     h('button', { class: 'nav palbtn', title: `${t('pal.title')} (${PAL_KEY})`, onclick: () => openPalette() }, icon('search'), h('span', { class: 'label' }, t('pal.short')), h('kbd', {}, PAL_KEY)),
     nav('devices', 'devices', t('nav.devices'), total || null),
     nav('connections', 'links', t('nav.connections'), state.upstreams.length || null),
+    nav('activity', 'activity', t('nav.activity')),
     state.assistant?.enabled && h('button', { class: 'nav' + (chat.open ? ' active' : ''), onclick: () => toggleChat() }, icon('agent'), h('span', { class: 'label' }, t('chat.title'))),
     h('div', { class: 'sect' }, t('nav.account')),
     nav('security', 'gear', t('nav.settings')),
@@ -268,6 +270,7 @@ function urlOf() {
   if (v === 'connections') return '/connections';
   if (v === 'security') return '/settings/' + (state.setTab || 'account');
   if (v === 'admin') return '/admin';
+  if (v === 'activity') return '/activity' + (state.recId ? '/' + enc(state.recId) : '');
   return state.folder ? `/resources/f/${enc(state.folder)}` : '/resources';
 }
 let routing = false;
@@ -281,6 +284,7 @@ function parseRoute(p = location.pathname) {
   if (seg[0] === 'connections') return { view: 'connections' };
   if (seg[0] === 'settings') return { view: 'security', tab: seg[1] || 'account' };
   if (seg[0] === 'admin') return { view: 'admin' };
+  if (seg[0] === 'activity') return { view: 'activity', rec: seg[1] || null };
   if (seg[0] === 'open' && seg[1] && seg[2]) return { view: 'open', up: seg[1], dev: seg[2], mode: seg[3] || '' };
   return { view: 'devices', folder: seg[0] === 'resources' && seg[1] === 'f' ? seg[2] || null : null };
 }
@@ -297,15 +301,17 @@ function applyRoute(fresh = false, r = parseRoute()) {
       state.folder = null; return go('devices');
     }
     if (r.view === 'security') state.setTab = r.tab;
+    if (r.view === 'activity') { $('#activity .recstage')?._dispose?.(); state.recId = r.rec; }
     if (r.view === 'devices') state.folder = r.folder;
     state.view = r.view; renderShell();
     if (r.view === 'security') loadSecurity();
     if (r.view === 'admin') loadAdmin();
+    if (r.view === 'activity') loadActivity();
   } finally { routing = false; syncUrlReplace(); }
 }
 const syncUrlReplace = () => { if (state.me && location.pathname !== urlOf()) history.replaceState(null, '', urlOf()); };
 addEventListener('popstate', () => { if (state.me && !state.me.enrolling) applyRoute(); });
-function go(view) { if (view === 'devices' && state.view === 'devices') state.folder = null; state.view = view; renderShell(); if (view === 'security') loadSecurity(); if (view === 'admin') loadAdmin(); }
+function go(view) { if (view === 'devices' && state.view === 'devices') state.folder = null; if (view === 'activity' && state.view !== 'activity') state.recId = null; $('#activity .recstage')?._dispose?.(); state.view = view; renderShell(); if (view === 'security') loadSecurity(); if (view === 'admin') loadAdmin(); if (view === 'activity') loadActivity(); }
 
 function topbar(title, ...right) { return h('div', { class: 'topbar' }, h('h1', {}, title), ...right); }
 
@@ -313,6 +319,10 @@ function topbar(title, ...right) { return h('div', { class: 'topbar' }, h('h1', 
 function renderView() {
   if (state.view === 'connections') return [topbar(t('nav.connections'), h('button', { class: 'btn', onclick: importSessions }, icon('folder'), t('imp.button')), h('button', { class: 'btn primary', onclick: pickKind }, icon('plus'), t('conn.add'))), h('div', { class: 'content' }, renderConnections())];
   if (state.view === 'security') return [topbar(t('nav.settings')), h('div', { class: 'content', id: 'security' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
+  if (state.view === 'activity') {
+    const q = h('input', { type: 'search', placeholder: t('act.search'), value: state.actQuery || '', autocomplete: 'off', oninput: (e) => { state.actQuery = e.target.value; clearTimeout(q._t); q._t = setTimeout(loadActivity, 250); } });
+    return [topbar(t('nav.activity'), !state.recId && h('div', { class: 'search' }, icon('search'), q), !state.recId && h('button', { class: 'icon-act', title: t('common.refresh'), onclick: () => loadActivity() }, icon('refresh'))), h('div', { class: 'content', id: 'activity' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
+  }
   if (state.view === 'admin') return [topbar(t('nav.admin')), h('div', { class: 'content', id: 'admin' }, h('div', { class: 'skeleton', style: 'max-width:860px;height:120px' }))];
   const search = h('input', { type: 'search', placeholder: t('dev.search'), value: state.query, autocomplete: 'off', oninput: (e) => { state.query = e.target.value; $('#devgrid').replaceChildren(...renderDevices()); } });
   return [topbar(t('nav.devices'), h('div', { class: 'search' }, icon('search'), search), h('button', { class: 'icon-act', title: t('common.refresh'), onclick: () => loadUpstreams() }, icon('refresh'))),
@@ -698,6 +708,182 @@ async function qrLogin(u) {
   } catch (e) { msg.textContent = e.message; }
 }
 
+// ---------------- activity: recordings of agent runs, terminals and desktops ----------------
+const REC_KINDS = [['', 'act.all'], ['agent', 'act.agents'], ['terminal', 'act.terminals'], ['desktop', 'act.desktops']];
+const fmtDur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
+const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const recIcon = (m) => (m.kind === 'agent' ? 'agent' : m.kind === 'desktop' ? 'monitor' : 'terminal');
+let actTimer = null;
+async function loadActivity() {
+  const el = $('#activity'); if (!el) return;
+  clearTimeout(actTimer);
+  if (state.recId) return showRecording(el, state.recId);
+  const kind = state.actKind || '', q = state.actQuery || '';
+  let list;
+  try { list = await api(`recordings?kind=${encodeURIComponent(kind)}&q=${encodeURIComponent(q)}`, { bg: true }); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
+  if (state.view !== 'activity' || state.recId) return;
+  const pol = state.recPolicy || {};
+  const days = new Map();
+  for (const m of list) { const d = new Date(m.started).toLocaleDateString(lang(), { weekday: 'short', month: 'short', day: 'numeric' }); if (!days.has(d)) days.set(d, []); days.get(d).push(m); }
+  const row = (m) => {
+    const who = m.kind === 'agent' ? `${m.agent || t('act.agent')} · ${m.user}` : m.viaAgent ? `${t('act.viaAgent')} · ${m.user}` : m.user;
+    const conns = m.kind === 'agent' ? (m.connections || []).map((c) => c.name).join(', ') : m.connection?.name || '';
+    const open = () => { state.recId = m.id; renderShell(); loadActivity(); };
+    return h('div', { class: 'row actrow', onclick: open, ...pressable(open, m.title) },
+      h('div', { class: 'kicon' }, icon(recIcon(m))),
+      h('div', { class: 'grow' }, h('b', {}, m.title || '—'),
+        h('span', {}, [who, conns, new Date(m.started).toLocaleTimeString(lang(), { hour: '2-digit', minute: '2-digit' }), m.ended ? fmtDur(m.ended - m.started) : null].filter(Boolean).join(' · '))),
+      h('div', { class: 'actchips' },
+        m.live && h('span', { class: 'chip rec' }, '● ' + t('act.live')),
+        m.kind === 'agent' && h('span', { class: 'chip' }, t('act.steps', { n: m.tools || 0 })),
+        m.approvals > 0 && h('span', { class: 'chip' }, t('act.approved', { n: m.approvals })),
+        m.errors > 0 && h('span', { class: 'chip warn' }, t('act.errors', { n: m.errors })),
+        m.interrupted && h('span', { class: 'chip warn' }, t('act.interrupted')),
+        h('span', { class: 'muted small' }, fmtSize(m.bytes || 0))));
+  };
+  const off = [!pol.agents && t('act.agents'), !pol.terminals && t('act.terminals'), !pol.desktops && t('act.desktops')].filter(Boolean);
+  el.replaceChildren(
+    h('div', { class: 'filters' }, REC_KINDS.map(([id, key]) => h('button', { class: 'btn sm' + (kind === id ? ' on' : ''), onclick: () => { state.actKind = id; loadActivity(); } }, t(key)))),
+    h('p', { class: 'muted small actnote' }, t('act.policy', { days: pol.retentionDays || 30 }) + (off.length ? ' ' + t('act.off', { list: off.join(', ') }) : '')),
+    list.length ? h('div', { class: 'cards' }, [...days].map(([d, items]) => h('div', { class: 'card actday' }, h('div', { class: 'actdate' }, d), items.map(row))))
+      : h('div', { class: 'empty' }, h('h3', {}, t('act.emptyTitle')), h('p', {}, t('act.empty'))));
+  if (list.some((m) => m.live)) actTimer = setTimeout(() => { if (state.view === 'activity' && !state.recId) loadActivity(); }, 10_000);
+}
+
+async function showRecording(el, id) {
+  let m; try { m = await api(`recordings/${encodeURIComponent(id)}`); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
+  const back = h('button', { class: 'btn sm ghost', onclick: () => { state.recId = null; renderShell(); loadActivity(); } }, icon('back'), t('act.back'));
+  const del = state.me.role === 'admin' && !m.live && h('button', { class: 'btn sm danger', onclick: async () => { if (!confirm(t('act.deleteConfirm'))) return; try { await api(`recordings/${id}`, { method: 'DELETE' }); state.recId = null; renderShell(); loadActivity(); } catch (e) { toast(e.message, true); } } }, t('common.remove'));
+  const meta = [m.kind === 'agent' ? m.agent : null, m.user, m.connection?.name, new Date(m.started).toLocaleString(lang()), m.ended ? fmtDur(m.ended - m.started) : t('act.live')].filter(Boolean).join(' · ');
+  const stage = h('div', { class: 'recstage' }, h('div', { class: 'skeleton', style: 'height:200px' }));
+  el.replaceChildren(h('div', { class: 'rechead' }, back, h('div', { class: 'grow' }, h('b', {}, m.title), h('span', { class: 'muted small' }, meta)), del), stage);
+  if (state.me.publicMode) { stage.replaceChildren(h('p', { class: 'muted' }, t('act.shared'))); return; }
+  let res;
+  try { res = await fetch(`/api/recordings/${encodeURIComponent(id)}/data`, { cache: 'no-store' }); if (!res.ok) throw new Error((await res.json()).error || res.statusText); }
+  catch (e) { stage.replaceChildren(h('p', { class: 'err' }, e.message)); return; }
+  if (m.kind === 'agent') return agentTimeline(stage, await res.text(), m);
+  if (m.kind === 'terminal') return terminalPlayer(stage, await res.text());
+  res.body?.cancel(); // the player streams it itself
+  return desktopPlayer(stage, `/api/recordings/${encodeURIComponent(id)}/data`);
+}
+
+function agentTimeline(stage, text, m) {
+  const ev = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const t0 = ev[0]?.at || m.started;
+  const at = (e) => h('span', { class: 'tl-at' }, '+' + fmtDur(e.at - t0));
+  const APPROVAL = { user: ['ok', 'act.apUser'], auto: ['warn', 'act.apAuto'], declined: ['bad', 'act.apDeclined'], denied: ['bad', 'act.apDenied'] };
+  const items = ev.map((e) => {
+    if (e.t === 'prompt') return h('div', { class: 'tl tl-prompt' }, h('div', { class: 'tl-head' }, icon('users'), h('b', {}, t('act.prompt')), at(e)), h('div', { class: 'tl-body' }, e.text));
+    if (e.t === 'reply') return h('div', { class: 'tl tl-reply' }, h('div', { class: 'tl-head' }, icon('agent'), h('b', {}, t('act.reply')), at(e)), h('div', { class: 'tl-body' }, md(e.text || '')));
+    if (e.t === 'note') return h('div', { class: 'tl tl-note' }, h('div', { class: 'tl-head' }, icon('x'), h('b', {}, e.text), at(e)));
+    if (e.t !== 'tool') return null;
+    const cmd = e.input && (e.input.command || e.input.path || e.input.url);
+    const ap = APPROVAL[e.approval];
+    const out = String(e.output ?? '');
+    return h('div', { class: 'tl tl-tool' + (e.ok === false ? ' bad' : '') },
+      h('div', { class: 'tl-head' }, icon(e.perm === 'exec' ? 'terminal' : e.perm === 'files' ? 'folder' : 'search'), h('b', {}, e.tool), e.connection && h('span', { class: 'chip' }, e.connection.name),
+        ap && h('span', { class: 'chip ' + ap[0] }, t(ap[1])), e.ms != null && h('span', { class: 'muted small' }, fmtDur(e.ms)), at(e)),
+      cmd && h('div', { class: 'codeline tl-cmd' }, String(cmd)),
+      h('details', { class: 'tl-io', open: out.length < 600 && out.length > 0 },
+        h('summary', {}, t('act.details')),
+        h('div', { class: 'muted small' }, t('act.input')), h('pre', {}, JSON.stringify(e.input ?? {}, null, 2)),
+        out && h('div', { class: 'muted small' }, t('act.output')), out && h('pre', {}, out)));
+  }).filter(Boolean);
+  stage.replaceChildren(h('div', { class: 'recsum' }, h('span', { class: 'chip' }, t('act.steps', { n: m.tools || 0 })), m.approvals > 0 && h('span', { class: 'chip ok' }, t('act.approved', { n: m.approvals })), m.errors > 0 && h('span', { class: 'chip warn' }, t('act.errors', { n: m.errors })),
+    (m.connections || []).map((c) => h('span', { class: 'chip' }, c.name))), h('div', { class: 'timeline' }, items.length ? items : h('p', { class: 'muted' }, t('act.noSteps'))));
+}
+
+let xtermReady;
+function loadXtermForPlayer() {
+  const script = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
+  if (!xtermReady) {
+    if (!document.querySelector('link[data-xterm]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/vendor/xterm/xterm.css'; l.dataset.xterm = '1'; document.head.append(l); }
+    xtermReady = window.Terminal ? Promise.resolve() : script('/vendor/xterm/xterm.js');
+  }
+  return xtermReady;
+}
+// asciicast v2 player: play/pause, speed, idle skipping (gaps longer than 1 s are shortened), seek.
+async function terminalPlayer(stage, text) {
+  const lines = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const head = lines[0] && !Array.isArray(lines[0]) ? lines.shift() : { width: 80, height: 24 };
+  const raw = lines.filter((e) => Array.isArray(e) && (e[1] === 'o' || e[1] === 'r'));
+  await loadXtermForPlayer();
+  const css = getComputedStyle(document.documentElement);
+  const term = new window.Terminal({ cols: head.width || 80, rows: head.height || 24, disableStdin: true, convertEol: false, scrollback: 5000, fontFamily: '"Google Sans Code", ui-monospace, monospace', fontSize: 13,
+    theme: { background: css.getPropertyValue('--bg').trim() || '#0b0d12', foreground: css.getPropertyValue('--ink').trim() || '#e6e9ef' } });
+  const screen = h('div', { class: 'recterm' });
+  let skipIdle = true, speed = 1;
+  const timeline = () => { let shift = 0, prev = 0; return raw.map(([tm, k, d]) => { if (skipIdle && tm - prev > 1) shift += tm - prev - 1; prev = tm; return [tm - shift, k, d]; }); };
+  let evs = timeline(), total = evs.length ? evs[evs.length - 1][0] : 0, pos = 0, idx = 0, playing = false, last = 0, raf = 0;
+  const slider = h('input', { type: 'range', min: 0, max: Math.max(1, Math.ceil(total * 10)), value: 0, class: 'recseek', 'aria-label': t('act.seek') });
+  const clock = h('span', { class: 'muted small mono' });
+  const apply = (e) => { if (e[1] === 'o') term.write(e[2]); else { const [c, r] = String(e[2]).split('x').map(Number); if (c > 0 && r > 0) term.resize(c, r); } };
+  const showClock = () => { clock.textContent = `${fmtDur(pos * 1000)} / ${fmtDur(total * 1000)}`; slider.value = String(Math.round(pos * 10)); };
+  const seek = (to) => { term.reset(); term.resize(head.width || 80, head.height || 24); idx = 0; pos = Math.max(0, Math.min(total, to)); while (idx < evs.length && evs[idx][0] <= pos) apply(evs[idx++]); showClock(); };
+  const tick = (now) => {
+    if (!playing) return;
+    pos += ((now - last) / 1000) * speed; last = now;
+    while (idx < evs.length && evs[idx][0] <= pos) apply(evs[idx++]);
+    showClock();
+    if (idx >= evs.length) { playing = false; playBtn.replaceChildren(icon('play'), t('act.play')); return; }
+    raf = requestAnimationFrame(tick);
+  };
+  const playBtn = h('button', { class: 'btn sm primary', onclick: () => {
+    if (playing) { playing = false; cancelAnimationFrame(raf); playBtn.replaceChildren(icon('play'), t('act.play')); return; }
+    if (idx >= evs.length) seek(0);
+    playing = true; last = performance.now(); raf = requestAnimationFrame(tick); playBtn.replaceChildren(t('act.pause'));
+  } }, icon('play'), t('act.play'));
+  slider.addEventListener('input', () => seek(Number(slider.value) / 10));
+  const speedSel = h('select', { class: 'recspeed', 'aria-label': t('act.speed'), onchange: (e) => { speed = Number(e.target.value); } }, [1, 2, 4, 8, 16].map((n) => h('option', { value: n }, n + '×')));
+  const idleBox = h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => { skipIdle = e.target.checked; const p = total ? pos / total : 0; evs = timeline(); total = evs.length ? evs[evs.length - 1][0] : 0; slider.max = String(Math.max(1, Math.ceil(total * 10))); seek(p * total); } }), t('act.skipIdle'));
+  const end = h('button', { class: 'btn sm', onclick: () => seek(total) }, t('act.end'));
+  stage.replaceChildren(h('div', { class: 'recbar' }, h('div', { class: 'acts' }, playBtn, end), slider, clock, speedSel, idleBox), screen);
+  term.open(screen);
+  showClock();
+  stage._dispose = () => { playing = false; cancelAnimationFrame(raf); term.dispose(); };
+}
+
+// RDP/VNC: Apache Guacamole's own recording player.
+async function desktopPlayer(stage, url) {
+  const { default: Guacamole } = await import('/plugins/guacamole/vendor/guacamole/guacamole-common.js');
+  // Streamed through a static tunnel; frames become seekable as they arrive (onload when complete).
+  const rec = new Guacamole.SessionRecording(new Guacamole.StaticHTTPTunnel(url, true));
+  const display = rec.getDisplay();
+  const view = h('div', { class: 'recdesk' }); view.append(display.getElement());
+  const slider = h('input', { type: 'range', min: 0, max: 1, value: 0, class: 'recseek', disabled: true, 'aria-label': t('act.seek') });
+  const clock = h('span', { class: 'muted small mono' }, t('common.loading'));
+  const fit = () => { const w = display.getWidth(), hh = display.getHeight(); if (w && hh) display.scale(Math.min(1, view.clientWidth / w, (innerHeight * 0.7) / hh)); };
+  const playBtn = h('button', { class: 'btn sm primary', disabled: true, onclick: () => (rec.isPlaying() ? rec.pause() : rec.play()) }, icon('play'), t('act.play'));
+  rec.onload = () => { playBtn.disabled = false; slider.disabled = false; slider.max = String(rec.getDuration()); clock.textContent = `0s / ${fmtDur(rec.getDuration())}`; rec.seek(0, fit); };
+  rec.onprogress = (d) => { slider.max = String(d); };
+  rec.onplay = () => playBtn.replaceChildren(t('act.pause'));
+  rec.onpause = () => playBtn.replaceChildren(icon('play'), t('act.play'));
+  rec.onseek = (p) => { slider.value = String(p); clock.textContent = `${fmtDur(p)} / ${fmtDur(rec.getDuration())}`; fit(); };
+  rec.onerror = (msg) => { clock.textContent = msg || t('act.failed'); };
+  slider.addEventListener('input', () => rec.seek(Number(slider.value)));
+  display.onresize = fit;
+  stage.replaceChildren(h('div', { class: 'recbar' }, h('div', { class: 'acts' }, playBtn), slider, clock), view);
+  rec.connect();
+  stage._dispose = () => { try { rec.pause(); rec.disconnect(); } catch {} };
+}
+
+// Admin: what is recorded and for how long.
+function recordingCard(p) {
+  return h('div', { class: 'card', id: 'reccard' }, h('h3', {}, t('rec.title')), h('p', { class: 'desc' }, t('rec.desc')),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      try { state.recPolicy = await api('recordings/policy', { method: 'PUT', body: { agents: f.get('agents') === 'on', terminals: f.get('terminals') === 'on', desktops: f.get('desktops') === 'on', retentionDays: Number(f.get('retentionDays')), maxMB: Number(f.get('maxMB')) } }); toast(t('common.saved')); } catch (x) { toast(x.message, true); }
+    } },
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'agents', checked: p.agents }), t('rec.agents')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'terminals', checked: p.terminals }), t('rec.terminals')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'desktops', checked: p.desktops }), t('rec.desktops')),
+      h('div', { class: 'row', style: 'border:0;gap:12px;flex-wrap:wrap' },
+        h('label', { class: 'field', style: 'margin:0;max-width:160px' }, t('rec.days'), h('input', { type: 'number', name: 'retentionDays', min: 1, max: 3650, value: p.retentionDays })),
+        h('label', { class: 'field', style: 'margin:0;max-width:160px' }, t('rec.maxMB'), h('input', { type: 'number', name: 'maxMB', min: 50, value: p.maxMB }))),
+      h('p', { class: 'muted small' }, t('rec.note')),
+      h('button', { class: 'btn sm primary', type: 'submit' }, t('common.save'))));
+}
+
 // ---------------- command palette (⌘K / Ctrl+K) ----------------
 // One search box for everything: resources and each of their actions, open sessions, folders, pages,
 // settings tabs and commands. Recently used entries come first (remembered only on your own device).
@@ -728,6 +914,7 @@ function paletteItems() {
   const page = (view, ic, label, extra) => add('page:' + view + (extra || ''), t('pal.gPages'), ic, label, t('pal.page'), () => (extra ? openSettings(extra) : (view === 'devices' && (state.folder = null), go(view))));
   page('devices', 'devices', t('nav.devices'));
   page('connections', 'links', t('nav.connections'));
+  page('activity', 'activity', t('nav.activity'));
   for (const [tab, ic] of SET_TABS) page('security', ic, `${t('nav.settings')} › ${t('set.' + tab)}`, tab);
   if (state.me.role === 'admin') page('admin', 'users', t('nav.admin'));
   const cmd = (id, ic, label, run, words) => add('cmd:' + id, t('pal.gCommands'), ic, label, '', run, words);
@@ -1122,7 +1309,8 @@ function addonsBody(ad) {
 async function loadAdmin() {
   const el = $('#admin'); if (!el) return;
   let users, st, pls, ai, ad, up;
-  try { [users, st, pls, ai, ad, up] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins'), api('admin/assistant'), api('admin/addons'), api('admin/updates')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
+  let rp;
+  try { [users, st, pls, ai, ad, up, rp] = await Promise.all([api('admin/users'), api('admin/settings'), api('admin/plugins'), api('admin/assistant'), api('admin/addons'), api('admin/updates'), api('recordings/policy')]); } catch (e) { el.replaceChildren(h('div', { class: 'empty' }, e.message)); return; }
   const methods = (m) => [m.passkeys && (m.passkeys > 1 ? t('admin.passkeysMany', { n: m.passkeys }) : t('admin.passkeysOne', { n: m.passkeys })), m.google && 'Google', m.password && t('admin.password')].filter(Boolean).join(' · ') || t('admin.noMethod');
   el.replaceChildren(h('div', { class: 'cards' },
     h('div', { class: 'card' }, h('h3', {}, t('admin.users')), h('p', { class: 'desc' }, t('admin.usersDesc')),
@@ -1146,6 +1334,7 @@ async function loadAdmin() {
           h('label', { class: 'field' }, t('chat.model'), h('select', { name: 'model' }, ai.models.map((m) => h('option', { value: m, selected: m === ai.model }, m)))),
           h('label', { class: 'field' }, t('chat.effort'), h('select', { name: 'effort' }, ai.efforts.map((x) => h('option', { value: x, selected: x === ai.effort }, x))))),
         h('button', { class: 'btn primary sm', type: 'submit' }, t('common.save')))),
+    recordingCard(rp),
     h('div', { class: 'card', id: 'updates' }, updatesBody(up)),
     h('div', { class: 'card', id: 'addons' }, addonsBody(ad)),
     h('div', { class: 'card' }, h('h3', {}, t('admin.plugins')), h('p', { class: 'desc' }, t('admin.pluginsDesc')),
@@ -1174,6 +1363,14 @@ function invite(name = '', role = 'user', recover = false) {
 function copy(text) { navigator.clipboard?.writeText(text).then(() => toast(t('common.copied')), () => toast(t('common.copyFailed'), true)); }
 
 // ---------------- sessions ----------------
+// Is this kind of session recorded right now (admin policy)? Shown as ● REC in the session bar.
+function recordedNow(u, mode) {
+  const p = state.recPolicy; if (!p) return false;
+  if (u.kind === 'rdp' || u.kind === 'vnc') return p.desktops;
+  if (u.kind === 'workspace') return p.terminals && mode !== 'login';
+  if (u.kind === 'ssh') return p.terminals && ['terminal', 'agent', ''].includes(mode);
+  return false;
+}
 async function openSession(u, d, mode = '') {
   const key = `s:${u.id}:${d.id}:${mode}`;
   if (state.sessions.has(key)) return go(key);
@@ -1189,6 +1386,7 @@ async function openSession(u, d, mode = '') {
   const capsule = h('div', { class: 'capsule tucked' },
     btn('back', '', t('sess.back'), () => go('devices')),
     h('span', { class: 'sep' }), stat,
+    recordedNow(u, mode) && h('span', { class: 'recdot', title: t('act.recordedHint') }, '● REC'),
     cadBtn, kbdBtn,
     btn('expand', '', t('sess.fullscreen'), () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())),
     h('span', { class: 'sep' }),
@@ -1257,7 +1455,7 @@ function ensureChatSocket() {
   ws.onclose = () => { chat.busy = false; chat.ws = null; drawChat(); };
 }
 async function runUiTool(name, input) {
-  if (name === 'show_view') { go(input.view === 'devices' ? 'devices' : input.view); return `Showing ${input.view}.`; }
+  if (name === 'show_view') { if (input.view === 'activity') state.recId = null; go(input.view === 'devices' ? 'devices' : input.view); return `Showing ${input.view}.`; }
   if (name === 'open_session') {
     const u = state.upstreams.find((x) => x.id === input.connection || x.name === input.connection);
     if (!u) return 'No such connection in this browser.';
@@ -1435,6 +1633,7 @@ async function start() {
   state.kinds = await api('kinds');
   try { state.org = await api('organizer'); } catch {}
   try { state.assistant = await api('assistant'); } catch { state.assistant = null; }
+  try { state.recPolicy = await api('recordings/policy'); } catch { state.recPolicy = null; }
   api('thumbs', { bg: true }).then((x) => { state.thumbs = x; refreshLists(); }).catch(() => {});
   lastActivity = Date.now();
   const route = parseRoute();

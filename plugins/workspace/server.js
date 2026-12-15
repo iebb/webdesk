@@ -16,6 +16,7 @@ import * as agents from '../../server/agents.js';
 import { Upstreams } from '../../server/store.js';
 import * as addons from '../../server/addons.js';
 import * as sandbox from '../../server/sandbox.js';
+import * as recorder from '../../server/recorder.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNNER = process.env.WEBDESK_WS_RUNNER || path.join(HERE, 'ws-run.sh');
@@ -110,8 +111,11 @@ const adapter = {
     }
     const child = run(['attach', id, agentName], env);
     ctx.log(`workspace attach (${ctx.upstream.config.agent}), MCP scope ${tok.count} connection(s)`);
-    send({ t: 'ready', connections: tok.count });
-    const out = (d) => ws.readyState === 1 && ws.send(d, { binary: true });
+    // Workspace terminals are where agents work: record the screen (output only) when enabled.
+    const rec = login ? null : recorder.terminal(ctx, { device: base, cols: Number(query.get('cols')) || 100, rows: Number(query.get('rows')) || 30, title: `${AGENTS[base] || base} · ${ctx.upstream.name}` });
+    send({ t: 'ready', connections: tok.count, recording: !!rec });
+    const out = (d) => { rec?.output(d); if (ws.readyState === 1) ws.send(d, { binary: true }); };
+    child.on('close', () => rec?.close());
     child.stdout.on('data', out); child.stderr.on('data', out);
     child.on('error', (e) => { send({ t: 'error', message: 'Could not start the workspace: ' + e.message }); ws.close(1000); });
     child.on('close', () => { if (ws.readyState <= 1) ws.close(1000); });
@@ -121,10 +125,10 @@ const adapter = {
     ws.on('message', (d, bin) => {
       if (bin) { child.stdin.write(d); return; }
       let m; try { m = JSON.parse(d); } catch { return; }
-      if (m.t === 'resize') { size = [Math.min(500, Math.max(10, m.cols | 0)), Math.min(300, Math.max(4, m.rows | 0))]; resize(); }
+      if (m.t === 'resize') { size = [Math.min(500, Math.max(10, m.cols | 0)), Math.min(300, Math.max(4, m.rows | 0))]; resize(); rec?.resize(size[0], size[1]); }
     });
     // Closing the tab detaches; the agent keeps running in tmux.
-    ws.on('close', () => { try { child.stdin.end(); child.kill('SIGHUP'); } catch {} }); // EOF ends the tmux client
+    ws.on('close', () => { rec?.close(); try { child.stdin.end(); child.kill('SIGHUP'); } catch {} }); // EOF ends the tmux client
   },
 };
 

@@ -23,6 +23,9 @@ function loadMasterKey() {
   return Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'base64');
 }
 const MASTER = loadMasterKey();
+export const DATA = DATA_DIR;
+/** A key derived from the master key for one purpose (e.g. one recording); never the master key itself. */
+export const subKey = (label) => crypto.createHmac('sha256', MASTER).update('webdesk:' + label).digest();
 
 export function seal(obj, aad) {
   const iv = crypto.randomBytes(12);

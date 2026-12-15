@@ -168,6 +168,18 @@ gateway.
 | `WEBREMOTE_RECORDING_DIR` | off | guacd session recordings for RDP/VNC. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | none | Or set them in **Admin**. |
 
+## Activity and recording
+
+Agents now do much of the work on your machines, so webdesk records what happened and lets you replay it from **Activity**:
+
+- **Agent runs**: every assistant turn, Claude Code/Codex chat turn and MCP client. You see the prompt, each tool call with its connection, input and output, whether you approved it (or it was auto-approved or declined), the timing, and the reply.
+- **Terminals**: SSH and agent-workspace terminals as asciicast, with play/pause, speed, idle skipping and seeking. Only screen output is stored, never keystrokes.
+- **Desktops**: RDP and VNC (off by default; larger files), played back with Guacamole's own player.
+
+Agents can read this history too: the MCP tool `recent_activity` lists earlier runs and their steps, so a new session can pick up where the last one stopped.
+
+Recordings are gzip-compressed and encrypted per recording with a key derived from the master key. Admins choose what is recorded, how many days it is kept and the total size cap (**Admin → Recording**). People see `● REC` in the session bar while a session is recorded. Each user sees their own sessions and anything that touched their connections; admins see everything. Playback is refused on shared computers. UU Remote and RustDesk go straight from the browser to the device, so they cannot be recorded by the gateway.
+
 ## Updating from the web
 
 **Admin → Updates** shows the running version, the newest commit on the configured branch and the changes in between. **Update now** builds that commit on the host, restarts webdesk and checks its health. If the new version doesn't come up healthy, it rolls back to the previous image.

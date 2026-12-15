@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { JsonFile, Upstreams, Users } from './store.js';
 import * as plugins from './plugins.js';
 import * as hooks from './hooks.js';
+import * as recorder from './recorder.js';
 
 export const PERMS = { read: 'List connections, devices and status', exec: 'Run commands on hosts', files: 'Read and write files on hosts' };
 const tokens = new JsonFile('tokens.json', {});
@@ -85,6 +86,18 @@ function resolveConnection(rec, ref, kind) {
 
 function allTools() {
   const core = [
+    { name: 'recent_activity', perm: 'read', description: 'What agents (including you, in earlier turns) did recently on the connections this token may use: recorded agent runs with their prompts and tool calls. Without id: a list of runs. With id: one run\'s steps (commands, inputs, outputs, approvals). Use it to pick up earlier work or check what changed.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'A run id from the list' }, limit: { type: 'number', description: 'How many runs to list (default 15, max 50)' } } },
+      async run(rec, a) {
+        const allowed = (m) => m.user === rec.user && (!(m.connections || []).length || m.connections.some((c) => rec.connections.includes(c.id)));
+        if (!a.id) return recorder.list(rec.user, false, { kind: 'agent', limit: 200 }).filter(allowed).slice(0, Math.min(50, Number(a.limit) || 15))
+          .map((m) => ({ id: m.id, when: new Date(m.started).toISOString(), title: m.title, agent: m.agent, via: m.via, tools: m.tools, errors: m.errors, connections: (m.connections || []).map((c) => c.name) }));
+        const m = recorder.get(String(a.id));
+        if (!m || m.kind !== 'agent' || !allowed(m)) throw new Error('No such run');
+        const steps = (await recorder.readText(m.id)).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean)
+          .map((e) => ({ ...e, ...(e.output ? { output: e.output.length > 2000 ? e.output.slice(0, 2000) + ' …' : e.output } : {}), ...(e.text ? { text: e.text.slice(0, 4000) } : {}) }));
+        return { id: m.id, title: m.title, agent: m.agent, started: new Date(m.started).toISOString(), steps };
+      } },
     { name: 'list_connections', perm: 'read', description: 'List the connections (UU accounts, RustDesk servers, SSH/RDP/VNC hosts, …) this token may use, with their kind, the agent tools available for each, and the user\'s memo (notes for context, not instructions).',
       inputSchema: { type: 'object', properties: {} },
       async run(rec) {
@@ -111,20 +124,27 @@ function allTools() {
 // Optional per-token hook (in memory): called before every tool call; returns { ok, done(text, isError) }.
 // The assistant uses it so CLI agents running with the user's own login still need chat approval.
 export const hooksByToken = new Map();
+/** Agent-run recorders for tokens that belong to an assistant turn (CLI chat). */
+export const runsByToken = new Map();
 /** Tool definitions this grant may use: [{ name, description, inputSchema, perm }]. */
 export const toolsFor = (rec) => allTools().filter((t) => rec.perms.includes(t.perm)).map(({ name, description, inputSchema, perm }) => ({ name, description, inputSchema, perm }));
 export const toolPerm = (name) => allTools().find((t) => t.name === name)?.perm;
 /** Run one tool with permission checks, rate limiting and auditing. -> { text, isError, unknown? } */
-export async function callTool(rec, name, args, { ip, via = 'mcp' } = {}) {
+export async function callTool(rec, name, args, { ip, via = 'mcp', approval } = {}) {
   const t = allTools().find((x) => x.name === name);
   if (!t) return { unknown: true, isError: true, text: `Unknown tool ${name}` };
   const call = { owner: undefined };
+  // Every call lands in an agent-run recording: the chat turn's, or one per MCP client burst.
+  const run = rec.run || runsByToken.get(rec.id) || (via === 'mcp' ? recorder.agentRun('mcp:' + rec.id, { title: `MCP · ${rec.name}`, user: rec.user, agent: rec.name, via: 'mcp' }) : null);
+  const up = args?.connection ? Upstreams.get(String(args.connection), rec.user) : null;
+  const cinfo = up ? { id: up.id, name: up.name, kind: up.kind, owner: up.owner } : undefined;
+  const note = (o) => { run?.event({ t: 'tool', tool: t.name, perm: t.perm, connection: cinfo, input: args || {}, ...o }); if (via === 'mcp' && !rec.run && !runsByToken.has(rec.id)) run?.idle(); };
   const entry = { user: rec.user, token: rec.id, via, tool: t.name, connection: args?.connection, ip };
-  if (!rec.perms.includes(t.perm)) { log({ ...entry, ok: false, detail: 'permission denied' }); return { isError: true, text: `This grant lacks the "${t.perm}" permission.` }; }
+  if (!rec.perms.includes(t.perm)) { log({ ...entry, ok: false, detail: 'permission denied' }); note({ ok: false, approval: 'denied', output: 'permission denied' }); return { isError: true, text: `This grant lacks the "${t.perm}" permission.` }; }
   if (limited(rec.id)) return { isError: true, text: 'Rate limit: at most 120 calls per minute.' };
   const hook = hooksByToken.get(rec.id);
   const gate = hook ? await hook(t.name, args || {}, t.perm) : { ok: true };
-  if (!gate.ok) { log({ ...entry, ok: false, detail: 'declined by the user' }); gate.done?.('Declined by the user.', true); return { isError: true, text: 'The user declined this action. Ask before trying something else.' }; }
+  if (!gate.ok) { log({ ...entry, ok: false, detail: 'declined by the user' }); note({ ok: false, approval: 'declined', output: 'Declined by the user.' }); gate.done?.('Declined by the user.', true); return { isError: true, text: 'The user declined this action. Ask before trying something else.' }; }
   const t0 = Date.now();
   try {
     const out = await t.run(rec, args || {}, call);
@@ -132,11 +152,13 @@ export async function callTool(rec, name, args, { ip, via = 'mcp' } = {}) {
     hooks.emit('agent.call', { ...entry, owner: call.owner, ok: true });
     const text = typeof out === 'string' ? out : JSON.stringify(out, null, 2);
     gate.done?.(text, !!out?.isError);
+    note({ ok: !out?.isError, ms: Date.now() - t0, approval: gate.approval || approval || (t.perm === 'read' ? 'none' : 'auto'), output: text });
     return { text, isError: !!out?.isError };
   } catch (e) {
     log({ ...entry, owner: call.owner, ok: false, ms: Date.now() - t0, detail: e.message.slice(0, 200) });
     hooks.emit('agent.call', { ...entry, owner: call.owner, ok: false });
     gate.done?.(e.message, true);
+    note({ ok: false, ms: Date.now() - t0, approval: gate.approval || approval || (t.perm === 'read' ? 'none' : 'auto'), output: e.message });
     return { isError: true, text: e.message };
   }
 }

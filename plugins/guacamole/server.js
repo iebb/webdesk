@@ -2,6 +2,7 @@
 // Target credentials are injected here, server-side; the browser only ever sees
 // Guacamole drawing instructions. In public-computer mode clipboard is disabled.
 import net from 'node:net';
+import * as recorder from '../../server/recorder.js';
 import { reachable } from '../../server/probe.js';
 import crypto from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
@@ -53,9 +54,9 @@ async function tunnel(ctx, ws, { query }, proto) {
   const width = clamp(query.get('width'), 320, 7680, 1280), height = clamp(query.get('height'), 240, 4320, 720), dpi = clamp(query.get('dpi'), 48, 400, 96);
   const sock = net.connect(GUACD_PORT, GUACD_HOST);
   const dec = new StringDecoder('utf8');
-  let buf = '', ready = false, closed = false;
+  let buf = '', ready = false, closed = false, rec = null;
   const close = (code = 1000, why = '') => {
-    if (closed) return; closed = true;
+    if (closed) return; closed = true; rec?.close();
     sock.destroy();
     if (ws.readyState <= 1) ws.close(code, why.slice(0, 120));
   };
@@ -76,6 +77,7 @@ async function tunnel(ctx, ws, { query }, proto) {
             sock.write(encode('connect', ...args.map((a) => (a.startsWith('VERSION_') ? 'VERSION_1_5_0' : values[a] ?? ''))));
           } else if (op === 'ready') {
             ready = true;
+            rec = recorder.desktop(ctx, { protocol: proto, width, height });
             ws.send(encode('', args[0] || crypto.randomUUID()));
             ctx.log(`session ready ${proto} ${width}x${height}`);
           } else if (op === 'error') {
@@ -85,7 +87,7 @@ async function tunnel(ctx, ws, { query }, proto) {
         if (!ready) return;
       }
       const { end } = scan(buf);
-      if (end > 0) { ws.send(buf.slice(0, end)); buf = buf.slice(end); }
+      if (end > 0) { const out = buf.slice(0, end); rec?.output(out); ws.send(out); buf = buf.slice(end); }
       if (buf.length > 8 << 20) close(1009, 'Instruction too large');
     } catch (e) { ctx.log('protocol error', e.message); close(1002, 'Protocol error'); }
   });

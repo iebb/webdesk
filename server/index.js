@@ -17,6 +17,7 @@ import * as assistant from './assistant.js';
 import { parseSessions } from './importers.js';
 import * as addons from './addons.js';
 import * as updates from './updates.js';
+import * as recorder from './recorder.js';
 import { Upstreams, Users, Thumbs } from './store.js';
 import * as auth from './auth.js';
 import * as identity from './identity.js';
@@ -47,6 +48,10 @@ function secHeaders(res, pathname = '') {
   if (TLS || process.env.WEBREMOTE_HSTS === '1' || /^https:/.test(process.env.WEBREMOTE_PUBLIC_URL || '')) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 }
 
+const sanitizePolicy = (b) => ({
+  ...(typeof b.agents === 'boolean' ? { agents: b.agents } : {}), ...(typeof b.terminals === 'boolean' ? { terminals: b.terminals } : {}), ...(typeof b.desktops === 'boolean' ? { desktops: b.desktops } : {}),
+  ...(Number(b.retentionDays) >= 1 ? { retentionDays: Math.min(3650, Math.round(Number(b.retentionDays))) } : {}), ...(Number(b.maxMB) >= 50 ? { maxMB: Math.min(1 << 20, Math.round(Number(b.maxMB))) } : {}),
+});
 const json = (res, code, body, extra = {}) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra });
   res.end(JSON.stringify(body));
@@ -161,6 +166,26 @@ async function api(req, res, url, s) {
     }
   }
   // Screen snapshots of remote desktops (small JPEGs taken by the viewer), shown on device cards.
+  // Recordings (Activity page): agent runs, terminals, desktops. Admins see everything; others see their own
+  // sessions and anything that touched their connections.
+  if (parts[0] === 'recordings') {
+    const admin = Users.isAdmin(rec);
+    if (parts[1] === 'policy') {
+      if (m === 'PUT') { if (!admin) return json(res, 403, { error: 'Admins only' }); return json(res, 200, recorder.savePolicy(sanitizePolicy(await readJson(req, 1024)))); }
+      return json(res, 200, recorder.policy());
+    }
+    if (!parts[1] && m === 'GET') return json(res, 200, recorder.list(s.user, admin, { kind: ['agent', 'terminal', 'desktop'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : '', q: url.searchParams.get('q') || '' }));
+    const r = parts[1] && recorder.get(parts[1]);
+    if (!r || !recorder.canSee(r, s.user, admin)) return json(res, 404, { error: 'Not found' });
+    if (m === 'DELETE') { if (!admin) return json(res, 403, { error: 'Only an admin can delete recordings.' }); return json(res, recorder.remove(r.id) ? 200 : 409, { ok: true }); }
+    if (parts[2] === 'data' && m === 'GET') {
+      if (s.publicMode) return json(res, 403, { error: 'Recordings can only be played on your own device, not a shared computer.' });
+      const o = await recorder.open(r.id); if (!o) return json(res, 404, { error: 'Not found' });
+      res.writeHead(200, { 'Content-Type': o.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return o.stream.pipe(res);
+    }
+    return json(res, 200, r);
+  }
   if (parts[0] === 'thumbs') {
     if (m === 'GET') return json(res, 200, Thumbs.forUser(s.user));
     if (m === 'POST' && parts[1] && parts[2]) {
@@ -433,7 +458,7 @@ function serveStatic(req, res, url) {
   if (pm) file = plugins.staticFile(pm[1], pm[2]);
   else { file = path.resolve(PUBLIC, '.' + p); if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) file = null; }
   // App pages (/resources, /settings/keys, /open/…) are all the single-page app.
-  if (!file && /^\/(resources|connections|settings|admin|open)(\/|$)/.test(p)) file = path.join(PUBLIC, 'index.html');
+  if (!file && /^\/(resources|connections|activity|settings|admin|open)(\/|$)/.test(p)) file = path.join(PUBLIC, 'index.html');
   if (!file) { res.writeHead(404); return res.end('Not found'); }
   const st = fs.statSync(file), e = pack(file, st);
   const immutable = /-[0-9a-f]{8,}\.woff2$/.test(file);

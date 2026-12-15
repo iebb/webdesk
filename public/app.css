@@ -644,3 +644,12 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 /* ---- keyboard focus: cards and tabs that act as buttons ---- */
 .rcard:focus-visible, .fcard:focus-visible, .stab:focus-visible, .nav:focus-visible, .btn:focus-visible, .icon-act:focus-visible, .theme:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
 .rcard[aria-disabled="true"] { cursor: default; }
+
+/* ---- file browser menu ---- */
+.fb { position: relative; }
+.fb-menu { position: absolute; z-index: 20; min-width: 180px; padding: 4px; background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; box-shadow: var(--shadow); display: grid; }
+.fb-mtitle { padding: 6px 10px 4px; font-size: 11.5px; color: var(--muted); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-mi { border: 0; background: none; color: var(--ink); text-align: left; padding: 7px 10px; border-radius: 5px; font: inherit; font-size: 13px; cursor: pointer; }
+.fb-mi:hover, .fb-mi:focus { background: var(--panel2); outline: none; }
+.fb-mi.danger { color: var(--danger); }
+@media (pointer: coarse) { .fb-mi { padding: 11px 12px; } }

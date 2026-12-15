@@ -567,4 +567,5 @@ export default {
   'sec.ext': "Inicio de sesión único",
   'sec.extDesc': "Entra con una identidad que el proxy de tu empresa ya verificó (por ejemplo Cloudflare Access). Vincúlala aquí una vez; nunca crea cuentas por sí sola.",
   'sec.extLink': "Vincular",
+  'org.database': "Bases de datos",
 };

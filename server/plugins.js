@@ -86,6 +86,15 @@ function pluginApi(p) {
       if (!/^[a-z][a-z0-9-]{1,30}$/.test(def?.id || '') || typeof def.detect !== 'function') throw new Error('signin() needs an id and detect(req)');
       signins.push({ plugin: p.manifest.id, id: def.id, label: def.label || def.id, detect: def.detect });
     },
+    /**
+     * Use another of a user's connections from this plugin: { ctx, adapter } for the connection with
+     * this id or exact name, which `user` must be able to reach with at least `need` access
+     * ('use' | 'manage' | 'owner'). The adapter is the protocol's own (e.g. ssh.runCommand(ctx, cmd)).
+     */
+    connection(user, ref, { kind, need = 'use' } = {}) {
+      if (!resolveConn) throw new Error('connections are not available yet');
+      return resolveConn(user, ref, { kind, need });
+    },
     /** Receive what happens in sessions and agent runs to store or forward it (see server/record.js). */
     recorder(sink) { record.register(p.manifest.id, sink, () => isEnabled(p.manifest.id)); },
     /** Subscribe to gateway events (see hooks.js for names). */
@@ -99,6 +108,10 @@ function pluginApi(p) {
     },
   };
 }
+
+let resolveConn = null;
+/** Injected by index.js: (user, ref, { kind, need }) -> { ctx, adapter }. */
+export function setResolver(fn) { resolveConn = fn; }
 
 export async function loadAll() {
   for (const dir of DIRS) {

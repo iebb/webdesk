@@ -546,5 +546,16 @@ setInterval(() => {
 const PORT = Number(process.env.WEBREMOTE_PORT || 8443);
 const BIND = process.env.WEBREMOTE_BIND || '127.0.0.1';
 agents.init({ ctxFor });
+plugins.setResolver((user, ref, { kind, need = 'use' } = {}) => {
+  const list = Upstreams.listFor(user);
+  const u = list.find((x) => x.id === ref) || list.find((x) => x.name === ref);
+  if (!u) throw Object.assign(new Error(`No connection "${ref}".`), { status: 404 });
+  if (kind && u.kind !== kind) throw Object.assign(new Error(`"${u.name}" is not a ${kind} connection.`), { status: 400 });
+  const rank = { use: 1, manage: 2, owner: 3 }, access = Upstreams.access(u, user);
+  if ((rank[access] || 0) < rank[need]) throw Object.assign(new Error(`You need ${need} access to "${u.name}".`), { status: 403 });
+  const adapter = plugins.protocol(u.kind);
+  if (!adapter) throw Object.assign(new Error(`The ${u.kind} plugin is turned off.`), { status: 503 });
+  return { ctx: ctxFor(u, { user, csrf: '', publicMode: false }), adapter };
+});
 await plugins.loadAll();
 server.listen(PORT, BIND, () => { identity.bootstrap(); console.log(`[webdesk] ${TLS ? 'https' : 'http'}://${BIND}:${PORT}  protocols: ${plugins.enabledProtocols().map((a) => a.kind).join(', ')}`); });

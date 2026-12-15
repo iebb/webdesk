@@ -547,4 +547,5 @@ export default {
   'sec.ext': "单点登录",
   'sec.extDesc': "使用公司代理已验证的身份登录（例如 Cloudflare Access）。在这里关联一次即可；它不会自行创建账户。",
   'sec.extLink': "关联",
+  'org.database': "数据库",
 };

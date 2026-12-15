@@ -226,9 +226,9 @@ const pressable = (fn, label) => ({ role: 'button', tabindex: '0', 'aria-label':
 
 // ---------------- shell ----------------
 const kindOf = (k) => state.kinds.find((x) => x.kind === k);
-const KIND_ICON = { uu: 'monitor', rustdesk: 'devices', rdp: 'win', vnc: 'monitor', ssh: 'terminal', workspace: 'agent' };
-const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh', 'browser', 'workspace'];
-const KIND_SHORT = { uu: 'UU Remote', rustdesk: 'RustDesk', rdp: 'RDP', vnc: 'VNC', ssh: 'SSH', get workspace() { return t('kind.agents'); } };
+const KIND_ICON = { mysql: 'code', mongodb: 'code', sqlite: 'code', uu: 'monitor', rustdesk: 'devices', rdp: 'win', vnc: 'monitor', ssh: 'terminal', workspace: 'agent' };
+const KIND_ORDER = ['uu', 'rustdesk', 'rdp', 'vnc', 'ssh', 'mysql', 'mongodb', 'sqlite', 'browser', 'workspace'];
+const KIND_SHORT = { mysql: 'MySQL', mongodb: 'MongoDB', sqlite: 'SQLite', uu: 'UU Remote', rustdesk: 'RustDesk', rdp: 'RDP', vnc: 'VNC', ssh: 'SSH', get workspace() { return t('kind.agents'); } };
 const byKind = (a, b) => (KIND_ORDER.indexOf(a.kind) + 1 || 99) - (KIND_ORDER.indexOf(b.kind) + 1 || 99) || a.name.localeCompare(b.name);
 const KIND_DESC = (kind) => ({ uu: t('kind.desc.uu'), rustdesk: t('kind.desc.rustdesk'), rdp: t('kind.desc.rdp'), vnc: t('kind.desc.vnc'), ssh: t('kind.desc.ssh') })[kind];
 
@@ -345,7 +345,7 @@ function platformOf(u, d) {
 }
 
 // ---------------- organizer: folders you make, then everything else merged by type ----------------
-const CATS = [['desktop', 'org.desktop'], ['server', 'org.server'], ['browser', 'org.browser'], ['agent', 'org.agent'], ['other', 'org.other']];
+const CATS = [['desktop', 'org.desktop'], ['server', 'org.server'], ['database', 'org.database'], ['browser', 'org.browser'], ['agent', 'org.agent'], ['other', 'org.other']];
 const orgKey = (u, d) => `${u.id}:${d.id}`;
 async function saveOrg() { try { state.org = await api('organizer', { method: 'PUT', body: state.org }); } catch (e) { toast(e.message, true); } }
 function folderPath(f) { const parts = []; let x = f, n = 0; while (x && n++ < 32) { parts.unshift(x.name); x = state.org.folders.find((y) => y.id === x.parent); } return parts.join(' / '); }

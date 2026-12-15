@@ -191,6 +191,8 @@ const tools = [
 ];
 
 const adapter = {
+  /** For other plugins (via webdesk.connection): run one command on this host. Host key must be pinned. */
+  async runCommand(ctx, command, opts = {}) { return withConn(ctx, (conn) => exec(conn, command, opts)); },
   kind: 'ssh',
   category: 'server', monogram: 'SSH',
   tools,

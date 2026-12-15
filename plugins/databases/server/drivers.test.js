@@ -1,0 +1,85 @@
+// Database drivers. SQLite always runs (a local shell stands in for SSH). MySQL and MongoDB run when
+// WEBDESK_TEST_MYSQL (host:port:user:password:db) / WEBDESK_TEST_MONGO (a mongodb:// URI) are set.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { DRIVERS, assertReadOnlySql, assertReadOnlyMongo, parseConcatJson, stripSql } from './drivers.js';
+
+test('read-only SQL checks see through comments and strings', () => {
+  for (const ok of ['SELECT 1', ' -- hi\nselect * from t', 'WITH x AS (SELECT 1) SELECT * FROM x', "SELECT ';DROP TABLE t' AS s", 'show tables', 'EXPLAIN SELECT 1;'])
+    assert.doesNotThrow(() => assertReadOnlySql(ok, 'mysql'), ok);
+  for (const bad of ['DELETE FROM t', 'select 1; drop table t', '/* select */ update t set a=1', "SELECT * FROM t INTO OUTFILE '/tmp/x'", 'SELECT * FROM t FOR UPDATE', 'PRAGMA x', ''])
+    assert.throws(() => assertReadOnlySql(bad, 'mysql'), bad);
+  assert.doesNotThrow(() => assertReadOnlySql('PRAGMA table_info(t)', 'sqlite'));
+  assert.equal(stripSql("a 'b;c' -- d\n e").includes(';'), false);
+  assert.throws(() => assertReadOnlyMongo({ insert: 'u', documents: [] }), /insert/);
+  assert.throws(() => assertReadOnlyMongo({ aggregate: 'u', pipeline: [{ $match: {} }, { $out: 'x' }] }), /\$out/);
+  assert.throws(() => assertReadOnlyMongo({ explain: { delete: 'u', deletes: [] } }), /delete/);
+  assert.doesNotThrow(() => assertReadOnlyMongo({ find: 'u', filter: {} }));
+  assert.deepEqual(parseConcatJson('[{"a":"]["}]\n[{"b":2}]'), [[{ a: '][' }], [{ b: 2 }]]);
+});
+
+const hasSqlite = spawnSync('sqlite3', ['-safe', ':memory:', 'select 1'], { encoding: 'utf8' }).status === 0;
+test('sqlite: schema, read-only queries, writes, and no dot-commands', { skip: !hasSqlite && 'sqlite3 3.37+ not installed' }, async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wd-sqlite-')), 'app.db');
+  spawnSync('sqlite3', [file, "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT, note TEXT); INSERT INTO users(name, note) VALUES ('ann', 'x'), ('bob', NULL), ('中文', 'a\"b'); CREATE VIEW v AS SELECT name FROM users;"]);
+  // Stand-in for webdesk.connection(...).adapter.runCommand: same contract as the SSH plugin.
+  const ssh = (cmd, { stdin }) => new Promise((resolve) => {
+    const p = spawn('sh', ['-c', cmd]); let out = '', er = '';
+    p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { er += d; });
+    p.on('close', (code) => resolve({ exit_code: code, stdout: out, stderr: er })); p.stdin.end(stdin);
+  });
+  const conn = { config: { path: file }, secrets: {}, ssh };
+  const s = await DRIVERS.sqlite.schema(conn);
+  assert.deepEqual(s.items.map((x) => [x.name, x.type]), [['users', 'table'], ['v', 'view']]);
+  assert.deepEqual(s.items[0].columns.map((c) => c.name), ['id', 'name', 'note']);
+  const r = await DRIVERS.sqlite.query(conn, 'SELECT id, name, note FROM users ORDER BY id', { limit: 2 });
+  assert.deepEqual(r.columns, ['id', 'name', 'note']); assert.deepEqual(r.rows, [[1, 'ann', 'x'], [2, 'bob', null]]); assert.equal(r.truncated, true);
+  await assert.rejects(DRIVERS.sqlite.query(conn, "DELETE FROM users"), /Only reading/);
+  await assert.rejects(DRIVERS.sqlite.query(conn, "WITH x AS (SELECT 1) DELETE FROM users"), /readonly|read-only|syntax/i, 'the engine refuses writes too');
+  await assert.rejects(DRIVERS.sqlite.query(conn, '.shell echo pwned', { write: true }), /Dot-commands/);
+  await assert.rejects(DRIVERS.sqlite.query(conn, "ATTACH DATABASE '/tmp/wd-evil.db' AS e", { write: true }), /prohibited|not authorized|safe/i);
+  const w = await DRIVERS.sqlite.query(conn, "UPDATE users SET note = 'y' WHERE name = 'bob'", { write: true });
+  assert.equal(w.affected, 1);
+  assert.equal((await DRIVERS.sqlite.query(conn, "SELECT note FROM users WHERE name='bob'")).rows[0][0], 'y');
+});
+
+const my = process.env.WEBDESK_TEST_MYSQL?.split(':');
+test('mysql: schema, rows, read-only enforcement, writes', { skip: !my && 'WEBDESK_TEST_MYSQL not set' }, async () => {
+  const conn = { config: { host: my[0], port: my[1], username: my[2], database: my[4], tls: true, verifyTls: false }, secrets: { password: my[3] } };
+  await DRIVERS.mysql.query(conn, 'DROP TABLE IF EXISTS orders', { write: true });
+  await DRIVERS.mysql.query(conn, 'CREATE TABLE orders (id INT PRIMARY KEY AUTO_INCREMENT, total DECIMAL(10,2), placed DATETIME, data BLOB)', { write: true });
+  const ins = await DRIVERS.mysql.query(conn, "INSERT INTO orders (total, placed, data) VALUES (12.50, '2026-12-15 10:00:00', 0x0102), (99.99, NULL, NULL)", { write: true });
+  assert.equal(ins.affected, 2);
+  const s = await DRIVERS.mysql.schema(conn);
+  assert.ok(s.items.some((x) => x.name === 'orders' && x.columns.some((c) => c.name === 'id' && c.key === 'PRI')));
+  const r = await DRIVERS.mysql.query(conn, 'SELECT id, total, placed, data FROM orders ORDER BY id');
+  assert.deepEqual(r.columns, ['id', 'total', 'placed', 'data']);
+  assert.deepEqual(r.rows[0], [1, '12.50', '2026-12-15 10:00:00', '0x0102']);
+  await assert.rejects(DRIVERS.mysql.query(conn, 'DROP TABLE orders'), /Only reading/);
+  await assert.rejects(DRIVERS.mysql.query(conn, 'WITH x AS (SELECT 1) DELETE FROM orders'), /read only|READ ONLY|syntax|read-only/i, 'read-only transaction refuses it');
+  assert.equal((await DRIVERS.mysql.query(conn, 'SELECT COUNT(*) n FROM orders')).rows[0][0], '2'); // BIGINT stays exact as a string
+  await DRIVERS.mysql.query(conn, 'DROP TABLE orders', { write: true });
+});
+
+const mongoUri = process.env.WEBDESK_TEST_MONGO;
+test('mongodb: schema, find/aggregate, read-only allowlist, writes', { skip: !mongoUri && 'WEBDESK_TEST_MONGO not set' }, async () => {
+  const conn = { config: { database: 'wdtest' }, secrets: { uri: mongoUri } };
+  await DRIVERS.mongodb.query(conn, '{"drop": "users"}', { write: true }).catch(() => {});
+  const ins = await DRIVERS.mongodb.query(conn, '{"insert": "users", "documents": [{"name": "ann", "age": 30, "tags": ["a"]}, {"name": "bob", "age": 41, "joined": {"$date": "2026-01-02T00:00:00Z"}}]}', { write: true });
+  assert.equal(ins.affected, 2);
+  const s = await DRIVERS.mongodb.schema(conn);
+  assert.ok(s.items.some((x) => x.name === 'users' && x.count === 2 && x.columns.some((c) => c.name === 'name')));
+  const r = await DRIVERS.mongodb.query(conn, '{"find": "users", "filter": {"age": {"$gt": 35}}, "projection": {"_id": 0}}');
+  assert.deepEqual(r.columns, ['name', 'age', 'joined']); assert.equal(r.rows[0][0], 'bob'); assert.equal(r.docs[0].joined.$date, '2026-01-02T00:00:00Z');
+  const ag = await DRIVERS.mongodb.query(conn, '{"aggregate": "users", "pipeline": [{"$group": {"_id": null, "avg": {"$avg": "$age"}}}]}');
+  assert.equal(ag.docs[0].avg, 35.5);
+  await assert.rejects(DRIVERS.mongodb.query(conn, '{"delete": "users", "deletes": [{"q": {}, "limit": 0}]}'), /read-only/);
+  await assert.rejects(DRIVERS.mongodb.query(conn, 'db.users.find()'), /JSON/);
+  const many = await DRIVERS.mongodb.query(conn, '{"find": "users"}', { limit: 1 });
+  assert.equal(many.rows.length, 1); assert.equal(many.truncated, true);
+  await DRIVERS.mongodb.query(conn, '{"drop": "users"}', { write: true });
+});

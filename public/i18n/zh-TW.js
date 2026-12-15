@@ -547,4 +547,5 @@ export default {
   'sec.ext': "單一登入",
   'sec.extDesc': "使用公司代理已驗證的身分登入（例如 Cloudflare Access）。在這裡連結一次即可；它不會自行建立帳戶。",
   'sec.extLink': "連結",
+  'org.database': "資料庫",
 };

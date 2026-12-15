@@ -547,4 +547,5 @@ export default {
   'sec.ext': "シングルサインオン",
   'sec.extDesc': "会社のプロキシが確認済みの ID（例：Cloudflare Access）でサインインします。ここで一度リンクしてください。アカウントが自動で作られることはありません。",
   'sec.extLink': "リンク",
+  'org.database': "データベース",
 };

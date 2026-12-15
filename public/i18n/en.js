@@ -566,4 +566,5 @@ export default {
   'sec.ext': "Single sign-on",
   'sec.extDesc': "Sign in with an identity your company proxy already checked (for example Cloudflare Access). Link it once here; it never creates accounts by itself.",
   'sec.extLink': "Link",
+  'org.database': "Databases",
 };

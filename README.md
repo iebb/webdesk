@@ -178,6 +178,7 @@ Turn each on or off under **Admin → Plugins**; settings are on the same page.
 | Browser | on | Headless Chromium you and agents can drive |
 | Agent workspaces | off | Claude Code / Codex / OpenCode on the server |
 | Activity & recording | on | The Activity page, recordings, the `recent_activity` agent tool |
+| Databases | on | MySQL/MariaDB, MongoDB and SQLite (a file on one of your SSH hosts): query console with schema browser, CSV/JSON export, and read-only-by-default agent tools |
 | Cloudflare | off | Cloudflare Access sign-in; agent tools for zones, DNS, cache purge, tunnels |
 | Notifications | off | Slack, Discord or webhook messages when an agent needs approval or a run fails |
 

@@ -547,4 +547,5 @@ export default {
   'sec.ext': "싱글 사인온",
   'sec.extDesc': "회사 프록시가 이미 확인한 ID(예: Cloudflare Access)로 로그인합니다. 여기서 한 번 연결하면 되며, 계정을 스스로 만들지는 않습니다.",
   'sec.extLink': "연결",
+  'org.database': "데이터베이스",
 };

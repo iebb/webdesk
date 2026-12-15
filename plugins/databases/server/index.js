@@ -1,0 +1,120 @@
+// Databases plugin: MySQL/MariaDB, MongoDB and SQLite connections, each with a query console (a schema
+// browser, an editor and a results table) and agent tools.
+//
+// Read-only by default, everywhere:
+//   * a connection only accepts changes when its owner ticked "Allow changes", and then only from people
+//     with owner or manage access (people it is shared with for "use" can read);
+//   * agents get <kind>_schema and <kind>_query (perm "read", always read-only) and <kind>_execute
+//     (perm "exec", so the assistant asks before running it; refused unless changes are allowed).
+// SQLite files live on an SSH host and are opened there with the sqlite3 CLI in safe mode, through one of
+// the owner's SSH connections (webdesk.connection): the file never comes to the gateway.
+import { DRIVERS, looksLikeWrite } from './drivers.js';
+import { reachable } from '../../../server/probe.js';
+
+const KINDS = {
+  mysql: { label: 'MySQL / MariaDB', monogram: 'SQL', tool: 'mysql', lang: 'sql' },
+  mongodb: { label: 'MongoDB', monogram: 'MDB', tool: 'mongo', lang: 'json' },
+  sqlite: { label: 'SQLite (file on an SSH host)', monogram: 'LITE', tool: 'sqlite', lang: 'sql' },
+};
+const writesNote = { key: 'allowWrites', label: 'Allow changes (INSERT, UPDATE, DDL; for owners and managers only)', type: 'checkbox', default: false };
+const FIELDS = {
+  mysql: [
+    { key: 'host', label: 'Host', type: 'text', required: true },
+    { key: 'port', label: 'Port', type: 'number', default: 3306 },
+    { key: 'username', label: 'User (a read-only user is best)', type: 'text', required: true },
+    { key: 'password', label: 'Password', type: 'password', secret: true },
+    { key: 'database', label: 'Database (blank = all you can see)', type: 'text' },
+    { key: 'tls', label: 'Use TLS', type: 'checkbox', default: false },
+    { key: 'verifyTls', label: 'Verify the server certificate', type: 'checkbox', default: true },
+    writesNote,
+  ],
+  mongodb: [
+    { key: 'uri', label: 'Connection string (mongodb:// or mongodb+srv://, with user and password)', type: 'password', secret: true, required: true },
+    { key: 'database', label: 'Database (blank = the one in the connection string)', type: 'text' },
+    writesNote,
+  ],
+  sqlite: [
+    { key: 'sshConnection', label: 'SSH connection where the file is (its name)', type: 'text', required: true },
+    { key: 'path', label: 'Database file (absolute path)', type: 'text', required: true },
+    writesNote,
+  ],
+};
+const err = (message, status = 400) => Object.assign(new Error(message), { status });
+
+export default function setup(webdesk) {
+  const conn = (ctx) => {
+    const c = { config: ctx.upstream.config, secrets: ctx.secrets };
+    if (ctx.upstream.kind === 'sqlite') {
+      c.ssh = (cmd, opts) => {
+        // The owner's SSH connection, as the owner: sharing the SQLite connection does not share the host.
+        const { ctx: sctx, adapter } = webdesk.connection(ctx.owner, ctx.upstream.config.sshConnection, { kind: 'ssh', need: 'manage' });
+        return adapter.runCommand(sctx, cmd, opts);
+      };
+    }
+    return c;
+  };
+  const canWrite = (ctx) => !!ctx.upstream.config.allowWrites && ['owner', 'manage'].includes(ctx.access);
+  const run = async (ctx, text, { write, limit }) => {
+    if (write && !canWrite(ctx)) throw err(ctx.upstream.config.allowWrites ? 'Only the owner or a manager can change data on this connection.' : 'This connection is read-only. Its owner can allow changes in its settings.', 403);
+    const t = String(text || '');
+    if (!t.trim()) throw err('The query is empty.');
+    if (t.length > 200_000) throw err('The query is too long.');
+    return DRIVERS[ctx.upstream.kind].query(conn(ctx), t, { write: !!write, limit });
+  };
+
+  for (const [kind, k] of Object.entries(KINDS)) {
+    const p = k.tool;
+    webdesk.protocol({
+      kind, label: k.label, category: 'database', monogram: k.monogram,
+      description: kind === 'sqlite' ? 'Query a SQLite file on one of your SSH hosts.' : `Browse and query ${k.label} databases; let agents read them.`,
+      actions: { query: { viewer: 'console.js', label: 'Query', icon: 'code' } },
+      fields: FIELDS[kind],
+      sharedActions: ['schema', 'query'],
+      async validate({ config, owner, previous = {} }) {
+        if (kind === 'sqlite' && config.sshConnection !== undefined && config.sshConnection !== previous.sshConnection) {
+          const { ctx } = webdesk.connection(owner, String(config.sshConnection).trim(), { kind: 'ssh', need: 'manage' });
+          config.sshConnection = ctx.upstream.id; // keep the id: renaming the SSH connection doesn't break it
+        }
+        if (kind === 'sqlite' && config.path !== undefined && !String(config.path).startsWith('/')) throw err('The database file needs an absolute path.');
+        return { config };
+      },
+      async listDevices(ctx) {
+        const c = ctx.upstream.config;
+        if (kind === 'mysql') return [{ id: 'db', name: `${c.username || ''}@${c.host}${c.database ? '/' + c.database : ''}`, platform: k.label, online: c.host ? await reachable(c.host, Number(c.port) || 3306) : false, probed: true }];
+        if (kind === 'sqlite') return [{ id: 'db', name: String(c.path || '').split('/').pop() || 'SQLite', platform: 'SQLite', online: undefined }];
+        let host = null; try { host = new URL(ctx.secrets.uri || '').hostname; } catch {}
+        return [{ id: 'db', name: c.database || host || 'MongoDB', platform: 'MongoDB', online: undefined }];
+      },
+      async viewerConfig(ctx) {
+        return { csrf: ctx.session.csrf, kind, lang: k.lang, canWrite: canWrite(ctx), allowWrites: !!ctx.upstream.config.allowWrites, publicMode: ctx.session.publicMode };
+      },
+      // Console API: /api/upstreams/<id>/x/schema and /x/query (CSRF-protected; 'use' shares may read).
+      async action(ctx, name, body = {}) {
+        if (name === 'schema') return DRIVERS[kind].schema(conn(ctx));
+        if (name === 'query') {
+          const out = await run(ctx, body.query, { write: !!body.write, limit: Math.min(5000, Math.max(1, Number(body.limit) || 500)) });
+          ctx.log(`${body.write ? 'change' : 'query'} by ${ctx.session.user}: ${out.rows?.length ?? 0} row(s)${out.affected != null ? `, ${out.affected} affected` : ''}`);
+          return out;
+        }
+        throw err('Unknown action', 404);
+      },
+      tools: [
+        { name: `${p}_schema`, perm: 'read', description: `List the ${kind === 'mongodb' ? 'collections (with sample fields and document counts)' : 'tables and views with their columns'} of a ${k.label} connection.`,
+          inputSchema: { properties: {} },
+          async handler(ctx, a, call) { call.detail = 'schema'; return DRIVERS[kind].schema(conn(ctx)); } },
+        { name: `${p}_query`, perm: 'read',
+          description: kind === 'mongodb'
+            ? 'Run a read-only MongoDB database command, as Extended JSON. Examples: {"find":"users","filter":{"active":true},"projection":{"email":1},"limit":20}; {"aggregate":"orders","pipeline":[{"$group":{"_id":"$status","n":{"$sum":1}}}]}; {"count":"users","query":{}}. Returns up to 200 documents.'
+            : `Run one read-only SQL statement (SELECT, SHOW, DESCRIBE, EXPLAIN, WITH${kind === 'sqlite' ? ', PRAGMA' : ''}) on a ${k.label} connection. Returns columns and up to 200 rows. The database enforces read-only.`,
+          inputSchema: { properties: { query: { type: 'string' }, limit: { type: 'number', description: 'Max rows, default 200' } }, required: ['query'] },
+          async handler(ctx, a, call) { call.detail = 'query: ' + String(a.query).slice(0, 200); return run(ctx, a.query, { write: false, limit: Math.min(1000, Number(a.limit) || 200) }); } },
+        { name: `${p}_execute`, perm: 'exec',
+          description: `Run a statement that changes data or schema on a ${k.label} connection (${kind === 'mongodb' ? 'insert, update, delete, createIndexes … as a JSON command' : 'INSERT, UPDATE, DELETE, CREATE …'}). Only works when the connection's owner allowed changes. Prefer ${p}_query for reading; state what you will change before doing it.`,
+          inputSchema: { properties: { query: { type: 'string' } }, required: ['query'] },
+          async handler(ctx, a, call) { call.detail = 'execute: ' + String(a.query).slice(0, 200); return run(ctx, a.query, { write: true, limit: 200 }); } },
+      ],
+    });
+  }
+  webdesk.log('ready: mysql, mongodb, sqlite');
+}
+export { looksLikeWrite };

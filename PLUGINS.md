@@ -159,6 +159,12 @@ webdesk.recorder({
 Several recorders can run at once. For example, the Activity plugin stores recordings while another plugin forwards tool
 calls to a SIEM.
 
+### Using other connections
+
+`webdesk.connection(user, ref, { kind, need })` gives a plugin `{ ctx, adapter }` for another connection the user can
+reach (`need`: `use`, `manage` or `owner`). The SSH adapter offers `runCommand(ctx, command, { stdin, timeoutS })`.
+The Databases plugin uses this to open SQLite files on an SSH host with the owner's own SSH connection.
+
 ### Settings
 
 `settings(fields)` uses the same field types as protocols (`text`, `number`, `password`, `textarea`, `checkbox`,

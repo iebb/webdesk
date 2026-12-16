@@ -119,6 +119,22 @@ test('wsSession: join -> signaling control -> ice-config -> offer -> gzip answer
     for (const secret of [TOKEN, 'room-tok', 'csrf-1', 'gw-dev', 'dev-1']) assert.ok(!dump.includes(secret), secret);
     browser.close();
     await session;
+    // Via server: only the gateway's relay is offered, and nothing else may be used.
+    process.env.WEBDESK_TURN_SECRET = 'test-secret-0123456789'; process.env.WEBDESK_TURN_URLS = 'turn:192.0.2.1:3478?transport=udp';
+    try {
+      const b2 = fakeBrowser();
+      const s2 = adapter.wsSession(ctx, b2, { deviceId: 'dev-1', query: { path: 'server' } });
+      const c2 = await b2.waitFor((m) => m.t === 'ice-config');
+      assert.deepEqual(c2.iceServers.map((x) => x.urls), [['turn:192.0.2.1:3478?transport=udp']]);
+      assert.equal(c2.iceTransportPolicy, 'relay'); assert.equal(c2.path, 'server');
+      assert.deepEqual(adapter.paths(), { default: 'direct' });
+      b2.close(); await s2;
+    } finally { delete process.env.WEBDESK_TURN_SECRET; delete process.env.WEBDESK_TURN_URLS; }
+    assert.equal(adapter.paths(), null, 'no choice without a relay');
+    const b3 = fakeBrowser();
+    const s3 = adapter.wsSession(ctx, b3, { deviceId: 'dev-1', query: { path: 'server' } });
+    assert.match((await b3.waitFor((m) => m.t === 'error')).message, /no relay set up/);
+    b3.close(); await s3;
   } finally { f.restore(); await new Promise((r) => { for (const c of wss.clients) c.terminate(); wss.close(r); }); }
 });
 

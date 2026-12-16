@@ -578,4 +578,11 @@ export default {
   'sess2.note': "내 기기에서는 브라우저를 닫거나 webdesk를 업데이트해도 로그인이 유지됩니다. 새 시간 제한은 기존 세션에도 적용됩니다.",
   'sess.reconnect': "다시 연결",
   'sess.reconnectEditor': "편집기를 다시 연결할까요? 저장하지 않은 변경 사항은 사라집니다.",
+  'path.title': "연결 경로",
+  'path.direct': "직접",
+  'path.server': "서버 경유",
+  'path.hint.direct': "네트워크가 허용하면 브라우저가 기기와 직접 통신합니다.",
+  'path.hint.server': "모든 트래픽이 이 webdesk 서버를 거칩니다.",
+  'path.switch': "클릭하면 {to}(으)로 전환합니다.",
+  'path.try': "{to}(으)로 시도",
 };

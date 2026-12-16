@@ -578,4 +578,11 @@ export default {
   'sess2.note': "在自己的裝置上，關閉瀏覽器或 webdesk 更新後也保持登入。新的時限也適用於既有工作階段。",
   'sess.reconnect': "重新連線",
   'sess.reconnectEditor': "重新連線編輯器？未儲存的變更將遺失。",
+  'path.title': "連線路徑",
+  'path.direct': "直連",
+  'path.server': "經伺服器",
+  'path.hint.direct': "網路允許時，瀏覽器直接連到裝置。",
+  'path.hint.server': "全部流量經過此 webdesk 伺服器。",
+  'path.switch': "點擊切換為「{to}」。",
+  'path.try': "改用：{to}",
 };

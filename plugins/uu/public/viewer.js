@@ -277,6 +277,7 @@ export async function mount(container, { device, wsUrl, onStatus, onClose, publi
   container.append(root);
 
   let ws = null; let pc = null; let channels = []; let control = null;
+  let viaServer = false;
   let input = null; let ready = false; let disposed = false;
   let stallTimer = null; let onVisibility = null;
   let heartbeatTimer = null; let echoTimer = null; let moveFrame = 0; let pendingMove = null;
@@ -319,6 +320,7 @@ export async function mount(container, { device, wsUrl, onStatus, onClose, publi
 
   // ---- peer connection ----
   async function startPeer(cfg) {
+    viaServer = cfg.path === 'server';
     input = cfg.keyboard ? new InputState(cfg.keyboard === 'mac') : null;
     pc = new RTCPeerConnection({ iceServers: cfg.iceServers || [], iceTransportPolicy: cfg.iceTransportPolicy || 'all', bundlePolicy: 'max-bundle' });
     // rtc.rs: one recvonly video section (official Mac viewer may offer more) + one recvonly audio, then data channels.
@@ -551,12 +553,13 @@ export async function mount(container, { device, wsUrl, onStatus, onClose, publi
         if (x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') pair = x;
         if (x.type === 'inbound-rtp' && x.kind === 'video') vid = x;
       });
-      const local = pair && r.get(pair.localCandidateId);
+      const local = pair && r.get(pair.localCandidateId), remote = pair && r.get(pair.remoteCandidateId);
+      const relayed = [local, remote].some((c) => c?.candidateType === 'relay');
       return {
         rttMs: pair?.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null,
         fps: vid?.framesPerSecond ?? null, bytes: vid?.bytesReceived ?? 0,
         width: video.videoWidth, height: video.videoHeight,
-        route: local ? (local.candidateType === 'relay' ? 'Relay' : local.candidateType === 'host' ? 'LAN' : 'P2P') : null,
+        route: local ? (viaServer ? tr('uu.routeServer') : relayed ? tr('uu.routeUu') : tr('uu.routeDirect')) : null,
       };
     },
     dispose() {

@@ -186,6 +186,18 @@ Turn each on or off under **Admin → Plugins**; settings are on the same page.
 Writing your own is described in [PLUGINS.md](PLUGINS.md): protocols, pages, agent tools, sign-in methods, recorders,
 events and settings.
 
+## Direct or via server
+
+Connections that can work both ways have a switch in the session bar (and in the device's ⋯ menu):
+
+| | Direct | Via server |
+|---|---|---|
+| UU Remote (default: direct) | Browser to device over WebRTC. UU's own relay is the fallback. | Only through your server's TURN relay |
+| RustDesk (default: via server) | WebRTC with RustDesk 1.5+ devices. Falls back to the server. | Through the gateway to your hbbs/hbbr |
+| RDP, VNC, SSH, databases | Not possible from a browser | Always |
+
+UU needs a relay for **Via server**. Install one with `sudo sh deploy/relay/install.sh <public-ip>`, add `./relay/relay.env` to the webdesk service's `env_file`, and allow UDP+TCP 3478 and UDP 49160-49259. Browsers get credentials that expire after 24 hours, and the relay refuses to reach private networks or the server itself. Media stays end-to-end encrypted, so the relay only sees ciphertext.
+
 ## Activity and recording
 
 Agents now do much of the work on your machines, so the **Activity & recording** plugin (on by default; turn it off and nothing is recorded) records what happened and lets you replay it from **Activity**:

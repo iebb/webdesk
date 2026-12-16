@@ -50,6 +50,7 @@ const adapter = {
     const proto = req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? 'wss' : 'ws';
     const host = req.headers['x-forwarded-host'] || req.headers.host;
     const base = `${proto}://${host}/ws/proxy/${ctx.upstream.id}`;
+    const direct = new URL(req.url, 'http://x').searchParams.get('path') === 'direct';
     return {
       rd: {
         peerId: deviceId,
@@ -58,12 +59,16 @@ const adapter = {
         wsRelayUrl: `${base}/relay`,
         myId: 'web' + crypto.randomInt(1e8, 1e9),
         myName: 'webremote',
+        // Direct: offer RustDesk 1.5+ WebRTC ("" = public STUN servers). The client races it against the
+        // relay through this gateway and uses the relay when the device or network can't do it.
+        ...(direct ? { webrtc: { iceServers: '' } } : {}),
         addressBook: { url: `/api/upstreams/${ctx.upstream.id}/x/rd-hash`, csrfToken: ctx.session.csrf, available: !!p?.password },
       },
       publicMode: ctx.session.publicMode,
       mode: mode === 'terminal' ? 'terminal' : 'desktop',
     };
   },
+  paths: { default: 'server' },
   // People a connection is shared with ('use') need the login hash to connect at all.
   sharedActions: ['rd-hash'],
   async action(ctx, name, body) {

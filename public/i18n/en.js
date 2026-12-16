@@ -597,4 +597,11 @@ export default {
   'sess2.note': "On own devices the sign-in also survives closing the browser and webdesk updates. New limits apply to existing sessions too.",
   'sess.reconnect': "Reconnect",
   'sess.reconnectEditor': "Reconnect the editor? Unsaved changes are lost.",
+  'path.title': "Connection path",
+  'path.direct': "Direct",
+  'path.server': "Via server",
+  'path.hint.direct': "your browser talks straight to the device when the network allows.",
+  'path.hint.server': "everything goes through this webdesk server.",
+  'path.switch': "Click to switch to {to}.",
+  'path.try': "Try: {to}",
 };

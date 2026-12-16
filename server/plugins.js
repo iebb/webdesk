@@ -154,6 +154,8 @@ export function publicKinds() {
     // category groups devices of the same type across adapters; monogram is the grey adapter badge on cards
     category: a.category || (a.resolvedActions.desktop ? 'desktop' : 'server'), monogram: a.monogram || a.kind.slice(0, 3).toUpperCase(),
     hasLogin: !!a.login,
+    // Connection paths the user can choose between: { default: 'direct' | 'server' }, or null.
+    paths: (typeof a.paths === 'function' ? a.paths() : a.paths) || null,
     actions: Object.entries(a.resolvedActions).map(([id, x]) => ({ id, label: x.label, icon: x.icon })),
     fields: a.fields.map(({ key, label, type, secret, required, default: def, help, options }) => ({ key, label, type, secret: !!secret, required: !!required, default: def, help, options })),
   }));

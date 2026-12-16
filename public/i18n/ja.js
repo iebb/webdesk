@@ -578,4 +578,11 @@ export default {
   'sess2.note': "自分のデバイスでは、ブラウザーを閉じても webdesk を更新してもサインインが続きます。新しい時間は既存のセッションにも適用されます。",
   'sess.reconnect': "再接続",
   'sess.reconnectEditor': "エディターを再接続しますか？保存していない変更は失われます。",
+  'path.title': "接続経路",
+  'path.direct': "直接",
+  'path.server': "サーバー経由",
+  'path.hint.direct': "ネットワークが許せばブラウザーがデバイスと直接通信します。",
+  'path.hint.server': "すべてこの webdesk サーバーを経由します。",
+  'path.switch': "クリックで「{to}」に切り替え。",
+  'path.try': "{to}で試す",
 };

@@ -752,3 +752,6 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .stab:has(.dot.lost) .re { color: var(--accent); }
 .session .overlay .ovacts { display: flex; justify-content: center; gap: 8px; margin-top: 16px; } .session .overlay .ovacts[hidden] { display: none; }
 .session .overlay .ovacts .btn { margin-top: 0; }
+
+/* ---- connection path ---- */
+@media (max-width: 560px) { .capsule .pathbtn span { display: none; } }

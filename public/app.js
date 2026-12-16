@@ -427,10 +427,14 @@ function deviceMenu(u, d) {
   const all = kindOf(u.kind)?.actions || [];
   const acts = (d.actions ? all.filter((x) => d.actions.includes(x.id)) : all);
   const open = (d.online !== false || d.probed) && acts.length > 0 && h('div', { class: 'acts', style: 'margin-bottom:6px' }, acts.map((x) => h('button', { type: 'button', class: 'btn sm', onclick: () => { $('#dlg').close(); openSession(u, d, x.id); } }, icon(P[x.icon] ? x.icon : 'monitor'), x.id === 'desktop' ? t('dev.connect') : x.label)));
-  dialog(d.name, [open, h('label', { class: 'field' }, t('org.moveTo'), h('select', { name: 'folder' }, opts)),
+  const path = pathOf(u, d);
+  dialog(d.name, [open,
+    path && h('label', { class: 'field' }, t('path.title'), h('select', { name: 'path' }, ['direct', 'server'].map((v) => h('option', { value: v, selected: v === path }, `${pathLabel(v)}: ${t('path.hint.' + v)}`)))),
+    h('label', { class: 'field' }, t('org.moveTo'), h('select', { name: 'folder' }, opts)),
     h('label', { class: 'field' }, t('org.memo'), h('textarea', { name: 'memo', rows: 4, placeholder: t('org.memoPlaceholder'), class: 'memo-input' }, state.org.memos[key] || '')),
     h('p', { class: 'muted small' }, t('org.memoHintDev'))],
   { onSubmit: async (fd) => {
+    if (path) setPath(u, d, fd.get('path'));
     const f = fd.get('folder'); if (f) state.org.place[key] = f; else delete state.org.place[key];
     const v = String(fd.get('memo') || '').trim(); if (v) state.org.memos[key] = v; else delete state.org.memos[key];
     await saveOrg(); renderShell();
@@ -1297,6 +1301,19 @@ function recordedNow(u, mode) {
   if (u.kind === 'ssh') return p.terminal && ['terminal', 'agent', ''].includes(mode);
   return false;
 }
+// ---- connection path: 'direct' (browser <-> device) or 'server' (through this webdesk server) ----
+// Offered by connection types that can do both. Remembered per device in this browser, since the best
+// path depends on the network you're on; on a shared computer only until the tab closes.
+const pathStore = () => (state.me?.publicMode ? sessionStorage : localStorage);
+const pathKey = (u, d) => `wd.path.${u.id}:${d.id}`;
+function pathOf(u, d) {
+  const p = kindOf(u.kind)?.paths; if (!p) return null;
+  let v; try { v = pathStore().getItem(pathKey(u, d)); } catch {}
+  return v === 'direct' || v === 'server' ? v : p.default;
+}
+function setPath(u, d, v) { try { pathStore().setItem(pathKey(u, d), v); } catch {} }
+const pathLabel = (v) => t(v === 'server' ? 'path.server' : 'path.direct');
+
 async function openSession(u, d, mode = '') {
   const key = `s:${u.id}:${d.id}:${mode}`;
   if (state.sessions.has(key)) return go(key);
@@ -1309,11 +1326,16 @@ async function openSession(u, d, mode = '') {
   const kbd = softKeyboard(() => handle);
   const kbdBtn = btn('keyboard', '', t('sess.keyboard'), () => kbd.toggle());
   kbdBtn.hidden = true;
+  // Shows the chosen path; a click switches to the other one and reconnects.
+  const flipPath = () => { setPath(u, d, pathOf(u, d) === 'server' ? 'direct' : 'server'); sess.reconnect(); };
+  const pathBtn = h('button', { class: 'pathbtn', onclick: flipPath }), pathAlt = h('button', { class: 'btn', onclick: flipPath });
+  const drawPath = () => { const p = pathOf(u, d); if (!p) return; const to = pathLabel(p === 'server' ? 'direct' : 'server'); pathBtn.replaceChildren(icon(p === 'server' ? 'server' : 'links'), h('span', {}, pathLabel(p))); pathBtn.title = `${t('path.hint.' + p)} ${t('path.switch', { to })}`; pathAlt.textContent = t('path.try', { to }); };
   const capsule = h('div', { class: 'capsule tucked' },
     btn('back', '', t('sess.back'), () => go('devices')),
     h('span', { class: 'sep' }), stat,
     recordedNow(u, mode) && h('span', { class: 'recdot', title: t('act.recordedHint') }, '● REC'),
     cadBtn, kbdBtn,
+    pathOf(u, d) && pathBtn,
     btn('expand', '', t('sess.fullscreen'), () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())),
     btn('refresh', '', t('sess.reconnect'), () => sess.reconnect()),
     h('span', { class: 'sep' }),
@@ -1326,6 +1348,7 @@ async function openSession(u, d, mode = '') {
   const setLink = (x) => { sess.link = x; dot.className = 'dot' + (x === 'on' ? ' on' : x === 'off' ? ' lost' : ''); };
   const ovActs = h('div', { class: 'ovacts', hidden: true },
     h('button', { class: 'btn primary', onclick: () => sess.reconnect() }, icon('refresh'), t('sess.reconnect')),
+    pathOf(u, d) && pathAlt,
     h('button', { class: 'btn', onclick: () => sess.close() }, t('common.close')));
   overlay.firstChild.append(ovActs);
   const lost = (msg) => { overlay.hidden = false; overlay.classList.add('failed'); ovText.textContent = msg; ovActs.hidden = false; setLink('off'); };
@@ -1363,12 +1386,14 @@ async function openSession(u, d, mode = '') {
 
   async function connect() {
   const mine = ++attempt, current = () => mine === attempt;
-  setLink('connecting');
+  setLink('connecting'); drawPath();
+  const via = pathOf(u, d);
   try {
-    const { viewer, viewerConfig, upstream } = await api(`upstreams/${u.id}/devices/${encodeURIComponent(d.id)}/viewer${mode ? '?mode=' + mode : ''}`);
+    const qs = new URLSearchParams({ ...(mode ? { mode } : {}), ...(via ? { path: via } : {}) }).toString();
+    const { viewer, viewerConfig, upstream } = await api(`upstreams/${u.id}/devices/${encodeURIComponent(d.id)}/viewer${qs ? '?' + qs : ''}`);
     const mod = await import(viewer); // a URL under /plugins/<id>/
     if (!current()) return;
-    const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/session/${u.id}/${encodeURIComponent(d.id)}`;
+    const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/session/${u.id}/${encodeURIComponent(d.id)}${via ? '?path=' + via : ''}`;
     snapTimer = setInterval(takeSnapshot, 60_000); firstSnap = setTimeout(takeSnapshot, 8000);
     const mounted = await mod.mount(stage, { upstream, device: d, viewerConfig, wsUrl, publicMode: state.me.publicMode,
       onStatus: (s) => { if (!current() || sess.link === 'off') return; overlay.hidden = !s; ovText.textContent = s || ''; setLink(s ? 'connecting' : 'on'); },

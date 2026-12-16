@@ -598,4 +598,11 @@ export default {
   'sess2.note': "En dispositivos propios la sesión sigue tras cerrar el navegador y tras actualizar webdesk. Los nuevos límites también se aplican a las sesiones abiertas.",
   'sess.reconnect': "Reconectar",
   'sess.reconnectEditor': "¿Reconectar el editor? Se perderán los cambios sin guardar.",
+  'path.title': "Ruta de conexión",
+  'path.direct': "Directa",
+  'path.server': "Por el servidor",
+  'path.hint.direct': "el navegador habla directamente con el dispositivo si la red lo permite.",
+  'path.hint.server': "todo pasa por este servidor webdesk.",
+  'path.switch': "Haz clic para cambiar a {to}.",
+  'path.try': "Probar: {to}",
 };

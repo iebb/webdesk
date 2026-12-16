@@ -578,4 +578,11 @@ export default {
   'sess2.note': "在自己的设备上，关闭浏览器或 webdesk 更新后也保持登录。新的时限也适用于已有会话。",
   'sess.reconnect': "重新连接",
   'sess.reconnectEditor': "重新连接编辑器？未保存的更改将丢失。",
+  'path.title': "连接路径",
+  'path.direct': "直连",
+  'path.server': "经服务器",
+  'path.hint.direct': "网络允许时，浏览器直接连到设备。",
+  'path.hint.server': "全部流量经过此 webdesk 服务器。",
+  'path.switch': "点击切换为“{to}”。",
+  'path.try': "改用：{to}",
 };

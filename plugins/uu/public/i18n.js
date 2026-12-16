@@ -5,6 +5,9 @@
 // loadT(), which imports it lazily in the browser and falls back to English everywhere else.
 const strings = {
   en: {
+    routeDirect: "Direct",
+    routeUu: "UU relay",
+    routeServer: "Via server",
     tooMany: "This folder has too many files to download as a zip (20,000 maximum).",
     thisPc: "This PC",
     filesTitle: "{name} (UU files)",
@@ -54,6 +57,9 @@ const strings = {
     unlock: 'Unlock',
   },
   'zh-CN': {
+    routeDirect: "直连",
+    routeUu: "UU 中转",
+    routeServer: "经服务器",
     tooMany: "文件夹中的文件太多，无法打包为 zip 下载（最多 20,000 个）。",
     thisPc: "此电脑",
     filesTitle: "{name}（UU 文件）",
@@ -103,6 +109,9 @@ const strings = {
     unlock: '解锁',
   },
   'zh-TW': {
+    routeDirect: "直連",
+    routeUu: "UU 中繼",
+    routeServer: "經伺服器",
     tooMany: "資料夾中的檔案太多，無法打包成 zip 下載（最多 20,000 個）。",
     thisPc: "本機",
     filesTitle: "{name}（UU 檔案）",
@@ -152,6 +161,9 @@ const strings = {
     unlock: '解鎖',
   },
   ja: {
+    routeDirect: "直接",
+    routeUu: "UU 中継",
+    routeServer: "サーバー経由",
     tooMany: "フォルダー内のファイルが多すぎて zip でダウンロードできません（最大 20,000 件）。",
     thisPc: "PC",
     filesTitle: "{name}（UU ファイル）",
@@ -201,6 +213,9 @@ const strings = {
     unlock: 'ロック解除',
   },
   ko: {
+    routeDirect: "직접",
+    routeUu: "UU 릴레이",
+    routeServer: "서버 경유",
     tooMany: "폴더에 파일이 너무 많아 zip으로 다운로드할 수 없습니다 (최대 20,000개).",
     thisPc: "내 PC",
     filesTitle: "{name} (UU 파일)",
@@ -250,6 +265,9 @@ const strings = {
     unlock: '잠금 해제',
   },
   es: {
+    routeDirect: "Directa",
+    routeUu: "Relé de UU",
+    routeServer: "Por el servidor",
     tooMany: "La carpeta tiene demasiados archivos para descargarla como zip (máximo 20.000).",
     thisPc: "Este equipo",
     filesTitle: "{name} (archivos UU)",

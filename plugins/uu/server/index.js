@@ -25,6 +25,8 @@
 //
 // Query: ?force=1 sends force_join=true (take over the host from another controller);
 //        ?relay=1 prefers the cloud's TURN relay when one is listed (UU_VIEWER_FORCE_RELAY).
+//        ?path=server sends all media through this gateway's own TURN relay (server/relay.js) and nothing else;
+//        otherwise the browser connects directly, with the cloud's relay as the fallback.
 //        ?framing=raw sends the control attachment without the legacy 0x04 prefix.
 //        ?mode=terminal opens the UU terminal tool instead of the desktop (see below).
 //        ?mode=files opens the file tool: same as terminal mode but with wire.js FILES_SHAPE (capture_type 5);
@@ -50,6 +52,7 @@ import { UUError, userMessage } from './api.js';
 import { Signal } from './signal.js';
 import { BROWSER_SHAPE, TERMINAL_SHAPE, FILES_SHAPE, CHANNELS, connectOptions, controlHeader, uuid } from './wire.js';
 import * as sdp from './sdp.js';
+import * as relay from '../../../server/relay.js';
 import { redact, tokenLifetime, DEFAULT_SIGN_KEY } from './sign.js';
 
 const CONTROL_TIMEOUT_MS = 12000;
@@ -351,8 +354,11 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
     if (typeof result.ice_id === 'string' && result.ice_id && result.ice_id.length <= 128) route.ice = result.ice_id;
     if (typeof result.client_id !== 'string' || !result.client_id) throw new UUError('api', 'Control acknowledgement missing peer route', -1);
     route.remote = result.client_id;
-    const ice = sdp.iceConfig(result, { preferRelay: param(query, 'relay') === '1' || process.env.UU_VIEWER_FORCE_RELAY === '1' });
-    log(`control ok: ice_servers=${ice.iceServers.length} policy=${ice.iceTransportPolicy} ${terminal ? 'tool=' + mode : `keyboard=${keyboard || 'unknown'}`}`);
+    const viaServer = param(query, 'path') === 'server';
+    const own = viaServer ? relay.iceServers(owner) : null;
+    if (viaServer && !own) throw new UUError('no_relay', 'This webdesk server has no relay set up (see deploy/relay). Use Direct instead.');
+    const ice = own ? { iceServers: own, iceTransportPolicy: 'relay' } : sdp.iceConfig(result, { preferRelay: param(query, 'relay') === '1' || process.env.UU_VIEWER_FORCE_RELAY === '1' });
+    log(`control ok: path=${viaServer ? 'server' : 'direct'} ice_servers=${ice.iceServers.length} policy=${ice.iceTransportPolicy} ${terminal ? 'tool=' + mode : `keyboard=${keyboard || 'unknown'}`}`);
 
     let mid = null;
     onBrowser = (m) => {
@@ -374,6 +380,7 @@ async function wsSession(ctx, ws, { deviceId, query = {} }) {
       keyboard, platform: api.platformName(platform), channels: CHANNELS, h264Only: !terminal,
     };
     if (terminal) cfg.mode = mode;
+    if (viaServer) cfg.path = 'server';
     send(cfg);
     offerTimer = setTimeout(() => { if (!route.offered) fail(new UUError('transport', 'Browser did not send an offer in time')); }, OFFER_TIMEOUT_MS);
     for (const m of early.splice(0)) onBrowser(m);
@@ -396,6 +403,7 @@ export const adapter = {
   listDevices,
   async viewerConfig() { return { protocol: 'uu-webrtc-1' }; },
   wsSession,
+  paths: () => (relay.configured() ? { default: 'direct' } : null),
 };
 
 // Exported for tests.

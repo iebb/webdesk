@@ -576,4 +576,6 @@ export default {
   'sess2.idleHours': "無操作（時間）",
   'sess2.maxDays': "最大（日）",
   'sess2.note': "自分のデバイスでは、ブラウザーを閉じても webdesk を更新してもサインインが続きます。新しい時間は既存のセッションにも適用されます。",
+  'sess.reconnect': "再接続",
+  'sess.reconnectEditor': "エディターを再接続しますか？保存していない変更は失われます。",
 };

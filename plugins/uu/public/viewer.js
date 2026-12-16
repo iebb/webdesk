@@ -253,7 +253,7 @@ export function preferH264(codecs) {
 
 // ---- mount ---------------------------------------------------------------------------------
 
-export async function mount(container, { device, wsUrl, onStatus, publicMode = true } = {}) {
+export async function mount(container, { device, wsUrl, onStatus, onClose, publicMode = true } = {}) {
   if (onStatus) onStatus(''); // this viewer draws its own status line
   const tr = await loadT();
   const enc = new TextEncoder();
@@ -314,6 +314,7 @@ export async function mount(container, { device, wsUrl, onStatus, publicMode = t
   const fatal = (message) => {
     setStatus(message);
     cleanup(false);
+    if (!disposed && onClose) onClose(message); // the app shows Reconnect
   };
 
   // ---- peer connection ----
@@ -417,14 +418,14 @@ export async function mount(container, { device, wsUrl, onStatus, publicMode = t
   function onSignalClose() {
     if (disposed) return;
     if (reattach(peerAlive, () => fatal(tr('uu.sessionClosed')))) return;
-    if (!ready) setStatus(status.textContent || tr('uu.sessionClosed'));
+    if (!ready) fatal(tr('uu.sessionClosed'));
   }
   function onSignal(ev) {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (!m || typeof m !== 'object') return;
     switch (m.t) {
       case 'state':
-        if (m.phase === 'closed') { if (!ready) setStatus(m.message || tr('uu.sessionClosed')); }
+        if (m.phase === 'closed') { if (!ready) fatal(m.message || tr('uu.sessionClosed')); }
         else if (!ready) setStatus({ joining: tr('uu.joining'), retrying: m.message || tr('uu.retrying'), signaling: tr('uu.signaling'), negotiating: tr('uu.negotiatingMedia'), answered: tr('uu.connectingMedia') }[m.phase] || '');
         break;
       case 'ice-config': startPeer(m).catch(() => fatal(tr('uu.rtcFailed'))); break;

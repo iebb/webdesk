@@ -744,3 +744,11 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .qrcard { text-align: center; }
 .qrimg { display: block; margin: 14px auto 10px; width: 240px; height: 240px; border-radius: 10px; background: #fff; padding: 8px; box-sizing: content-box; }
 .qrcode { font: 700 22px/1 "Google Sans Code", ui-monospace, monospace; letter-spacing: .12em; }
+
+/* ---- reconnect ---- */
+.stab .re { display: grid; place-items: center; padding: 2px 4px; margin-right: -6px; } .stab .re svg { width: 13px; height: 13px; }
+.stab .re:hover { color: var(--accent); }
+.stab .dot.lost { background: var(--danger); }
+.stab:has(.dot.lost) .re { color: var(--accent); }
+.session .overlay .ovacts { display: flex; justify-content: center; gap: 8px; margin-top: 16px; } .session .overlay .ovacts[hidden] { display: none; }
+.session .overlay .ovacts .btn { margin-top: 0; }

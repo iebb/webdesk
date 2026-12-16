@@ -297,7 +297,8 @@ function renderShell() {
       h('div', { class: 'who' }, h('button', { type: 'button', class: 'linkish whoname', title: t('nav.settings'), onclick: () => openSettings('account') }, state.me.user), h('span', { class: 'muted small', id: state.me.publicMode ? 'idle' : null }, state.me.publicMode ? t('me.shared') : t('me.ownShort'))),
       h('button', { class: 'btn ghost iconbtn', title: t('me.signOut'), onclick: () => logout(false) }, icon('logout'))));
   const strip = h('div', { class: 'sesstrip' }, [...state.sessions.entries()].map(([key, s]) =>
-    h('div', { class: 'stab' + (state.view === key ? ' active' : ''), onclick: () => go(key), ...pressable(() => go(key), s.title) }, h('span', { class: 'dot on' }), s.title,
+    h('div', { class: 'stab' + (state.view === key ? ' active' : ''), onclick: () => go(key), ...pressable(() => go(key), s.title) }, s.dot, s.title,
+      h('button', { class: 'x re', title: t('sess.reconnect'), 'aria-label': t('sess.reconnect'), onclick: (e) => { e.stopPropagation(); s.reconnect(); } }, icon('refresh')),
       h('button', { class: 'x', title: t('sess.disconnect'), onclick: (e) => { e.stopPropagation(); s.close(); } }, '×'))));
   const main = h('main', { class: 'main', id: 'main' }, strip);
   const sess = activeSession();
@@ -799,6 +800,7 @@ function paletteItems() {
   const out = [];
   const add = (id, group, ic, label, sub, run, words = '') => out.push({ id, group, ic, label, sub, run, hay: `${label} ${sub || ''} ${words}`.toLowerCase() });
   for (const [key, s] of state.sessions) add('sess:' + key, t('pal.gOpen'), 'play', s.title, t('pal.switchTo'), () => go(key));
+  for (const [key, s] of state.sessions) add('resess:' + key, t('pal.gCommands'), 'refresh', `${t('sess.reconnect')}: ${s.title}`, '', () => s.reconnect());
   for (const u of state.upstreams) {
     const list = state.devices.get(u.id);
     if (!Array.isArray(list)) continue;
@@ -1298,7 +1300,7 @@ function recordedNow(u, mode) {
 async function openSession(u, d, mode = '') {
   const key = `s:${u.id}:${d.id}:${mode}`;
   if (state.sessions.has(key)) return go(key);
-  const stage = h('div', { class: 'stage' });
+  let stage = h('div', { class: 'stage' });
   const ovText = h('div', {}, t('sess.connecting', { name: d.name }));
   const overlay = h('div', { class: 'overlay' }, h('div', {}, h('div', { class: 'spin' }), ovText, h('div', { class: 'muted small', style: 'margin-top:6px' }, t('sess.via', { name: u.name }))));
   const stat = h('span', { class: 'stat' });
@@ -1313,35 +1315,66 @@ async function openSession(u, d, mode = '') {
     recordedNow(u, mode) && h('span', { class: 'recdot', title: t('act.recordedHint') }, '● REC'),
     cadBtn, kbdBtn,
     btn('expand', '', t('sess.fullscreen'), () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())),
+    btn('refresh', '', t('sess.reconnect'), () => sess.reconnect()),
     h('span', { class: 'sep' }),
     btn('x', t('sess.end'), t('sess.disconnect'), () => sess.close(), 'end'));
   const el = h('section', { class: 'session' + (mode && mode !== 'desktop' ? ' term' : '') + (mode === 'files' ? ' files' : '') }, stage, overlay, capsule, kbd.el);
-  let handle = null, statTimer = null, snapTimer = null;
+  let handle = null, statTimer = null, snapTimer = null, firstSnap = null;
+  let attempt = 0; // each (re)connect gets a number; callbacks from an older one are ignored
+  const dot = h('span', { class: 'dot' });
+  // 'connecting' | 'on' | 'off', shown as the dot in the session's tab
+  const setLink = (x) => { sess.link = x; dot.className = 'dot' + (x === 'on' ? ' on' : x === 'off' ? ' lost' : ''); };
+  const ovActs = h('div', { class: 'ovacts', hidden: true },
+    h('button', { class: 'btn primary', onclick: () => sess.reconnect() }, icon('refresh'), t('sess.reconnect')),
+    h('button', { class: 'btn', onclick: () => sess.close() }, t('common.close')));
+  overlay.firstChild.append(ovActs);
+  const lost = (msg) => { overlay.hidden = false; overlay.classList.add('failed'); ovText.textContent = msg; ovActs.hidden = false; setLink('off'); };
+  // Let go of the current connection; the tab stays.
+  const drop = () => {
+    attempt++; clearInterval(statTimer); clearInterval(snapTimer); clearTimeout(firstSnap); takeSnapshot();
+    try { handle?.dispose(); } catch {}
+    handle = null;
+  };
   // Remote desktops: keep a small snapshot of the screen for the device card (every minute and on close).
   const takeSnapshot = () => { if (mode && mode !== 'desktop') return; const img = snapshotOf(handle, stage); if (img) { state.thumbs[orgKey(u, d)] = { at: Date.now(), image: img }; api(`thumbs/${u.id}/${encodeURIComponent(d.id)}`, { method: 'POST', body: { image: img }, bg: true }).catch(() => {}); } };
   const sess = {
-    el, title: mode && mode !== 'desktop' ? `${d.name} · ${(kindOf(u.kind)?.actions || []).find((x) => x.id === mode)?.label.toLowerCase() || mode}` : d.name, mode,
+    el, dot, link: 'connecting', title: mode && mode !== 'desktop' ? `${d.name} · ${(kindOf(u.kind)?.actions || []).find((x) => x.id === mode)?.label.toLowerCase() || mode}` : d.name, mode,
     focus() { handle?.focus?.(); },
     close() {
-      clearInterval(statTimer); clearInterval(snapTimer); takeSnapshot(); kbd.dispose();
-      try { handle?.dispose(); } catch {}
-      handle = null; el.remove(); state.sessions.delete(key);
+      drop(); kbd.dispose(); el.remove(); state.sessions.delete(key);
       if (state.view === key) state.view = 'devices';
       if (state.me) renderShell();
+    },
+    reconnect() {
+      if (mode === 'editor' && sess.link === 'on' && !confirm(t('sess.reconnectEditor'))) return;
+      drop();
+      const fresh = h('div', { class: 'stage' }); stage.replaceWith(fresh); stage = fresh;
+      overlay.hidden = false; overlay.classList.remove('failed'); ovActs.hidden = true; stat.textContent = '';
+      ovText.textContent = t('sess.connecting', { name: d.name });
+      if (state.view !== key) go(key);
+      connect();
     },
   };
   state.sessions.set(key, sess);
   go(key);
   setTimeout(() => capsule.classList.add('tucked'), 2500);
   capsule.classList.remove('tucked');
+  return connect();
+
+  async function connect() {
+  const mine = ++attempt, current = () => mine === attempt;
+  setLink('connecting');
   try {
     const { viewer, viewerConfig, upstream } = await api(`upstreams/${u.id}/devices/${encodeURIComponent(d.id)}/viewer${mode ? '?mode=' + mode : ''}`);
     const mod = await import(viewer); // a URL under /plugins/<id>/
+    if (!current()) return;
     const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/session/${u.id}/${encodeURIComponent(d.id)}`;
-    snapTimer = setInterval(takeSnapshot, 60_000); setTimeout(takeSnapshot, 8000);
-    handle = await mod.mount(stage, { upstream, device: d, viewerConfig, wsUrl, publicMode: state.me.publicMode,
-      onStatus: (s) => { overlay.hidden = !s; ovText.textContent = s || ''; },
-      onClose: (why) => { overlay.hidden = false; overlay.classList.add('failed'); ovText.textContent = why || t('sess.disconnected'); if (!overlay.querySelector('.btn')) overlay.firstChild.append(h('button', { class: 'btn', onclick: () => sess.close() }, t('common.close'))); } });
+    snapTimer = setInterval(takeSnapshot, 60_000); firstSnap = setTimeout(takeSnapshot, 8000);
+    const mounted = await mod.mount(stage, { upstream, device: d, viewerConfig, wsUrl, publicMode: state.me.publicMode,
+      onStatus: (s) => { if (!current() || sess.link === 'off') return; overlay.hidden = !s; ovText.textContent = s || ''; setLink(s ? 'connecting' : 'on'); },
+      onClose: (why) => { if (current()) lost(why || t('sess.disconnected')); } });
+    if (!current()) { try { mounted?.dispose?.(); } catch {} return; } // closed or reconnected meanwhile
+    handle = mounted;
     cadBtn.hidden = !handle?.ctrlAltDel;
     kbdBtn.hidden = !(matchMedia('(pointer: coarse)').matches && (handle?.typeText || handle?.keyTarget));
     if (handle?.stats) {
@@ -1353,7 +1386,8 @@ async function openSession(u, d, mode = '') {
         stat.replaceChildren(s.route ? h('b', {}, s.route) : '', s.rttMs != null ? ` ${s.rttMs} ms` : '', s.fps != null ? ` · ${Math.round(s.fps)} fps` : '', mbps ? ` · ${mbps.toFixed(1)} Mb/s` : '', s.width ? ` · ${s.width}×${s.height}` : '');
       }, 1000);
     } else stat.textContent = kindOf(u.kind)?.label || '';
-  } catch (e) { overlay.classList.add('failed'); ovText.textContent = t('sess.failed', { msg: e.message }); }
+  } catch (e) { if (current()) lost(t('sess.failed', { msg: e.message })); }
+  }
 }
 
 // ---------------- assistant chat ----------------

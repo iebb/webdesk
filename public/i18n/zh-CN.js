@@ -576,4 +576,6 @@ export default {
   'sess2.idleHours': "空闲（小时）",
   'sess2.maxDays': "最长（天）",
   'sess2.note': "在自己的设备上，关闭浏览器或 webdesk 更新后也保持登录。新的时限也适用于已有会话。",
+  'sess.reconnect': "重新连接",
+  'sess.reconnectEditor': "重新连接编辑器？未保存的更改将丢失。",
 };

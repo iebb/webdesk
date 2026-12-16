@@ -576,4 +576,6 @@ export default {
   'sess2.idleHours': "유휴 (시간)",
   'sess2.maxDays': "최대 (일)",
   'sess2.note': "내 기기에서는 브라우저를 닫거나 webdesk를 업데이트해도 로그인이 유지됩니다. 새 시간 제한은 기존 세션에도 적용됩니다.",
+  'sess.reconnect': "다시 연결",
+  'sess.reconnectEditor': "편집기를 다시 연결할까요? 저장하지 않은 변경 사항은 사라집니다.",
 };

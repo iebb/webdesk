@@ -595,4 +595,6 @@ export default {
   'sess2.idleHours': "Idle (hours)",
   'sess2.maxDays': "Maximum (days)",
   'sess2.note': "On own devices the sign-in also survives closing the browser and webdesk updates. New limits apply to existing sessions too.",
+  'sess.reconnect': "Reconnect",
+  'sess.reconnectEditor': "Reconnect the editor? Unsaved changes are lost.",
 };

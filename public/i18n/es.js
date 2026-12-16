@@ -596,4 +596,6 @@ export default {
   'sess2.idleHours': "Inactividad (horas)",
   'sess2.maxDays': "Máximo (días)",
   'sess2.note': "En dispositivos propios la sesión sigue tras cerrar el navegador y tras actualizar webdesk. Los nuevos límites también se aplican a las sesiones abiertas.",
+  'sess.reconnect': "Reconectar",
+  'sess.reconnectEditor': "¿Reconectar el editor? Se perderán los cambios sin guardar.",
 };

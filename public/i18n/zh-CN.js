@@ -141,14 +141,14 @@ export default {
   'share.uuNote': '注意：免费 UU 账号同一时间只允许一个远程会话，所有共享者共用这一名额。',
   'share.updated': '共享设置已更新',
 
-  'qr.title': '登录 {name}',
-  'qr.alt': '登录二维码',
+  'conn.qrTitle': '登录 {name}',
+  'conn.qrAlt': '登录二维码',
   'qr.requesting': '正在获取二维码…',
   'qr.hint': '打开网易UU远程 App → 扫一扫 → 在手机上确认。',
   'qr.waiting': '等待扫码…',
   'qr.scanned': '已扫码，请在手机上确认…',
   'qr.done': '{name} 已登录',
-  'qr.expired': '二维码已过期，请关闭后重试。',
+  'conn.qrExpired': '二维码已过期，请关闭后重试。',
 
   'theme.system': '跟随系统',
   'theme.light': '浅色',

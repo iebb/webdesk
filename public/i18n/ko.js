@@ -141,14 +141,14 @@ export default {
   'share.uuNote': '참고: 무료 UU 계정은 공유한 모든 사람을 통틀어 한 번에 하나의 원격 세션만 허용합니다.',
   'share.updated': '공유 설정을 업데이트했습니다',
 
-  'qr.title': '{name}에 로그인',
-  'qr.alt': '로그인 QR 코드',
+  'conn.qrTitle': '{name}에 로그인',
+  'conn.qrAlt': '로그인 QR 코드',
   'qr.requesting': 'QR 코드를 요청하는 중…',
   'qr.hint': 'UU Remote 앱 열기 → 스캔 → 휴대폰에서 확인.',
   'qr.waiting': '스캔을 기다리는 중…',
   'qr.scanned': '스캔했습니다. 휴대폰에서 확인하세요…',
   'qr.done': '{name}에 로그인했습니다',
-  'qr.expired': '코드가 만료되었습니다. 닫고 다시 시도하세요.',
+  'conn.qrExpired': '코드가 만료되었습니다. 닫고 다시 시도하세요.',
 
   'theme.system': '시스템',
   'theme.light': '라이트',

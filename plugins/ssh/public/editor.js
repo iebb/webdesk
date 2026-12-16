@@ -176,7 +176,7 @@ export async function mount(container, { wsUrl, viewerConfig = {}, device = {}, 
     const tabs = []; let active = null;
     const dirs = new Map(); // path -> entries[] | Error
     let expanded = new Set([treeRoot]);
-    let repo = null, git = null, branches = null, log = [], gitBusy = false, gitTimer = null, sidePane = 'files';
+    let repo = null, git = null, branches = null, log = [], gitBusy = false, gitTimer = null;
     let gitMarks = new Map();
     const rootCache = new Map();
     const tilde = (x) => (home !== '/' && (x === home || x.startsWith(home + '/')) ? '~' + x.slice(home.length) : x);
@@ -779,7 +779,6 @@ export async function mount(container, { wsUrl, viewerConfig = {}, device = {}, 
       root.append(d); d.showModal(); url.focus();
     }
     function showPane(name) {
-      sidePane = name;
       filesPane.hidden = name !== 'files'; gitPane.hidden = name !== 'git';
       for (const b of side.querySelectorAll('.ed-stab')) { b.classList.toggle('ed-active', b.dataset.pane === name); b.setAttribute('aria-selected', String(b.dataset.pane === name)); }
       if (name === 'git') { renderGit(); updateRepo(true); }

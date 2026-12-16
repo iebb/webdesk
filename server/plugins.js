@@ -26,7 +26,7 @@ const tools = [];                   // standalone agent tools from webdesk.tool(
 const pages = [];                   // sidebar pages from webdesk.page()
 const signins = [];                 // sign-in providers from webdesk.signin()
 // Top-level paths the app already uses; plugin pages cannot take them.
-const RESERVED = new Set(['api', 'auth', 'ws', 'mcp', 'plugins', 'vendor', 'sdk', 'i18n', 'resources', 'connections', 'settings', 'admin', 'open', 'index.html', 'app.js', 'app.css', 'icon.svg', 'manifest.webmanifest']);
+const RESERVED = new Set(['api', 'auth', 'ws', 'mcp', 'plugins', 'vendor', 'sdk', 'i18n', 'app', 'resources', 'connections', 'settings', 'admin', 'open', 'index.html', 'app.js', 'app.css', 'icon.svg', 'manifest.webmanifest']);
 
 const enabledMap = () => Settings.get().plugins || {};
 export const isEnabled = (id) => { const v = enabledMap()[id]; return v === undefined ? plugins.get(id)?.manifest?.defaultEnabled !== false : v !== false; };
@@ -153,6 +153,7 @@ export function publicKinds() {
     kind: a.kind, label: a.label, description: a.description || '', icon: a.icon || null, plugin: a.plugin,
     // category groups devices of the same type across adapters; monogram is the grey adapter badge on cards
     category: a.category || (a.resolvedActions.desktop ? 'desktop' : 'server'), monogram: a.monogram || a.kind.slice(0, 3).toUpperCase(),
+    shortLabel: a.shortLabel || a.label, order: Number.isFinite(a.order) ? a.order : 1000, // filter chips; list position (low first)
     hasLogin: !!a.login,
     // Connection paths the user can choose between: { default: 'direct' | 'server' }, or null.
     paths: (typeof a.paths === 'function' ? a.paths() : a.paths) || null,

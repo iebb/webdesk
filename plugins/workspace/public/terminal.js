@@ -6,7 +6,7 @@ import strings from './i18n.js';
 register('workspace', strings);
 
 export async function mount(container, { wsUrl, viewerConfig, device, onStatus, onClose }) {
-  let ws, disposed = false;
+  let disposed = false;
   const enc = new TextEncoder();
   const term = await createTerminal(container, {
     publicMode: viewerConfig.publicMode, title: device.name,
@@ -16,7 +16,7 @@ export async function mount(container, { wsUrl, viewerConfig, device, onStatus, 
   });
   onStatus('');
   term.setStatus(t('workspace.starting'));
-  ws = new WebSocket(`${wsUrl}?cols=${term.cols}&rows=${term.rows}${viewerConfig.login ? '&login=1' : ''}`);
+  const ws = new WebSocket(`${wsUrl}?cols=${term.cols}&rows=${term.rows}${viewerConfig.login ? '&login=1' : ''}`);
   keepAlive(ws);
   ws.binaryType = 'arraybuffer';
   ws.onmessage = (e) => {

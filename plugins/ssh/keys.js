@@ -38,7 +38,7 @@ export function inspectKey(pem, passphrase) {
 
 /** Make a fresh Ed25519 key pair on the server. The private key never leaves the gateway. */
 export function generateKey(comment = 'webdesk') {
-  const kp = utils.generateKeyPairSync('ed25519', { comment: String(comment).replace(/[^\w@.\-]/g, '').slice(0, 60) || 'webdesk' });
+  const kp = utils.generateKeyPairSync('ed25519', { comment: String(comment).replace(/[^\w@.-]/g, '').slice(0, 60) || 'webdesk' });
   const info = inspectKey(kp.private);
   return { privateKey: kp.private, publicKey: kp.public.trim(), info };
 }

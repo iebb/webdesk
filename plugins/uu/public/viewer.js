@@ -406,7 +406,8 @@ export async function mount(container, { device, wsUrl, onStatus, onClose, publi
   const SIG_URL = wsUrl;
   // Signaling keep-alive and resume: ping every 25 s (proxies like Cloudflare drop quiet sockets),
   // and if the socket drops after media is up, reattach with the resume token; the picture keeps going.
-  let resumeToken = null, sigRetry = 0, sigPing = setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25_000);
+  let resumeToken = null, sigRetry = 0;
+  const sigPing = setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25_000);
   const withResume = (u) => { const x = new URL(u, location.href); x.searchParams.set('resume', resumeToken); return x.href; };
   const reattach = (alive, giveUp) => {
     if (!resumeToken || !alive()) return false;

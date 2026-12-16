@@ -275,8 +275,10 @@ The browser SDK gives you a terminal, a file browser and prompt cards. See **[PL
 npm install
 docker compose -f dev/docker-compose.yml up -d     # guacd, an SSH target (127.0.0.1:2222), a RustDesk server
 WEBREMOTE_INSECURE_COOKIE=1 npm start              # http://127.0.0.1:8443, prints a setup link
-npm test                                           # unit tests + end-to-end auth, passkey, sharing, plugin tests
+npm run check                                      # lint + unit tests + end-to-end auth, passkey, sharing, plugin tests
 ```
+
+No framework and no build step. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows what lives where and how to add an endpoint, a view or a text.
 
 ## Limits and notes
 

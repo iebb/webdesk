@@ -100,7 +100,7 @@ async function check(d, ports) {
 
 export default function setup(webdesk) {
   webdesk.protocol({
-    kind: 'tailscale', icon: ICON, category: 'network', monogram: 'TS',
+    kind: 'tailscale', icon: ICON, category: 'network', monogram: 'TS', shortLabel: 'Tailscale', order: 60,
     label: 'Tailscale tailnet',
     description: 'Every device in your tailnet with its status and addresses; add any of them as an SSH, RDP or VNC connection.',
     actions: { info: { viewer: 'device.js', label: 'Details', icon: 'search' } },

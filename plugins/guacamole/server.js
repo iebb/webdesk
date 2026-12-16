@@ -12,7 +12,7 @@ const GUACD_PORT = Number(process.env.GUACD_PORT || 4822);
 
 // ---------- Guacamole wire format ----------
 // Element lengths count Unicode code points, not UTF-16 units or bytes.
-const cpLen = (s) => { let n = 0; for (const _ of s) n++; return n; };
+const cpLen = (s) => { return [...s].length; };
 export const encode = (...el) => el.map((e) => { const s = String(e ?? ''); return `${cpLen(s)}.${s}`; }).join(',') + ';';
 
 // Returns the index just past the last complete instruction in buf (0 if none), and the parsed ones.
@@ -107,7 +107,7 @@ function make(proto, label, extraFields) {
   return {
     kind: proto,
     icon: ICONS[proto],
-    category: 'desktop', monogram: proto.toUpperCase(),
+    category: 'desktop', monogram: proto.toUpperCase(), shortLabel: proto.toUpperCase(), order: proto === 'rdp' ? 30 : 31,
     label,
     actions: { desktop: 'viewer.js' },
     fields: [

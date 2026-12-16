@@ -141,14 +141,14 @@ export default {
   'share.uuNote': '注：無料の UU アカウントでは、共有しているメンバー全体で同時に 1 つのリモートセッションしか使えません。',
   'share.updated': '共有設定を更新しました',
 
-  'qr.title': '{name} にサインイン',
-  'qr.alt': 'サインイン用 QR コード',
+  'conn.qrTitle': '{name} にサインイン',
+  'conn.qrAlt': 'サインイン用 QR コード',
   'qr.requesting': 'QR コードを取得しています…',
   'qr.hint': 'UU Remote アプリを開く → スキャン → スマートフォンで確認。',
   'qr.waiting': '読み取りを待っています…',
   'qr.scanned': '読み取りました。スマートフォンで確認してください…',
   'qr.done': '{name} にサインインしました',
-  'qr.expired': 'コードの有効期限が切れました。閉じてもう一度お試しください。',
+  'conn.qrExpired': 'コードの有効期限が切れました。閉じてもう一度お試しください。',
 
   'theme.system': 'システム',
   'theme.light': 'ライト',

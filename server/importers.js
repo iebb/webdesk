@@ -8,7 +8,7 @@ const KINDS = { ssh: 'ssh', telnet: null, rdp: 'rdp', vnc: 'vnc' };
 const clean = (s, n = 200) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
 const splitPath = (s) => clean(s, 400).split(/[\\/>]+/).map((x) => clean(x, 80)).filter(Boolean).slice(0, 8);
 const port = (p) => { const n = Number(p); return Number.isInteger(n) && n > 0 && n < 65536 ? n : undefined; };
-const hostOk = (h) => /^[A-Za-z0-9._:\-\[\]%]{1,253}$/.test(h);
+const hostOk = (h) => /^[A-Za-z0-9._:\-[\]%]{1,253}$/.test(h);
 
 function item(kind, name, host, p, username, folder = [], extra = {}) {
   host = clean(host, 253); kind = KINDS[String(kind || 'ssh').toLowerCase()] ?? null;

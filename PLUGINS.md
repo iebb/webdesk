@@ -180,6 +180,8 @@ webdesk.protocol({
   kind: 'myproto',                      // unique id
   label: 'My protocol',                 // shown in "Add connection"
   description: 'One line for the picker',
+  shortLabel: 'MyProto',                // optional: for filter chips (default: label)
+  order: 45,                            // optional: position in lists, low first (built-ins use 10-80; default 1000)
   actions: {                            // first one is the default; viewers resolve to /plugins/<id>/<file>
     desktop:  'viewer.js',
     terminal: { viewer: 'term.js', label: 'Shell', icon: 'terminal' },

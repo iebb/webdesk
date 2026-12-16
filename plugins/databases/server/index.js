@@ -20,11 +20,11 @@ const ICONS = {
   "sqlite": "M2.5 6c0-1.66 2.69-3 6-3s6 1.34 6 3-2.69 3-6 3-6-1.34-6-3zM2.5 6v11.5c0 1.66 2.69 3 6 3M14.5 6v4.5M2.5 11.75c0 1.66 2.69 3 6 3M21.5 12c-4.8.4-8 3.9-8.3 9.5M13.2 21.5l5.3-6.3M16 18h3.5"
 };
 const KINDS = {
-  mysql: { label: 'MySQL / MariaDB', monogram: 'SQL', tool: 'mysql', lang: 'sql' },
+  mysql: { label: 'MySQL / MariaDB', shortLabel: 'MySQL', monogram: 'SQL', tool: 'mysql', lang: 'sql' },
   postgres: { label: 'PostgreSQL', monogram: 'PG', tool: 'pg', lang: 'sql' },
   mongodb: { label: 'MongoDB', monogram: 'MDB', tool: 'mongo', lang: 'json' },
   redis: { label: 'Redis', monogram: 'RDS', tool: 'redis', lang: 'redis' },
-  sqlite: { label: 'SQLite (file on an SSH host)', monogram: 'LITE', tool: 'sqlite', lang: 'sql' },
+  sqlite: { label: 'SQLite (file on an SSH host)', shortLabel: 'SQLite', monogram: 'LITE', tool: 'sqlite', lang: 'sql' },
 };
 const writesNote = { key: 'allowWrites', label: 'Allow changes (INSERT, UPDATE, DDL; for owners and managers only)', type: 'checkbox', default: false };
 const FIELDS = {
@@ -91,7 +91,7 @@ export default function setup(webdesk) {
   for (const [kind, k] of Object.entries(KINDS)) {
     const p = k.tool;
     webdesk.protocol({
-      kind, label: k.label, category: 'database', monogram: k.monogram, icon: ICONS[kind],
+      kind, label: k.label, category: 'database', monogram: k.monogram, shortLabel: k.shortLabel, order: 50 + Object.keys(KINDS).indexOf(kind), icon: ICONS[kind],
       description: kind === 'sqlite' ? 'Query a SQLite file on one of your SSH hosts.' : kind === 'redis' ? 'Browse keys and run Redis commands; let agents read them.' : `Browse and query ${k.label} databases; let agents read them.`,
       actions: { query: { viewer: 'console.js', label: 'Query', icon: 'code' } },
       fields: FIELDS[kind],

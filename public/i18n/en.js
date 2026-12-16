@@ -155,14 +155,14 @@ export default {
   'share.updated': 'Sharing updated',
 
   // QR sign-in
-  'qr.title': 'Sign in to {name}',
-  'qr.alt': 'Sign-in QR code',
+  'conn.qrTitle': 'Sign in to {name}',
+  'conn.qrAlt': 'Sign-in QR code',
   'qr.requesting': 'Requesting a QR code…',
   'qr.hint': 'Open the UU Remote app → scan → confirm on the phone.',
   'qr.waiting': 'Waiting for you to scan…',
   'qr.scanned': 'Scanned. Confirm on your phone…',
   'qr.done': '{name} signed in',
-  'qr.expired': 'The code expired. Close and try again.',
+  'conn.qrExpired': 'The code expired. Close and try again.',
 
   // themes
   'theme.system': 'System',

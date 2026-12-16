@@ -1,3 +1,4 @@
+/* global document, window, getSelection */
 // Page-side scripts, run in the tab with Runtime.evaluate as `(${fn})(…)`. They must stay
 // self-contained (no closures over module scope). `doc`/`win` parameters exist for unit tests.
 

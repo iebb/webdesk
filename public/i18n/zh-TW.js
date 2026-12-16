@@ -141,14 +141,14 @@ export default {
   'share.uuNote': '注意：免費 UU 帳號同一時間只能有一個遠端工作階段，所有共用者共用這個名額。',
   'share.updated': '共用設定已更新',
 
-  'qr.title': '登入 {name}',
-  'qr.alt': '登入 QR 碼',
+  'conn.qrTitle': '登入 {name}',
+  'conn.qrAlt': '登入 QR 碼',
   'qr.requesting': '正在取得 QR 碼…',
   'qr.hint': '開啟 UU遠端 App → 掃描 → 在手機上確認。',
   'qr.waiting': '等待掃描…',
   'qr.scanned': '已掃描，請在手機上確認…',
   'qr.done': '{name} 已登入',
-  'qr.expired': 'QR 碼已過期，請關閉後再試一次。',
+  'conn.qrExpired': 'QR 碼已過期，請關閉後再試一次。',
 
   'theme.system': '跟隨系統',
   'theme.light': '淺色',

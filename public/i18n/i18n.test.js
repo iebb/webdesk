@@ -30,10 +30,12 @@ for (const [code, dict] of Object.entries(DICTS)) {
   });
 }
 
-test("every t('…') key used in app.js and plugin pages exists in en", () => {
+test("every t('…') key used in the app and plugin pages exists in en", () => {
   const pagesDir = path.join(here, '..', '..', 'plugins');
   const pages = fs.readdirSync(pagesDir).map((d) => path.join(pagesDir, d, 'public', 'page.js')).filter((f) => fs.existsSync(f));
-  const src = [path.join(here, '..', 'app.js'), ...pages].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  const appDir = path.join(here, '..', 'app');
+  const appFiles = fs.readdirSync(appDir).map((f) => path.join(appDir, f));
+  const src = [...appFiles, ...pages].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
   // Literal keys only: t('a.b') or t('a.b', {...}). Dynamic ones like t('theme.' + id) are checked below.
   const used = [...src.matchAll(/\bt\(\s*(['"])([^'"]+)\1\s*[,)]/g)].map((m) => m[2]);
   assert.ok(used.length > 100, `found only ${used.length} t() calls`);

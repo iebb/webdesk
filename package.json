@@ -6,7 +6,9 @@
   "description": "Self-hosted web remote desktop for shared PCs: UU Remote, RustDesk, RDP, VNC and SSH in one browser tab",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test server/ plugins/ public/i18n/"
+    "lint": "eslint .",
+    "test": "node --test server/ plugins/ public/i18n/",
+    "check": "npm run lint && npm test"
   },
   "engines": {
     "node": ">=18"
@@ -27,5 +29,10 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/iebb/webdesk"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0"
   }
 }

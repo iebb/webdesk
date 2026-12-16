@@ -155,14 +155,14 @@ export default {
   'share.updated': 'Uso compartido actualizado',
 
   // QR sign-in
-  'qr.title': 'Iniciar sesión en {name}',
-  'qr.alt': 'Código QR de inicio de sesión',
+  'conn.qrTitle': 'Iniciar sesión en {name}',
+  'conn.qrAlt': 'Código QR de inicio de sesión',
   'qr.requesting': 'Solicitando un código QR…',
   'qr.hint': 'Abre la app UU Remote → escanear → confirma en el teléfono.',
   'qr.waiting': 'Esperando a que escanees…',
   'qr.scanned': 'Escaneado. Confirma en tu teléfono…',
   'qr.done': '{name} inició sesión',
-  'qr.expired': 'El código expiró. Cierra e inténtalo de nuevo.',
+  'conn.qrExpired': 'El código expiró. Cierra e inténtalo de nuevo.',
 
   // themes
   'theme.system': 'Sistema',

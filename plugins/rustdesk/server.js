@@ -18,7 +18,7 @@ function peers(secrets) {
 function backendUrl(cfg, name) {
   const host = name === 'relay' ? cfg.relayHost || cfg.idHost : cfg.idHost;
   const port = name === 'relay' ? cfg.relayWsPort || 21119 : cfg.idWsPort || 21118;
-  if (!host || !/^[A-Za-z0-9.:\[\]-]{1,253}$/.test(host)) return null;
+  if (!host || !/^[A-Za-z0-9.:[\]-]{1,253}$/.test(host)) return null;
   if (cfg.wsPath && !/^\/[\w/.-]{0,100}$/.test(cfg.wsPath)) return null;
   if (process.env.WEBDESK_RUSTDESK_ALLOW_LOCAL !== '1' && /^(localhost|127\.|0\.|169\.254\.|\[?::1?\]?$|\[?fe[89ab])/i.test(host)) return null; // never the gateway's own host
   return `${cfg.tls ? 'wss' : 'ws'}://${host.includes(':') && !host.startsWith('[') ? `[${host}]` : host}:${port}${cfg.wsPath && name === 'id' ? cfg.wsPath : ''}`;
@@ -28,7 +28,7 @@ const hashCalls = new Map(); // user -> recent rd-hash timestamps
 const adapter = {
   kind: 'rustdesk',
   icon: "M3 4.5h18v12H3zM8.5 20h7M12 16.5V20M9 11a3 3 0 0 1 5.4-1.8M15 10a3 3 0 0 1-5.4 1.8M14.6 7.4v1.9h-1.9M9.4 13.6v-1.9h1.9",
-  category: 'desktop', monogram: 'RD',
+  category: 'desktop', monogram: 'RD', shortLabel: 'RustDesk', order: 20,
   label: 'RustDesk server',
   description: 'Your own RustDesk ID/relay server and its devices.',
   // The same frame shows CortenDesk's desktop or its terminal page (terminal needs RustDesk 1.4.1+ on the device).

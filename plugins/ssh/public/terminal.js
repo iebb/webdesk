@@ -8,7 +8,7 @@ import strings from './i18n.js';
 register('ssh', strings);
 
 export async function mount(container, { wsUrl, viewerConfig, device, onStatus, onClose }) {
-  let ws, disposed = false;
+  let disposed = false;
   const enc = new TextEncoder();
   const term = await createTerminal(container, {
     publicMode: viewerConfig.publicMode, title: device.name,
@@ -18,7 +18,7 @@ export async function mount(container, { wsUrl, viewerConfig, device, onStatus, 
   });
   onStatus('');
   term.setStatus(t('ssh.term.connecting', { name: device.name }));
-  ws = new WebSocket(`${wsUrl}?mode=${viewerConfig.mode === 'agent' ? 'agent' : 'terminal'}&cols=${term.cols}&rows=${term.rows}`);
+  const ws = new WebSocket(`${wsUrl}?mode=${viewerConfig.mode === 'agent' ? 'agent' : 'terminal'}&cols=${term.cols}&rows=${term.rows}`);
   keepAlive(ws);
   ws.binaryType = 'arraybuffer';
   ws.onmessage = (e) => {

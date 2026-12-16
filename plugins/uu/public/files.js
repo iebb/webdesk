@@ -3,7 +3,7 @@
 // (?mode=files, FILES_SHAPE); file data goes browser <-> host over WebRTC data channels.
 import { loadT } from './i18n.js';
 import { zipParts } from '/sdk/zip.js';
-import { FileClient, KIND, joinRemote, parentOf, sepOf, FtpError } from './ftp.js';
+import { FileClient, KIND, joinRemote, parentOf, FtpError } from './ftp.js';
 import { decodeWire, echoMatches, echoRequestSeq } from './terminal.js';
 
 const CHANNELS = ['CONTROL_DATA_CHANNEL', 'TEXT_DATA_CHANNEL', 'STREAMER_DATA_CHANNEL', 'FILE_DATA_CHANNEL', 'BINARY_DATA_CHANNEL'];
@@ -67,7 +67,7 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
     crumbs: (p) => {
       const out = [{ label: tr('uu.thisPc'), path: '' }];
       if (!p) return out;
-      const s = sepOf(p), parts = p.split(/[\\/]/).filter(Boolean);
+      const parts = p.split(/[\\/]/).filter(Boolean);
       let acc = p.startsWith('/') ? '/' : '';
       if (acc) out.push({ label: '/', path: '/' });
       parts.forEach((part, i) => {

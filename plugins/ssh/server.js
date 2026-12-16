@@ -46,7 +46,7 @@ function connect(ctx, ws) {
     if (!k) throw new Error('The saved SSH key for this connection was deleted. Pick another key in its settings.');
     sec.privateKey = k.privateKey; sec.passphrase = k.passphrase;
   }
-  return new Promise(async (resolve, reject) => {
+  return new Promise((resolve, reject) => { (async () => {
     if (!cfg.host || !cfg.username) return reject(new Error('This connection has no host or username.'));
     const conn = new Client();
     let hostKeyOk = false, settled = false;
@@ -91,7 +91,7 @@ function connect(ctx, ws) {
         }, () => verify(false));
       },
     });
-  });
+  })().catch(reject); });
 }
 
 // Single-quote for a POSIX shell.
@@ -195,7 +195,7 @@ const adapter = {
   async runCommand(ctx, command, opts = {}) { return withConn(ctx, (conn) => exec(conn, command, opts)); },
   kind: 'ssh',
   icon: "M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V6A1.5 1.5 0 0 1 4 4.5zM6.5 9.5l3 2.5-3 2.5M11.5 15h5",
-  category: 'server', monogram: 'SSH',
+  category: 'server', monogram: 'SSH', shortLabel: 'SSH', order: 40,
   tools,
   label: 'SSH host',
   description: 'A real terminal and an SFTP file browser on any SSH server.',

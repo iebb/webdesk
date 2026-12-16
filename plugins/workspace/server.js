@@ -69,7 +69,7 @@ function mcpToken(ctx) {
 const adapter = {
   kind: 'workspace',
   icon: "M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V6A1.5 1.5 0 0 1 4 4.5zM12 7.5l1.1 2.9 2.9 1.1-2.9 1.1L12 15.5l-1.1-2.9-2.9-1.1 2.9-1.1z",
-  category: 'agent', monogram: 'AI',
+  category: 'agent', monogram: 'AI', order: 80,
   label: 'Agent workspace',
   description: 'Run Claude Code, Codex or OpenCode on the webdesk server, wired to your other connections.',
   actions: { terminal: { viewer: 'terminal.js', label: 'Open', icon: 'agent' }, login: { viewer: 'terminal.js', label: 'Sign in', icon: 'key' } },

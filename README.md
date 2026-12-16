@@ -196,7 +196,11 @@ Connections that can work both ways have a switch in the session bar (and in the
 | RustDesk (default: via server) | WebRTC with RustDesk 1.5+ devices. Falls back to the server. | Through the gateway to your hbbs/hbbr |
 | RDP, VNC, SSH, databases | Not possible from a browser | Always |
 
-UU needs a relay for **Via server**. Install one with `sudo sh deploy/relay/install.sh <public-ip>`, add `./relay/relay.env` to the webdesk service's `env_file`, and allow UDP+TCP 3478 and UDP 49160-49259. Browsers get credentials that expire after 24 hours, and the relay refuses to reach private networks or the server itself. Media stays end-to-end encrypted, so the relay only sees ciphertext.
+UU needs a relay for **Via server**. Install one with `sudo sh deploy/relay/install.sh <public-ip>`, add `./relay/relay.env` to the webdesk service's `env_file`, and allow UDP+TCP 3478 and UDP 49160-49259.
+
+Some networks block TURN. To get through those, add a DNS name that points straight at the server (not through a CDN) and has a Let's Encrypt certificate: `install.sh <public-ip> /opt/webdesk relay.example.com`. That adds TURN over TLS on TCP 5349, which you also need to allow. The certificate is copied again after each renewal.
+
+Browsers get credentials that expire after 24 hours. The relay refuses private, loopback and link-local addresses; it can still send UDP to the server's own public address, so treat UDP services listening there as reachable by signed-in users. Media stays end-to-end encrypted, so the relay only sees ciphertext.
 
 ## Activity and recording
 

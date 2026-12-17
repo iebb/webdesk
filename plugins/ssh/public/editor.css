@@ -1,4 +1,4 @@
-/* SSH code editor (plugins/ssh/public/editor.js). Uses the app tokens from /app.css; every class is ed-*.
+/* SSH code editor (editor.js). Uses the app tokens from /css/base.css; every class is ed-*.
    Small controls are attached and square-ish (4–5px), groups are joined, cards/dialogs stay rounded. */
 .ed-root {
   --ed-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;

@@ -1,0 +1,31 @@
+/* ---------- sessions ---------- */
+.session { position: relative; flex: 1; min-height: 0; background: #000; overflow: hidden; }
+.session .stage { position: absolute; inset: 0; }
+.session .stage > iframe { border: 0; width: 100%; height: 100%; display: block; }
+.session .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(60% 60% at 50% 45%, #151a24, #000); color: #cfd6e4; text-align: center; padding: 24px; z-index: 2; }
+.session .overlay .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #2a3140; border-top-color: var(--accent); animation: spin 0.9s linear infinite; margin: 0 auto 14px; }
+.session .overlay.failed .spin { display: none; }
+.session .overlay .btn { margin-top: 16px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* floating capsule, after UU Remote's in-session bar */
+.capsule { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 99px; background: rgba(18,22,30,.82); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 6px 24px rgba(0,0,0,.5); backdrop-filter: blur(12px); color: #e7ebf3; transition: translate .25s ease, opacity .25s ease; }
+.capsule.tucked { translate: -50% calc(-100% + 6px); opacity: .55; }
+.capsule:hover, .capsule:focus-within { translate: -50% 0; opacity: 1; }
+.capsule button { border: 0; background: none; color: inherit; height: 32px; min-width: 32px; padding: 0 10px; border-radius: 99px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px; }
+.capsule button:hover { background: rgba(255,255,255,.1); }
+.capsule button.end { color: #ff8a8a; }
+.capsule svg { width: 16px; height: 16px; }
+.capsule .sep { width: 1px; height: 18px; background: rgba(255,255,255,.14); margin: 0 4px; }
+.capsule .stat { font: 11.5px ui-monospace, Menlo, monospace; color: #aab3c5; padding: 0 8px; white-space: nowrap; }
+.capsule .stat b { color: var(--accent); font-weight: 600; }
+
+/* ---- reconnect ---- */
+.stab .re { display: grid; place-items: center; padding: 2px 4px; margin-right: -6px; } .stab .re svg { width: 13px; height: 13px; }
+.stab .re:hover { color: var(--accent); }
+.stab .dot.lost { background: var(--danger); }
+.stab:has(.dot.lost) .re { color: var(--accent); }
+.session .overlay .ovacts { display: flex; justify-content: center; gap: 8px; margin-top: 16px; } .session .overlay .ovacts[hidden] { display: none; }
+.session .overlay .ovacts .btn { margin-top: 0; }
+
+/* ---- connection path ---- */
+@media (max-width: 560px) { .capsule .pathbtn span { display: none; } }

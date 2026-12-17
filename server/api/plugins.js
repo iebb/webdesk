@@ -1,9 +1,9 @@
 // What plugins add for signed-in users: connection types, sidebar pages, and their own JSON routes.
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
-import * as plugins from '../plugins.js';
-import * as record from '../record.js';
-import { Upstreams } from '../store.js';
+import * as plugins from '../plugins/host.js';
+import * as record from '../core/record.js';
+import { Upstreams } from '../core/store.js';
 
 // /api/plugins/<id>/<path...>
 async function pluginRoute({ req, res, url, s, user, role, params, rest, body }) {

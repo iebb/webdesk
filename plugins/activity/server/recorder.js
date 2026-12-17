@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { JsonFile, Settings, DATA, subKey } from '../../../server/store.js';
+import { JsonFile, Settings, DATA, subKey } from '#server/core/store.js';
 
 const DIR = path.join(DATA, 'recordings');
 fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });

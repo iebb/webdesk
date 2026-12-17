@@ -1,0 +1,21 @@
+/* ---------- auth screens ---------- */
+.auth { min-height: 100%; display: grid; place-items: center; padding: 24px; background:
+  radial-gradient(900px 500px at 15% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+  radial-gradient(800px 500px at 110% 110%, color-mix(in srgb, var(--accent2) 16%, transparent), transparent 60%), var(--bg); }
+.auth-card { width: min(400px, 100%); background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 20px; padding: 30px 28px; box-shadow: var(--shadow); backdrop-filter: blur(10px); }
+.brandmark { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+.brandmark img { width: 34px; height: 34px; }
+.brandmark b { font-size: 19px; letter-spacing: -.02em; }
+.auth-card h1 { font-size: 22px; margin-bottom: 4px; }
+.auth-card .sub { color: var(--muted); margin: 0 0 20px; font-size: 13.5px; }
+.stack { display: grid; gap: 10px; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 18px 0 6px; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.steps { counter-reset: s; display: grid; gap: 12px; margin: 16px 0; }
+.steps > div { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; }
+.steps > div::before { counter-increment: s; content: counter(s); width: 24px; height: 24px; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line2); display: grid; place-items: center; font-size: 12px; color: var(--ink2); }
+
+/* ---- sign in with your phone ---- */
+.qrcard { text-align: center; }
+.qrimg { display: block; margin: 14px auto 10px; width: 240px; height: 240px; border-radius: 10px; background: #fff; padding: 8px; box-sizing: content-box; }
+.qrcode { font: 700 22px/1 "Google Sans Code", ui-monospace, monospace; letter-spacing: .12em; }

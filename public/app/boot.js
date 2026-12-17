@@ -1,13 +1,13 @@
 // Loads the account, preferences and plugin data, then opens the first view. Also run after signing in.
 import { setLang } from '../i18n/index.js';
-import { api } from './api.js';
-import { approveSignIn, showEnroll, showInvite, showLogin, showModePrompt } from './auth-screens.js';
-import { loadUpstreams, refreshLists } from './devices.js';
-import { applyRoute, holdUrl, parseRoute } from './router.js';
-import { touch } from './signout.js';
-import { state } from './state.js';
-import { applyTheme } from './theme.js';
-import { toast } from './ui.js';
+import { api } from './core/api.js';
+import { approveSignIn, showEnroll, showInvite, showLogin, showModePrompt } from './views/auth-screens.js';
+import { loadUpstreams, refreshLists } from './views/devices.js';
+import { applyRoute, holdUrl, parseRoute } from './core/router.js';
+import { touch } from './core/signout.js';
+import { state } from './core/state.js';
+import { applyTheme } from './core/theme.js';
+import { toast } from './core/ui.js';
 
 export async function start() {
   const hash = new URLSearchParams(location.hash.slice(1));

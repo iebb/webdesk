@@ -1,4 +1,4 @@
-// Web SSH terminal: xterm.js (/sdk/term.js); the gateway runs the SSH client (../server.js).
+// Web SSH terminal: xterm.js (/sdk/term.js); the gateway runs the SSH client (../server/connect.js).
 // Host-key confirmation and password / two-factor prompts come from /sdk/prompts.js.
 import { keepAlive } from '/sdk/keepalive.js';
 import { createTerminal } from '/sdk/term.js';

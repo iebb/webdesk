@@ -8,8 +8,9 @@
 //     (perm "exec", so the assistant asks before running it; refused unless changes are allowed).
 // SQLite files live on an SSH host and are opened there with the sqlite3 CLI in safe mode, through one of
 // the owner's SSH connections (webdesk.connection): the file never comes to the gateway.
-import { DRIVERS, looksLikeWrite } from './drivers.js';
-import { reachable } from '../../../server/probe.js';
+import { DRIVERS } from './drivers/index.js';
+import { looksLikeWrite } from './drivers/common.js';
+import { reachable } from '#server/services/probe.js';
 
 // Line icons on a 24×24 grid (stroke, currentColor): a cylinder plus a small mark per engine.
 const ICONS = {

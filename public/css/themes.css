@@ -1,0 +1,29 @@
+/* ---------- themes: html[data-theme]; no attribute = follow the system ---------- */
+:root[data-theme="dark"] { --bg: #0b0d12; --bg2: #11141b; --panel: #161a23; --panel2: #1c212c; --line: #262c39; --line2: #323a4b; --ink: #e9edf5; --ink2: #b4bccb; --muted: #8a93a6; --accent: #22c993; --accent-ink: #04130d; color-scheme: dark; }
+:root[data-theme="light"] { --bg: #f3f5f9; --bg2: #eceff5; --panel: #fff; --panel2: #f7f8fb; --line: #e2e6ee; --line2: #d3d9e4; --ink: #121620; --ink2: #3c4556; --muted: #5a6374; --accent: #10a877; --accent-ink: #fff; --shadow: 0 10px 30px rgba(20,30,60,.12); color-scheme: light; }
+:root[data-theme="midnight"] { --bg: #070b18; --bg2: #0c1224; --panel: #111a33; --panel2: #16213f; --line: #1f2c50; --line2: #2a3a66; --ink: #e6ecff; --ink2: #aab6dc; --muted: #8390b8; --accent: #6c8cff; --accent-ink: #fff; --accent2: #a78bfa; color-scheme: dark; }
+:root[data-theme="nord"] { --bg: #2e3440; --bg2: #323946; --panel: #3b4252; --panel2: #434c5e; --line: #4c566a; --line2: #566176; --ink: #eceff4; --ink2: #d8dee9; --muted: #b4bdce; --accent: #88c0d0; --accent-ink: #1f2530; --accent2: #81a1c1; --danger: #bf616a; --warn: #ebcb8b; color-scheme: dark; }
+:root[data-theme="paper"] { --bg: #f6f1e7; --bg2: #efe8da; --panel: #fbf8f1; --panel2: #f3ecdf; --line: #e3d9c6; --line2: #d6cab3; --ink: #2b2620; --ink2: #554c40; --muted: #6b6152; --accent: #b5651d; --accent-ink: #fff; --accent2: #7a5c3a; --shadow: 0 10px 30px rgba(80,60,30,.12); color-scheme: light; }
+:root[data-theme="contrast"] { --bg: #000; --bg2: #000; --panel: #0a0a0a; --panel2: #141414; --line: #5a5a5a; --line2: #8a8a8a; --ink: #fff; --ink2: #f0f0f0; --muted: #c8c8c8; --accent: #ffd400; --accent-ink: #000; --danger: #ff6b6b; color-scheme: dark; }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.theme { border: 1px solid var(--line2); border-radius: 12px; padding: 0; overflow: hidden; cursor: pointer; background: var(--bg2); color: var(--ink); text-align: left; }
+.theme.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.theme .sw { height: 58px; display: grid; grid-template-columns: 30% 1fr; }
+.theme .sw i:first-child { border-right: 1px solid rgba(127,127,127,.25); }
+.theme .sw i { display: block; position: relative; }
+.theme .sw i:last-child::after { content: ""; position: absolute; left: 12px; right: 30%; bottom: 12px; height: 8px; border-radius: 3px; background: var(--sw-accent); }
+.theme b { display: block; padding: 7px 10px 9px; font-size: 12.5px; font-weight: 600; }
+
+/* agent access */
+.tokbox { margin-top: 10px; padding: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 6%, var(--bg2)); }
+.tokbox code, .codeline { display: block; font: 12px ui-monospace, Menlo, monospace; word-break: break-all; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; margin: 6px 0; color: var(--ink); }
+.checks { display: grid; gap: 2px; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.checks label.check { margin: 4px 0; }
+.audit { font-size: 12px; }
+.audit .row { padding: 6px 0; }
+.audit .ok { color: var(--accent); } .audit .bad { color: var(--danger); }
+
+/* Google Sans Code for anything monospace */
+.mono, code, .codeline, .tokbox code, textarea { font-family: "Google Sans Code", ui-monospace, Menlo, monospace; }
+button, input, select, textarea { font-family: inherit; }
+textarea { font-family: "Google Sans Code", ui-monospace, Menlo, monospace; }

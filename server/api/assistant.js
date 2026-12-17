@@ -1,8 +1,8 @@
 // The in-app assistant: status, each user's own credentials or subscription, and the admin's defaults.
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
-import * as assistant from '../assistant.js';
-import { Settings } from '../store.js';
+import * as assistant from '../assistant/index.js';
+import { Settings } from '../core/store.js';
 
 const ownDeviceOnly = (s, message) => { if (s.publicMode) throw httpError(403, message); };
 

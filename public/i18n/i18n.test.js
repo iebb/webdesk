@@ -34,7 +34,7 @@ test("every t('…') key used in the app and plugin pages exists in en", () => {
   const pagesDir = path.join(here, '..', '..', 'plugins');
   const pages = fs.readdirSync(pagesDir).map((d) => path.join(pagesDir, d, 'public', 'page.js')).filter((f) => fs.existsSync(f));
   const appDir = path.join(here, '..', 'app');
-  const appFiles = fs.readdirSync(appDir).map((f) => path.join(appDir, f));
+  const appFiles = fs.readdirSync(appDir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? fs.readdirSync(path.join(appDir, e.name)).map((f) => path.join(appDir, e.name, f)) : [path.join(appDir, e.name)]));
   const src = [...appFiles, ...pages].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
   // Literal keys only: t('a.b') or t('a.b', {...}). Dynamic ones like t('theme.' + id) are checked below.
   const used = [...src.matchAll(/\bt\(\s*(['"])([^'"]+)\1\s*[,)]/g)].map((m) => m[2]);
@@ -115,7 +115,7 @@ for (const [ns, dir, dicts] of loaded) {
   });
 
   test(`${ns}: every '${ns}.…' key used by its viewers exists in en`, () => {
-    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'i18n.js' && !f.endsWith('.test.js'));
+    const files = fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (!e.isDirectory() ? [e.name] : ['vendor', 'i18n'].includes(e.name) ? [] : fs.readdirSync(path.join(dir, e.name)).map((f) => path.join(e.name, f)))).filter((f) => f.endsWith('.js') && f !== 'i18n.js' && !f.endsWith('.test.js'));
     const re = new RegExp(`'${ns}\\.([\\w.]+)'(?!\\s*\\+)`, 'g'); // skip prefixes such as t('sdk.files.word' + w)
     const used = new Set();
     for (const f of files) for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(re)) used.add(m[1]);

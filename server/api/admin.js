@@ -1,10 +1,10 @@
-// Admin pages: session policy, updates, add-ons, plugins. (Users and Google sign-in: see identity.js.)
+// Admin pages: session policy, updates, add-ons, plugins. (Users and Google sign-in: users.js.)
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
-import * as auth from '../auth.js';
-import * as addons from '../addons.js';
-import * as plugins from '../plugins.js';
-import * as updates from '../updates.js';
+import * as auth from '../auth/sessions.js';
+import * as addons from '../services/addons.js';
+import * as plugins from '../plugins/host.js';
+import * as updates from '../services/updates.js';
 
 const admin = { admin: true };
 const addonView = () => ({ autoInstall: addons.autoInstall(), items: addons.status() });

@@ -1,9 +1,9 @@
 // The signed-in web session: who am I, whose computer, remembered browsers, signing out.
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
-import * as auth from '../auth.js';
-import * as hooks from '../hooks.js';
-import * as live from '../live.js';
+import * as auth from '../auth/sessions.js';
+import * as hooks from '../core/hooks.js';
+import * as live from '../http/live.js';
 
 const clearData = (s) => ({ 'Set-Cookie': auth.clearCookie(), 'Clear-Site-Data': s.publicMode ? '"cache", "cookies", "storage"' : '"cache", "storage"' });
 

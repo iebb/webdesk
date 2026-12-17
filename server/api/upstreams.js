@@ -3,10 +3,10 @@ import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
-import * as hooks from '../hooks.js';
-import * as plugins from '../plugins.js';
-import { ctxFor, splitFields, view } from '../connections.js';
-import { Upstreams, Users } from '../store.js';
+import * as hooks from '../core/hooks.js';
+import * as plugins from '../plugins/host.js';
+import { ctxFor, splitFields, view } from '../core/connections.js';
+import { Upstreams, Users } from '../core/store.js';
 
 const LOGIN_TTL = 5 * 60_000;
 const logins = new Map(); // loginId -> { upstreamId, owner, state, expires }

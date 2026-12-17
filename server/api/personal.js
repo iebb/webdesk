@@ -1,7 +1,7 @@
 // A user's own data: preferences, organizer (folders and memos), screen snapshots; and the user directory.
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
-import { Thumbs, Upstreams, Users } from '../store.js';
+import { Thumbs, Upstreams, Users } from '../core/store.js';
 
 const LANGS = ['auto', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'es'];
 export const emptyOrganizer = () => ({ folders: [], place: {}, memos: {} });

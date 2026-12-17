@@ -3,6 +3,6 @@
   "name": "RDP & VNC",
   "version": "1.0.0",
   "description": "RDP and VNC hosts through the bundled Apache guacd.",
-  "server": "server.js",
+  "server": "server/index.js",
   "license": "MIT (guacamole-common-js: Apache-2.0)"
 }

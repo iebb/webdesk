@@ -3,6 +3,6 @@
   "name": "Tailscale",
   "version": "1.0.0",
   "description": "Your tailnet's devices with live status and addresses; add any as an SSH/RDP/VNC connection; agent tools to list, inspect and approve devices and read the access policy.",
-  "server": "server.js",
+  "server": "server/index.js",
   "license": "MIT"
 }

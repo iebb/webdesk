@@ -1,8 +1,8 @@
 // Agent (MCP) access tokens and the audit log.
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
-import * as agents from '../agents.js';
-import * as auth from '../auth.js';
+import * as agents from '../agents/agents.js';
+import * as auth from '../auth/sessions.js';
 
 export default [
   route('GET', '/agents/tokens', ({ user }) => ({ tokens: agents.listTokens(user), perms: agents.PERMS })),

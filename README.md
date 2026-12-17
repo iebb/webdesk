@@ -1,4 +1,4 @@
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a></p>
+<p align="center"><b>English</b> · <a href="docs/README.zh-CN.md">简体中文</a> · <a href="docs/README.ja.md">日本語</a> · <a href="docs/README.es.md">Español</a></p>
 
 <p align="center"><img src="public/icon.svg" width="72" alt=""></p>
 
@@ -14,7 +14,7 @@ webdesk and sign in with the passkey on your phone. Every machine you can reach 
 UU Remote, PCs on your RustDesk server, RDP boxes at work, a Linux server over SSH. Click one and it opens in a tab.
 When you sign out, nothing is left behind.
 
-webdesk is a single self-hosted container. Every protocol is a [plugin](PLUGINS.md), so adding another one is a
+webdesk is a single self-hosted container. Every protocol is a [plugin](docs/PLUGINS.md), so adding another one is a
 folder with a manifest and a couple of files.
 
 ## Highlights
@@ -183,7 +183,7 @@ Turn each on or off under **Admin → Plugins**; settings are on the same page.
 | Cloudflare | off | Cloudflare Access sign-in; agent tools for zones, DNS, cache purge, tunnels |
 | Notifications | off | Slack, Discord or webhook messages when an agent needs approval or a run fails |
 
-Writing your own is described in [PLUGINS.md](PLUGINS.md): protocols, pages, agent tools, sign-in methods, recorders,
+Writing your own is described in [PLUGINS.md](docs/PLUGINS.md): protocols, pages, agent tools, sign-in methods, recorders,
 events and settings.
 
 ## Direct or via server
@@ -254,7 +254,7 @@ To add your own, drop a folder into `/data/plugins` and restart. A plugin can ad
 - admin settings;
 - extra CSP sources for its own pages.
 
-The browser SDK gives you a terminal, a file browser and prompt cards. See **[PLUGINS.md](PLUGINS.md)**.
+The browser SDK gives you a terminal, a file browser and prompt cards. See **[PLUGINS.md](docs/PLUGINS.md)**.
 
 ## How it works
 

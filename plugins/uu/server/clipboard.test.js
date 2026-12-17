@@ -1,8 +1,8 @@
 // UU text clipboard (plugins/uu/public/clipboard.js), with vectors from uu-remote-linux clipboard_protocol.rs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ClipboardSync, chunks, hostSupportsClipboard, MAX_TEXT, encodeWindows, decodeWindows } from '../public/clipboard.js';
-import { decodeWire, echoResponse } from '../public/viewer.js';
+import { ClipboardSync, chunks, hostSupportsClipboard, MAX_TEXT, encodeWindows, decodeWindows } from '../public/desktop/clipboard.js';
+import { decodeWire, echoResponse } from '../public/lib/wire.js';
 
 const field = (buf, n) => decodeWire(Uint8Array.from(buf)).find((f) => f.number === n);
 

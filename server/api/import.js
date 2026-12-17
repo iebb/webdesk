@@ -3,11 +3,11 @@
 import crypto from 'node:crypto';
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
-import * as hooks from '../hooks.js';
-import * as plugins from '../plugins.js';
-import { parseSessions } from '../importers.js';
-import { splitFields } from '../connections.js';
-import { Upstreams, Users } from '../store.js';
+import * as hooks from '../core/hooks.js';
+import * as plugins from '../plugins/host.js';
+import { parseSessions } from '../services/importers.js';
+import { splitFields } from '../core/connections.js';
+import { Upstreams, Users } from '../core/store.js';
 import { emptyOrganizer } from './personal.js';
 
 const sig = (kind, v) => `${kind}|${String(v.host).toLowerCase()}|${v.port || ''}|${v.username || ''}`;

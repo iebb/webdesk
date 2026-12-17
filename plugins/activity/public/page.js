@@ -9,6 +9,7 @@ export function mount(container, sdk, { rest, navigate }) {
   const fmtDur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
   const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
   const recIcon = (m) => (m.kind === 'agent' ? 'agent' : m.kind === 'desktop' ? 'monitor' : 'terminal');
+  if (!document.querySelector('link[data-activity]')) document.head.append(h('link', { rel: 'stylesheet', href: '/plugins/activity/page.css', dataset: { activity: '1' } }));
   const root = h('div', { class: 'actpage' });
   container.append(root);
   const stop = () => { clearTimeout(timer); timer = null; try { dispose?.(); } catch {} dispose = null; };

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#server/*": "./server/*"
+  },
   "description": "Self-hosted web remote desktop for shared PCs: UU Remote, RustDesk, RDP, VNC and SSH in one browser tab",
   "scripts": {
     "start": "node server/index.js",

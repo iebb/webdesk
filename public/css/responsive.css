@@ -1,0 +1,54 @@
+/* ---------- phones and foldables (tuned for iPhone Duo: folded ≈466 px wide, unfolded ≈626×890 px) ---------- */
+.softkbd { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; resize: none; pointer-events: none; }
+.shell { height: 100dvh; }
+.session { padding-top: 0; }
+.capsule { top: max(10px, env(safe-area-inset-top)); }
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px; } /* stops iOS zooming into focused fields */
+  .btn { min-height: 40px; } .btn.sm { min-height: 34px; }
+  .nav { min-height: 44px; }
+  .capsule button { height: 40px; min-width: 40px; }
+  .capsule.tucked { translate: -50% 0; opacity: 1; } /* no hover on touch: keep it visible */
+}
+/* Unfolded / tablet: icon rail instead of the full sidebar. */
+@media (max-width: 960px) {
+  .shell { grid-template-columns: 76px 1fr; }
+  .side { padding: 12px 8px; align-items: stretch; }
+  .side .brandmark { justify-content: center; padding: 2px 0 12px; } .side .brandmark b { display: none; }
+  .side .sect { display: none; }
+  .nav { flex-direction: column; gap: 4px; padding: 9px 4px; font-size: 10.5px; text-align: center; }
+  .nav .count { display: none; } .nav.active { box-shadow: inset 0 0 0 1px var(--line2); }
+  .me { flex-direction: column; padding: 10px 0 0; } .me .who { display: none; }
+  .topbar { padding: 10px 16px; } .content { padding: 14px 16px 30px; } .sesstrip { padding: 6px 16px 0; }
+}
+/* Folded phone: bottom tab bar, full-bleed sessions, toolbar within thumb reach. */
+@media (max-width: 560px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  .main { grid-row: 1; }
+  .side { grid-row: 2; flex-direction: row; justify-content: space-around; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); gap: 0; }
+  .side .brandmark, .side .spacer { display: none; }
+  .nav { flex: 1; max-width: 96px; padding: 6px 2px; }
+  .nav.active { box-shadow: none; color: var(--accent); background: none; }
+  .me { border: 0; margin: 0; padding: 0; flex: 1; max-width: 96px; justify-content: center; }
+  .me .avatar { display: none; }
+  .topbar { padding: calc(8px + env(safe-area-inset-top)) 14px 8px; min-height: 52px; flex-wrap: wrap; }
+  .topbar .search { width: 100%; order: 3; }
+  .content { padding: 12px 12px 24px; }
+  .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .section-h { margin: 16px 0 8px; }
+  .auth { padding: 16px; } .auth-card { padding: 24px 20px; border-radius: 18px; }
+  dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 20px 20px 0 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); max-height: 92dvh; }
+  .kindpick { grid-template-columns: 1fr 1fr; }
+  .shell.in-session { grid-template-rows: 1fr; }
+  .shell.in-session .side { display: none; }
+  .shell.in-session .sesstrip { padding-top: env(safe-area-inset-top); }
+  .capsule { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .session.term .capsule { bottom: auto; top: max(6px, env(safe-area-inset-top)); right: 8px; left: auto; translate: none; padding: 2px; }
+  .session.term .capsule .stat, .session.term .capsule .sep { display: none; }
+  .termstatus { bottom: 70px; }
+}
+/* Unfolded landscape (≈890×626): sessions take the whole screen. */
+@media (max-height: 640px) and (orientation: landscape) and (pointer: coarse) {
+  .shell.in-session { grid-template-columns: 1fr; }
+  .shell.in-session .side, .shell.in-session .sesstrip { display: none; }
+}

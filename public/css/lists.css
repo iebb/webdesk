@@ -1,0 +1,30 @@
+/* ---------- devices ---------- */
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+.filters .btn.sm.on { background: var(--panel2); border-color: var(--accent); color: var(--ink); }
+.section-h { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 12px; }
+.section-h:first-child { margin-top: 4px; }
+.section-h h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.empty { border: 1px dashed var(--line2); border-radius: var(--radius); padding: 36px 24px; text-align: center; color: var(--muted); }
+.empty h3 { color: var(--ink); font-size: 16px; margin-bottom: 6px; }
+.empty .btn { margin-top: 14px; }
+.skeleton { background: linear-gradient(90deg, var(--panel) 0%, var(--panel2) 50%, var(--panel) 100%); background-size: 200% 100%; animation: sk 1.2s infinite linear; border-radius: var(--radius); height: 190px; border: 1px solid var(--line); }
+@keyframes sk { to { background-position: -200% 0; } }
+
+/* ---------- lists (upstreams, security, admin) ---------- */
+.cards { display: grid; gap: 12px; max-width: 860px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.card h3 { font-size: 15px; margin-bottom: 4px; }
+.card .desc { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.row:first-of-type { border-top: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.row .grow b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+.row .grow span { font-size: 12px; color: var(--muted); }
+.row .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.kicon { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--panel2); border: 1px solid var(--line2); flex: none; color: var(--tint, var(--ink2)); font-weight: 700; font-size: 12px; }
+.kicon svg { width: 20px; height: 20px; }
+.kicon.uu { --tint: var(--accent); } .kicon.rustdesk { --tint: var(--rd); } .kicon.rdp, .kicon.vnc { --tint: var(--win); } .kicon.ssh { --tint: var(--ssh); }
+.kindpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+.kindpick button { display: grid; gap: 8px; justify-items: start; text-align: left; padding: 14px; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg2); cursor: pointer; }
+.kindpick button:hover { border-color: var(--accent); }
+.kindpick button b { font-size: 13.5px; } .kindpick button span { font-size: 12px; color: var(--muted); }

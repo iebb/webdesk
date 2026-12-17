@@ -1,0 +1,79 @@
+/* ---------- organizer: adapter badges, snapshots, memos, folders ---------- */
+.section-h .more { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 16px; line-height: 1; border-radius: 4px; }
+.section-h .more:hover { color: var(--ink); background: var(--panel2); }
+.memo { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink2); min-width: 0; margin-top: 2px; }
+.memo svg { width: 12px; height: 12px; flex: none; }
+.memo span, .row .memo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .grow .memo { display: flex; }
+.memo-input { font-family: inherit !important; font-size: 13px; }
+.kicon.mono { font: 600 11px/1 "Google Sans", sans-serif; letter-spacing: .03em; color: var(--muted); }
+.section-h.folder { gap: 6px; align-items: center; }
+.section-h.folder h3 { text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--ink); }
+.section-h.folder svg { width: 16px; height: 16px; }
+.notices { padding: 4px 14px; max-width: none; }
+
+/* ---------- Termius-style resources: folder cards + compact resource cards ---------- */
+.fgrid, .rgrid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); margin-bottom: 6px; }
+.fcard, .rcard { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; min-height: 64px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; text-align: left; color: var(--ink); font: inherit; transition: border-color .15s, background .15s; }
+.fcard:hover, .rcard:hover { border-color: var(--line2); background: var(--panel2); }
+.fcard.add { border-style: dashed; background: transparent; color: var(--muted); }
+.fcard.add:hover { color: var(--ink); border-color: var(--muted); }
+.fico, .rbadge { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; background: var(--bg2); border: 1px solid var(--line); position: relative; }
+.fico svg { width: 20px; height: 20px; }
+.rbadge { font: 600 12px/1 "Google Sans", sans-serif; letter-spacing: .04em; color: var(--muted); }
+.rbadge.thumb { width: 64px; height: 44px; background-size: cover; background-position: center top; }
+.rcard:has(.rbadge.thumb) { grid-template-columns: 64px 1fr auto; }
+.rbadge .dot { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border: 2px solid var(--panel); box-shadow: none; }
+.rcard.offline { opacity: .6; } .rcard.offline .rbadge.thumb { filter: grayscale(1); }
+.fmeta, .rmeta { min-width: 0; display: grid; gap: 2px; }
+.fmeta b, .rmeta b { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fmeta span, .rmeta span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 3px; }
+.rmeta span svg { width: 12px; height: 12px; flex: none; }
+.racts { display: flex; align-items: center; gap: 0; justify-content: flex-end; }
+.rcard .racts .icon-act:not(:last-child) { opacity: 0; transition: opacity .15s; }
+.rcard:hover .racts .icon-act, .rcard:focus-within .racts .icon-act { opacity: 1; }
+@media (pointer: coarse) { .rcard .racts .icon-act:not(:last-child) { opacity: 1; } }
+
+/* plain icon actions: no button chrome */
+.icon-act { width: 30px; height: 30px; display: inline-grid; place-items: center; border: 0; background: none; border-radius: 6px; cursor: pointer; color: var(--muted); padding: 0; }
+.icon-act svg { width: 17px; height: 17px; color: var(--muted) !important; }
+.icon-act:hover { background: var(--panel2); } .icon-act:hover svg { color: var(--ink) !important; }
+.icon-act.danger:hover svg { color: var(--danger) !important; }
+.icon-act.on svg { color: var(--ink2) !important; }
+.icon-act.attn svg { color: var(--accent) !important; }
+.racts.always { gap: 2px; }
+
+.crumbs { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 14px; flex-wrap: wrap; }
+.crumbs button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 4px; font: inherit; }
+.crumbs button:hover { color: var(--ink); background: var(--panel2); }
+.crumbs span { color: var(--line2); }
+.skeleton.short { height: 64px; }
+@media (max-width: 560px) { .fgrid, .rgrid { grid-template-columns: 1fr; } }
+
+/* resource cards: one fixed badge column so names line up whether or not a snapshot exists */
+.rcard, .rcard:has(.rbadge.thumb) { grid-template-columns: 60px 1fr auto; }
+.rbadge, .rbadge.thumb { width: 60px; height: 44px; }
+
+/* resource cards: text gets the whole width; only ⋯ reserves space, other actions overlay on hover */
+.fgrid, .rgrid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.rcard, .rcard:has(.rbadge.thumb) { position: relative; grid-template-columns: 60px minmax(0, 1fr) 28px; gap: 10px; }
+.fcard { grid-template-columns: 44px minmax(0, 1fr) 28px; }
+.rmeta span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rmeta span svg { display: inline-block; vertical-align: -2px; margin-right: 3px; }
+.rcard .racts { position: absolute; right: 8px; top: 50%; translate: 0 -50%; gap: 0; padding-left: 18px; border-radius: 0 10px 10px 0;
+  background: linear-gradient(to right, transparent, var(--panel) 18px); }
+.rcard:hover .racts, .rcard:focus-within .racts { background: linear-gradient(to right, transparent, var(--panel2) 18px); }
+.rcard .racts .icon-act:not(:last-child) { display: none; opacity: 1; }
+.rcard:hover .racts .icon-act, .rcard:focus-within .racts .icon-act { display: inline-grid; }
+@media (pointer: coarse) { .rcard .racts .icon-act:not(:last-child) { display: none; } }
+
+/* ---- keyboard focus: cards and tabs that act as buttons ---- */
+.rcard:focus-visible, .fcard:focus-visible, .stab:focus-visible, .nav:focus-visible, .btn:focus-visible, .icon-act:focus-visible, .theme:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
+.rcard[aria-disabled="true"] { cursor: default; }
+
+/* ---- connection-type glyphs (plugin icons) ---- */
+.rbadge svg { width: 22px; height: 22px; color: var(--muted); }
+.rbadge.thumb svg { display: none; }
+.kicon svg { stroke-width: 1.7; }
+.brand-accent { color: #11a5a8; } :root[data-theme="contrast"] .brand-accent { color: inherit; }

@@ -16,37 +16,53 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="webdesk">
   <link rel="stylesheet" href="/vendor/fonts/fonts.css">
-  <link rel="stylesheet" href="/app.css">
+  <!-- Order matters: later files refine earlier ones. -->
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/auth.css">
+  <link rel="stylesheet" href="/css/shell.css">
+  <link rel="stylesheet" href="/css/lists.css">
+  <link rel="stylesheet" href="/css/session.css">
+  <link rel="stylesheet" href="/css/dialog.css">
+  <link rel="stylesheet" href="/css/terminal.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/files.css">
+  <link rel="stylesheet" href="/css/compact.css">
+  <link rel="stylesheet" href="/css/themes.css">
+  <link rel="stylesheet" href="/css/rail.css">
+  <link rel="stylesheet" href="/css/resources.css">
+  <link rel="stylesheet" href="/css/chat.css">
+  <link rel="stylesheet" href="/css/settings.css">
+  <link rel="stylesheet" href="/css/palette.css">
   <script type="module" src="/app.js"></script>
-  <link rel="modulepreload" href="/app/admin.js">
-  <link rel="modulepreload" href="/app/api.js">
-  <link rel="modulepreload" href="/app/auth-screens.js">
   <link rel="modulepreload" href="/app/boot.js">
-  <link rel="modulepreload" href="/app/chat.js">
-  <link rel="modulepreload" href="/app/connection-form.js">
-  <link rel="modulepreload" href="/app/connections.js">
-  <link rel="modulepreload" href="/app/devices.js">
-  <link rel="modulepreload" href="/app/dom.js">
-  <link rel="modulepreload" href="/app/icons.js">
-  <link rel="modulepreload" href="/app/import-sessions.js">
-  <link rel="modulepreload" href="/app/kinds.js">
-  <link rel="modulepreload" href="/app/markdown.js">
-  <link rel="modulepreload" href="/app/organizer.js">
-  <link rel="modulepreload" href="/app/palette.js">
-  <link rel="modulepreload" href="/app/plugin-pages.js">
-  <link rel="modulepreload" href="/app/router.js">
-  <link rel="modulepreload" href="/app/session-path.js">
-  <link rel="modulepreload" href="/app/session.js">
-  <link rel="modulepreload" href="/app/settings-ai.js">
-  <link rel="modulepreload" href="/app/settings.js">
-  <link rel="modulepreload" href="/app/shell.js">
-  <link rel="modulepreload" href="/app/signout.js">
-  <link rel="modulepreload" href="/app/soft-keyboard.js">
-  <link rel="modulepreload" href="/app/ssh-keys.js">
-  <link rel="modulepreload" href="/app/state.js">
-  <link rel="modulepreload" href="/app/theme.js">
-  <link rel="modulepreload" href="/app/ui.js">
-  <link rel="modulepreload" href="/app/webauthn.js">
+  <link rel="modulepreload" href="/app/core/api.js">
+  <link rel="modulepreload" href="/app/core/dom.js">
+  <link rel="modulepreload" href="/app/core/icons.js">
+  <link rel="modulepreload" href="/app/core/kinds.js">
+  <link rel="modulepreload" href="/app/core/markdown.js">
+  <link rel="modulepreload" href="/app/core/plugin-pages.js">
+  <link rel="modulepreload" href="/app/core/router.js">
+  <link rel="modulepreload" href="/app/core/signout.js">
+  <link rel="modulepreload" href="/app/core/state.js">
+  <link rel="modulepreload" href="/app/core/theme.js">
+  <link rel="modulepreload" href="/app/core/ui.js">
+  <link rel="modulepreload" href="/app/core/webauthn.js">
+  <link rel="modulepreload" href="/app/session/session-path.js">
+  <link rel="modulepreload" href="/app/session/session.js">
+  <link rel="modulepreload" href="/app/session/soft-keyboard.js">
+  <link rel="modulepreload" href="/app/views/admin.js">
+  <link rel="modulepreload" href="/app/views/auth-screens.js">
+  <link rel="modulepreload" href="/app/views/chat.js">
+  <link rel="modulepreload" href="/app/views/connection-form.js">
+  <link rel="modulepreload" href="/app/views/connections.js">
+  <link rel="modulepreload" href="/app/views/devices.js">
+  <link rel="modulepreload" href="/app/views/import-sessions.js">
+  <link rel="modulepreload" href="/app/views/organizer.js">
+  <link rel="modulepreload" href="/app/views/palette.js">
+  <link rel="modulepreload" href="/app/views/settings-ai.js">
+  <link rel="modulepreload" href="/app/views/settings.js">
+  <link rel="modulepreload" href="/app/views/shell.js">
+  <link rel="modulepreload" href="/app/views/ssh-keys.js">
 </head>
 <body>
   <div id="root"></div>

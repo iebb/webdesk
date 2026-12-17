@@ -4,8 +4,8 @@
 // Set WEBREMOTE_PASSWORD to skip the prompt (automation only).
 import readline from 'node:readline';
 import QRCode from 'qrcode';
-import { Users } from './store.js';
-import { hashPassword, newTotpSecret, totpUri } from './auth.js';
+import { Users } from './core/store.js';
+import { hashPassword, newTotpSecret, totpUri } from './auth/sessions.js';
 
 const [cmd, name] = process.argv.slice(2);
 

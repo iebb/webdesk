@@ -7,7 +7,11 @@ import { EventEmitter } from 'node:events';
 import { WebSocketServer } from 'ws';
 import { adapter } from './index.js';
 import * as wire from './wire.js';
-import * as T from '../public/terminal.js';
+import * as frames from '../public/terminal/frames.js';
+import { mount } from '../public/terminal.js';
+import * as wireT from '../public/lib/wire.js';
+
+const T = { ...wireT, ...frames, mount };
 
 const { TERM } = T;
 const text = (b) => Buffer.from(b).toString('utf8');

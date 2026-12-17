@@ -1,5 +1,5 @@
 // Security headers, and the Content-Security-Policy with the sources a plugin may add for its own pages.
-import * as plugins from '../plugins.js';
+import * as plugins from '../plugins/host.js';
 
 export const TLS = !!(process.env.WEBREMOTE_TLS_CERT && process.env.WEBREMOTE_TLS_KEY);
 

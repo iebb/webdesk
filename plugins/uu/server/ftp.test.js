@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { FileClient, rpc, joinRemote, parentOf, KIND } from '../public/ftp.js';
-import { decodeWire } from '../public/viewer.js';
+import { FileClient, rpc, joinRemote, parentOf, KIND } from '../public/files/ftp.js';
+import { decodeWire } from '../public/lib/wire.js';
 import { zipParts, crc32 } from '../../../public/sdk/zip.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';

@@ -3,7 +3,7 @@
   "name": "Notifications",
   "version": "1.0.0",
   "description": "Post to Slack, Discord or any webhook when an agent waits for your approval, when agent runs finish or fail, and on sign-ins.",
-  "server": "server.js",
+  "server": "server/index.js",
   "license": "MIT",
   "defaultEnabled": false
 }

@@ -1,6 +1,6 @@
 import { keepAlive } from '/sdk/keepalive.js';
 // Browser viewer: draws the gateway's JPEG screencast on a canvas and forwards mouse, keyboard,
-// IME/paste text and size changes. Protocol: see plugins/browser/server.js.
+// IME/paste text and size changes. Protocol: see plugins/browser/server/index.js.
 const CSS = `
 .wdb{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
 .wdb-bar{display:flex;align-items:center;gap:6px;padding:5px 8px;background:var(--bg2);border-bottom:1px solid var(--line);flex:none}

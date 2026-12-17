@@ -3,5 +3,4 @@ data
 dev
 .git
 *.md
-!PLUGINS.md
-!README.md
+docs

@@ -3,7 +3,7 @@
   "name": "Cloudflare",
   "version": "1.0.0",
   "description": "Sign in through Cloudflare Access, and give agents Cloudflare tools: zones, DNS records, cache purge, tunnels.",
-  "server": "server.js",
+  "server": "server/index.js",
   "license": "MIT",
   "defaultEnabled": false
 }

@@ -6,7 +6,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { DRIVERS, assertReadOnlySql, assertReadOnlyMongo, parseConcatJson, stripSql } from './drivers.js';
+import { assertReadOnlySql, stripSql } from './drivers/common.js';
+import { DRIVERS } from './drivers/index.js';
+import { assertReadOnlyMongo } from './drivers/mongo.js';
+import { parseConcatJson } from './drivers/sqlite.js';
 
 test('read-only SQL checks see through comments and strings', () => {
   for (const ok of ['SELECT 1', ' -- hi\nselect * from t', 'WITH x AS (SELECT 1) SELECT * FROM x', "SELECT ';DROP TABLE t' AS s", 'show tables', 'EXPLAIN SELECT 1;'])
@@ -85,7 +88,7 @@ test('mongodb: schema, find/aggregate, read-only allowlist, writes', { skip: !mo
 });
 
 test('redis command parsing and the read-only allowlist', async () => {
-  const { redisTokens, redisCommands } = await import('./drivers.js');
+  const { redisTokens, redisCommands } = await import('./drivers/redis.js');
   assert.deepEqual(redisTokens(`SET "a b" 'c d' "x\\"y\\n"`), ['SET', 'a b', 'c d', 'x"y\n']);
   assert.deepEqual(redisTokens('GET ""'), ['GET', '']);
   assert.throws(() => redisTokens('GET "a'), /quote/);

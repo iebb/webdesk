@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up webdesk data and settings
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/webdesk/backup/backup.sh
+Nice=10

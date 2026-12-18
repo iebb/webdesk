@@ -70,6 +70,8 @@ test('passkey: register, sign in, reject replay', async () => {
   const o1 = await acct(s, 'POST', ['account', 'passkeys', 'options']);
   assert.equal(o1.code, 200);
   assert.equal(o1.body.options.authenticatorSelection.residentKey, 'required');
+  // The user handle is the stored id unchanged, as with passkeys made by older versions.
+  assert.equal(o1.body.options.user.id, Users.get('bob').webauthnId);
   const o2 = await acct(s, 'POST', ['account', 'passkeys'], { flow: o1.body.flow, response: register(o1.body.options), name: 'Test key' });
   assert.equal(o2.code, 201, JSON.stringify(o2.body));
   assert.equal(Users.get('bob').passkeys.length, 1);

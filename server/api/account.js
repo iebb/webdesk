@@ -43,9 +43,10 @@ export default [
 
   change('POST', '/account/passkeys/options', async ({ req, user, rec }) => {
     const options = await generateRegistrationOptions({
-      rpName: 'webremote', rpID: rpIdOf(req), userID: rec.webauthnId || (Users.update(user, (r) => { r.webauthnId = crypto.randomBytes(16).toString('base64url'); }).webauthnId),
+      rpName: 'webremote', rpID: rpIdOf(req), // The stored id is the base64url text of the user handle, so passkeys made before keep matching.
+      userID: fromB64u(rec.webauthnId || Users.update(user, (r) => { r.webauthnId = crypto.randomBytes(16).toString('base64url'); }).webauthnId),
       userName: user, attestationType: 'none', timeout: 120_000,
-      excludeCredentials: (rec.passkeys || []).map((k) => ({ id: fromB64u(k.id), type: 'public-key', transports: k.transports })),
+      excludeCredentials: (rec.passkeys || []).map((k) => ({ id: k.id, transports: k.transports })),
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
     });
     return { flow: put({ challenge: options.challenge, origin: originOf(req), rpID: rpIdOf(req), user }), options };
@@ -58,10 +59,10 @@ export default [
     try { v = await verifyRegistrationResponse({ response: body.response, expectedChallenge: st.challenge, expectedOrigin: st.origin, expectedRPID: st.rpID, requireUserVerification: true }); }
     catch (e) { throw httpError(400, 'Passkey could not be verified: ' + e.message); }
     if (!v.verified) throw httpError(400, 'Passkey could not be verified.');
-    const i = v.registrationInfo, id = b64u(i.credentialID);
+    const i = v.registrationInfo, id = i.credential.id;
     if (Users.findBy((r) => (r.passkeys || []).some((k) => k.id === id))) throw httpError(409, 'This passkey is already registered.');
     const name = String(body.name || '').trim().slice(0, 60) || `Passkey ${new Date().toISOString().slice(0, 10)}`;
-    Users.update(user, (r) => { r.passkeys = (r.passkeys || []).concat({ id, publicKey: b64u(i.credentialPublicKey), counter: i.counter, transports: body.response?.response?.transports || [], backedUp: !!i.credentialBackedUp, name, createdAt: Date.now() }); });
+    Users.update(user, (r) => { r.passkeys = (r.passkeys || []).concat({ id, publicKey: b64u(i.credential.publicKey), counter: i.credential.counter, transports: body.response?.response?.transports || [], backedUp: !!i.credentialBackedUp, name, createdAt: Date.now() }); });
     console.log(`[auth] ${user} added a passkey`);
     send(201, accountView(user));
   }),

@@ -46,7 +46,7 @@ const routes = [
     let v;
     try {
       v = await verifyAuthenticationResponse({ response: body.response, expectedChallenge: st.challenge, expectedOrigin: st.origin, expectedRPID: st.rpID, requireUserVerification: true,
-        authenticator: { credentialID: fromB64u(key.id), credentialPublicKey: fromB64u(key.publicKey), counter: key.counter || 0, transports: key.transports } });
+        credential: { id: key.id, publicKey: fromB64u(key.publicKey), counter: key.counter || 0, transports: key.transports } });
     } catch (e) { v = { verified: false }; console.warn('[auth] passkey verify:', e.message); }
     if (!v.verified) throw refuse(ip, 'Passkey could not be verified.');
     Users.update(found.name, (r) => { const k = r.passkeys.find((x) => x.id === credId); k.counter = v.authenticationInfo.newCounter; k.lastUsed = Date.now(); });

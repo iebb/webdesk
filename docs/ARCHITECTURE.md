@@ -28,7 +28,7 @@ plugins/<id>/       everything specific to one protocol or service
   public/             runs in the browser, served at /plugins/<id>/
 docs/               this guide, PLUGINS.md, translated READMEs
 docker/, Dockerfile the image
-deploy/             production compose file, web updater, TURN relay
+deploy/             production compose file, web updater, TURN relay, nightly backups
 dev/                local test targets (guacd, SSH, RustDesk)
 ```
 

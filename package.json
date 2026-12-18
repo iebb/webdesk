@@ -10,17 +10,17 @@
   "scripts": {
     "start": "node server/index.js",
     "lint": "eslint .",
-    "test": "node --test server/ plugins/ public/i18n/",
+    "test": "node --test \"server/**/*.test.js\" \"plugins/**/*.test.js\" \"public/**/*.test.js\"",
     "check": "npm run lint && npm test"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
-    "@simplewebauthn/server": "^9.0.3",
+    "@simplewebauthn/server": "^14.2.1",
     "ioredis": "^5.11.1",
-    "mongodb": "^6.22.0",
+    "mongodb": "^7.10.1",
     "mysql2": "^3.26.7",
     "otplib": "^12.0.1",
     "pg": "^8.23.1",

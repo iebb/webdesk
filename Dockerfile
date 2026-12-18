@@ -1,10 +1,20 @@
 # webdesk: one self-contained image. Apache guacd (RDP/VNC) + the Node gateway (UI, auth, plugins).
 # guacd listens on loopback only; the gateway is the one public port.
+# Node from the official image (Alpine's own package is too old). Node 24 needs a newer C++ runtime than the
+# guacd base (Alpine 3.18) has, so node gets its own copy; guacd keeps the system one.
+FROM node:24-alpine AS node
+RUN apk add --no-cache patchelf && mkdir -p /out/lib && cp /usr/lib/libstdc++.so.6 /usr/lib/libgcc_s.so.1 /out/lib/ \
+ && cp /usr/local/bin/node /out/node && patchelf --set-rpath /usr/local/lib/node-runtime /out/node
+
 FROM guacamole/guacd:1.6.0
 ARG WEBDESK_REVISION=dev
 
 USER root
-RUN apk add --no-cache nodejs npm tini su-exec tmux util-linux-misc sudo git openssh-client bash curl ca-certificates coreutils \
+COPY --from=node /out/lib/ /usr/local/lib/node-runtime/
+COPY --from=node /out/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && node -v \
+ && apk add --no-cache tini su-exec tmux util-linux-misc sudo git openssh-client bash curl ca-certificates coreutils \
     libstdc++ libgcc ripgrep \
  && mkdir -p /app /data/plugins /workspaces /tools \
  && chown -R guacd:guacd /data && chmod 700 /data \

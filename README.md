@@ -214,6 +214,14 @@ Agents can read this history too: the MCP tool `recent_activity` lists earlier r
 
 Recordings are gzip-compressed and encrypted per recording with a key derived from the master key. Admins choose what is recorded, which connections are never recorded, how many days recordings are kept and the total size cap (**Admin → Plugins → Activity & recording**). Each recording can be downloaded (`.jsonl`, asciicast `.cast`, Guacamole `.guac`). People see `● REC` in the session bar while a session is recorded. Each user sees their own sessions and anything that touched their connections; admins see everything. Playback is refused on shared computers. UU Remote and RustDesk go straight from the browser to the device, so they cannot be recorded by the gateway.
 
+## Backups
+
+Run `sudo sh deploy/backup/install.sh` on the docker host once. Every night it saves the data and workspace volumes and the settings in `/opt/webdesk` (including `.env`, which holds the master key) as one encrypted file in `/var/backups/webdesk`, and keeps the newest 14.
+
+- **Keep the passphrase elsewhere.** It is created in `/opt/webdesk/backup/passphrase`. Without it the backups can't be read, and anyone with it and a backup can read your saved secrets.
+- **Copy backups off the server.** Set `RSYNC_TARGET` or `RCLONE_TARGET` in `/opt/webdesk/backup/backup.conf`. A backup on the same disk doesn't survive losing that disk.
+- **Restore** with `sudo /opt/webdesk/backup/restore.sh <file>`. It saves the current state first, then replaces it.
+
 ## Updating from the web
 
 **Admin → Updates** shows the running version, the newest commit on the configured branch and the changes in between. **Update now** builds that commit on the host, restarts webdesk and checks its health. If the new version doesn't come up healthy, it rolls back to the previous image.

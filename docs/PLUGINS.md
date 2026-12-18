@@ -258,7 +258,7 @@ Shared building blocks under `/sdk/`:
 
 ## Testing
 
-Put `*.test.js` files next to your code; `npm test` runs `node --test server/ plugins/`. For the plugin host itself,
+Put `*.test.js` files next to your code; `npm test` runs every `*.test.js` under `server/`, `plugins/` and `public/`. For the plugin host itself,
 `server/plugins/host.test.js` loads a throwaway external plugin. Copy it as a starting point.
 
 ## Translating plugins

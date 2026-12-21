@@ -3,12 +3,12 @@
 .termhost { flex: 1; min-height: 0; padding: 8px 4px 4px 10px; }
 .termhost .xterm { height: 100%; }
 .termhost .xterm-viewport { scrollbar-width: thin; }
-.termstatus { position: absolute; left: 50%; bottom: 56px; translate: -50% 0; background: rgba(18,22,30,.9); color: #cfd6e4; padding: 6px 12px; border-radius: 10px; font-size: 12.5px; }
-.keybar { display: none; gap: 4px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); overflow-x: auto; background: #12161f; border-top: 1px solid #232a37; scrollbar-width: none; }
+.termstatus { position: absolute; left: 50%; bottom: 56px; translate: -50% 0; background: color-mix(in srgb, var(--panel) 92%, transparent); color: var(--ink2); padding: 6px 12px; border-radius: calc(10px * var(--round, 1)); font-size: 12.5px; }
+.keybar { display: none; gap: 4px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); overflow-x: auto; background: var(--bg2); border-top: 1px solid var(--line); scrollbar-width: none; }
 .keybar::-webkit-scrollbar { display: none; }
-.keybar button { flex: none; min-width: 42px; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid #2a3242; background: #1a1f2a; color: #dfe4ee; font: 13px ui-monospace, Menlo, monospace; touch-action: manipulation; }
+.keybar button { flex: none; min-width: 42px; height: 36px; padding: 0 10px; border-radius: calc(8px * var(--round, 1)); border: 1px solid var(--line2); background: var(--panel2); color: var(--ink); font: 13px ui-monospace, Menlo, monospace; touch-action: manipulation; }
 .keybar button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 @media (pointer: coarse) { .keybar { display: flex; } }
-.termcard { position: absolute; z-index: 4; left: 50%; top: 50%; translate: -50% -50%; width: min(420px, 92%); background: var(--panel); color: var(--ink); border: 1px solid var(--line2); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
-.termcard b { font-size: 15px; } .termcard p { margin: 8px 0; font-size: 13px; } .termcard .fp { word-break: break-all; background: var(--bg2); padding: 8px 10px; border-radius: 8px; font-size: 12px; }
+.termcard { position: absolute; z-index: 4; left: 50%; top: 50%; translate: -50% -50%; width: min(420px, 92%); background: var(--panel); color: var(--ink); border: 1px solid var(--line2); border-radius: calc(16px * var(--round, 1)); padding: 18px; box-shadow: var(--shadow); }
+.termcard b { font-size: 15px; } .termcard p { margin: 8px 0; font-size: 13px; } .termcard .fp { word-break: break-all; background: var(--bg2); padding: 8px 10px; border-radius: calc(8px * var(--round, 1)); font-size: 12px; }
 .termcard-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

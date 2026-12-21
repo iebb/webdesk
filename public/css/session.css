@@ -8,10 +8,10 @@
 .session .overlay .btn { margin-top: 16px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* floating capsule, after UU Remote's in-session bar */
-.capsule { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 99px; background: rgba(18,22,30,.82); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 6px 24px rgba(0,0,0,.5); backdrop-filter: blur(12px); color: #e7ebf3; transition: translate .25s ease, opacity .25s ease; }
+.capsule { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: calc(99px * var(--round, 1)); background: rgba(18,22,30,.82); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 6px 24px rgba(0,0,0,.5); backdrop-filter: blur(12px); color: #e7ebf3; transition: translate .25s ease, opacity .25s ease; }
 .capsule.tucked { translate: -50% calc(-100% + 6px); opacity: .55; }
 .capsule:hover, .capsule:focus-within { translate: -50% 0; opacity: 1; }
-.capsule button { border: 0; background: none; color: inherit; height: 32px; min-width: 32px; padding: 0 10px; border-radius: 99px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px; }
+.capsule button { border: 0; background: none; color: inherit; height: 32px; min-width: 32px; padding: 0 10px; border-radius: calc(99px * var(--round, 1)); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px; }
 .capsule button:hover { background: rgba(255,255,255,.1); }
 .capsule button.end { color: #ff8a8a; }
 .capsule svg { width: 16px; height: 16px; }

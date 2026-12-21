@@ -40,10 +40,16 @@ test("every t('…') key used in the app and plugin pages exists in en", () => {
   const used = [...src.matchAll(/\bt\(\s*(['"])([^'"]+)\1\s*[,)]/g)].map((m) => m[2]);
   assert.ok(used.length > 100, `found only ${used.length} t() calls`);
   assert.deepEqual([...new Set(used)].filter((k) => !(k in en)), []);
-  // Theme names are looked up as t('theme.' + id) from the THEMES table.
-  const themes = [...src.matchAll(/\['([a-z-]+)', '[^']+', '#/g)].map((m) => 'theme.' + m[1]);
-  assert.equal(themes.length, 7);
-  assert.deepEqual(themes.filter((k) => !(k in en)), []);
+});
+
+test('built-in theme names and every appearance option have a text', async () => {
+  const { PRESETS } = await import('../app/core/theme-presets.js');
+  const S = await import('../app/core/theme-schema.js');
+  const keys = [...PRESETS.map((p) => 'theme.' + p.id), ...S.FONTS.map((x) => 'look.font.' + x), ...S.BACKDROPS.map((x) => 'look.bd.' + x),
+    ...S.MOTIONS.map((x) => 'look.motion.' + x), ...S.COLOR_KEYS.map((x) => 'look.c.' + x), 'look.base.dark', 'look.base.light',
+    ...['textOnBg', 'textOnCards', 'mutedOnCards', 'textOnAccent'].map((x) => 'look.cc.' + x), ...['surfaces', 'text', 'accents', 'status'].map((x) => 'look.g.' + x)];
+  assert.ok(PRESETS.length >= 19);
+  assert.deepEqual(keys.filter((k) => !(k in en)), []);
 });
 
 test('t interpolates and falls back to English, then to the key', () => {

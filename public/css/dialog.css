@@ -1,17 +1,17 @@
 /* ---------- dialog, toast ---------- */
-dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--ink); width: min(500px, 94vw); padding: 24px; box-shadow: var(--shadow); max-height: 90vh; overflow: auto; }
+dialog { border: 1px solid var(--line); border-radius: calc(18px * var(--round, 1)); background: var(--panel); color: var(--ink); width: min(500px, 94vw); padding: 24px; box-shadow: var(--shadow); max-height: 90vh; overflow: auto; }
 dialog::backdrop { background: rgba(4,6,10,.6); backdrop-filter: blur(3px); }
 dialog h2 { font-size: 18px; margin-bottom: 6px; }
 dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
-dialog img.qr { display: block; margin: 14px auto; width: 232px; height: 232px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 14px; }
+dialog img.qr { display: block; margin: 14px auto; width: 232px; height: 232px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: calc(14px * var(--round, 1)); }
 .qrwrap { text-align: center; } .qrwrap p { margin: 6px 0; }
 .linkbox { display: flex; gap: 8px; margin-top: 10px; } .linkbox input { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 #toast { position: fixed; bottom: 20px; left: 50%; translate: -50% 0; z-index: 50; display: grid; gap: 8px; pointer-events: none; }
-#toast > div { background: var(--panel2); border: 1px solid var(--line2); color: var(--ink); padding: 10px 16px; border-radius: 12px; box-shadow: var(--shadow); font-size: 13px; animation: tin .2s ease; }
+#toast > div { background: var(--panel2); border: 1px solid var(--line2); color: var(--ink); padding: 10px 16px; border-radius: calc(12px * var(--round, 1)); box-shadow: var(--shadow); font-size: 13px; animation: tin .2s ease; }
 #toast > div.bad { border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
 @keyframes tin { from { opacity: 0; translate: 0 6px; } }
 
-.choice { display: grid; grid-template-columns: 38px 1fr; gap: 12px; text-align: left; padding: 14px; border: 1px solid var(--line2); border-radius: 14px; background: var(--bg2); cursor: pointer; color: var(--ink); }
+.choice { display: grid; grid-template-columns: 38px 1fr; gap: 12px; text-align: left; padding: 14px; border: 1px solid var(--line2); border-radius: calc(14px * var(--round, 1)); background: var(--bg2); cursor: pointer; color: var(--ink); }
 .choice:hover { border-color: var(--accent); }
 .choice.primary { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--bg2)); }
 .choice b { display: block; font-size: 14px; margin-bottom: 2px; } .choice span { font-size: 12.5px; color: var(--muted); }

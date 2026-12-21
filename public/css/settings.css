@@ -1,6 +1,6 @@
 /* ssh key widget */
 .keyfield { display: grid; gap: 8px; }
-.keystatus { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.keystatus { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: calc(8px * var(--round, 1)); background: var(--bg2); }
 .keystatus .grow { display: grid; min-width: 0; } .keystatus .grow b { font-size: 13px; } .keystatus .grow span { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .keystatus .kicon { width: 30px; height: 30px; } .keystatus .kicon svg { width: 15px; height: 15px; }
 .keybox { min-height: 120px; font-family: "Google Sans Code", ui-monospace, monospace !important; -webkit-text-security: disc; }
@@ -8,7 +8,7 @@
 /* session import */
 .imp-list { display: grid; gap: 4px; max-height: 340px; overflow: auto; margin-top: 8px; }
 .imp-head { padding: 4px 2px; }
-.imp-row { display: grid; grid-template-columns: 18px 36px 1fr; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.imp-row { display: grid; grid-template-columns: 18px 36px 1fr; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: calc(8px * var(--round, 1)); cursor: pointer; }
 .imp-row.off { opacity: .5; cursor: default; }
 .imp-row input { margin: 0; accent-color: var(--accent); }
 .imp-row .kicon { width: 34px; height: 34px; }
@@ -29,7 +29,7 @@
 .keyrow .acts { flex-wrap: nowrap; }
 .keyempty { display: grid; justify-items: center; gap: 6px; padding: 22px 0 10px; color: var(--muted); text-align: center; font-size: 13px; }
 .keyempty svg { width: 26px; height: 26px; }
-.keydrop { display: grid; gap: 8px; border: 1px dashed transparent; border-radius: 6px; transition: border-color .15s, background .15s; }
+.keydrop { display: grid; gap: 8px; border: 1px dashed transparent; border-radius: calc(6px * var(--round, 1)); transition: border-color .15s, background .15s; }
 .keydrop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .keydrop .droptext { align-self: center; margin-left: 10px; }
 .keydrop .keybox { -webkit-text-security: none; }

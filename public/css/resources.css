@@ -1,5 +1,5 @@
 /* ---------- organizer: adapter badges, snapshots, memos, folders ---------- */
-.section-h .more { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 16px; line-height: 1; border-radius: 4px; }
+.section-h .more { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 16px; line-height: 1; border-radius: calc(4px * var(--round, 1)); }
 .section-h .more:hover { color: var(--ink); background: var(--panel2); }
 .memo { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink2); min-width: 0; margin-top: 2px; }
 .memo svg { width: 12px; height: 12px; flex: none; }
@@ -15,11 +15,11 @@
 /* ---------- Termius-style resources: folder cards + compact resource cards ---------- */
 .fgrid, .rgrid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); margin-bottom: 6px; }
 .fcard, .rcard { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; min-height: 64px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; text-align: left; color: var(--ink); font: inherit; transition: border-color .15s, background .15s; }
+  background: var(--panel); border: 1px solid var(--line); border-radius: calc(12px * var(--round, 1)); cursor: pointer; text-align: left; color: var(--ink); font: inherit; transition: border-color .15s, background .15s; }
 .fcard:hover, .rcard:hover { border-color: var(--line2); background: var(--panel2); }
 .fcard.add { border-style: dashed; background: transparent; color: var(--muted); }
 .fcard.add:hover { color: var(--ink); border-color: var(--muted); }
-.fico, .rbadge { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; background: var(--bg2); border: 1px solid var(--line); position: relative; }
+.fico, .rbadge { width: 44px; height: 44px; border-radius: calc(10px * var(--round, 1)); display: grid; place-items: center; background: var(--bg2); border: 1px solid var(--line); position: relative; }
 .fico svg { width: 20px; height: 20px; }
 .rbadge { font: 600 12px/1 "Google Sans", sans-serif; letter-spacing: .04em; color: var(--muted); }
 .rbadge.thumb { width: 64px; height: 44px; background-size: cover; background-position: center top; }
@@ -36,7 +36,7 @@
 @media (pointer: coarse) { .rcard .racts .icon-act:not(:last-child) { opacity: 1; } }
 
 /* plain icon actions: no button chrome */
-.icon-act { width: 30px; height: 30px; display: inline-grid; place-items: center; border: 0; background: none; border-radius: 6px; cursor: pointer; color: var(--muted); padding: 0; }
+.icon-act { width: 30px; height: 30px; display: inline-grid; place-items: center; border: 0; background: none; border-radius: calc(6px * var(--round, 1)); cursor: pointer; color: var(--muted); padding: 0; }
 .icon-act svg { width: 17px; height: 17px; color: var(--muted) !important; }
 .icon-act:hover { background: var(--panel2); } .icon-act:hover svg { color: var(--ink) !important; }
 .icon-act.danger:hover svg { color: var(--danger) !important; }
@@ -45,7 +45,7 @@
 .racts.always { gap: 2px; }
 
 .crumbs { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 14px; flex-wrap: wrap; }
-.crumbs button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 4px; font: inherit; }
+.crumbs button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: calc(4px * var(--round, 1)); font: inherit; }
 .crumbs button:hover { color: var(--ink); background: var(--panel2); }
 .crumbs span { color: var(--line2); }
 .skeleton.short { height: 64px; }
@@ -61,7 +61,7 @@
 .fcard { grid-template-columns: 44px minmax(0, 1fr) 28px; }
 .rmeta span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rmeta span svg { display: inline-block; vertical-align: -2px; margin-right: 3px; }
-.rcard .racts { position: absolute; right: 8px; top: 50%; translate: 0 -50%; gap: 0; padding-left: 18px; border-radius: 0 10px 10px 0;
+.rcard .racts { position: absolute; right: 8px; top: 50%; translate: 0 -50%; gap: 0; padding-left: 18px; border-radius: 0 calc(10px * var(--round, 1)) calc(10px * var(--round, 1)) 0;
   background: linear-gradient(to right, transparent, var(--panel) 18px); }
 .rcard:hover .racts, .rcard:focus-within .racts { background: linear-gradient(to right, transparent, var(--panel2) 18px); }
 .rcard .racts .icon-act:not(:last-child) { display: none; opacity: 1; }

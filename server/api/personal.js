@@ -2,6 +2,8 @@
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
 import { Thumbs, Upstreams, Users } from '../core/store.js';
+// The same checks the browser uses: themes hold only colors, numbers in range and fixed choices.
+import { cleanLook, cleanThemes } from '../../public/app/core/theme-schema.js';
 
 const LANGS = ['auto', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'es'];
 export const emptyOrganizer = () => ({ folders: [], place: {}, memos: {} });
@@ -20,10 +22,12 @@ export function cleanOrganizer(b) {
 
 export default [
   route('GET', '/prefs', ({ rec }) => rec?.prefs || {}),
-  // Merge: a PUT may carry theme, lang, or both; omitted fields keep their stored value.
+  // Merge: a PUT may carry any of theme, look, themes, lang; omitted fields keep their stored value.
   route('PUT', '/prefs', async ({ user, body }) => {
-    const b = await body(4096), next = {};
+    const b = await body(64 << 10), next = {};
     if (b.theme !== undefined) next.theme = String(b.theme || 'system').replace(/[^a-z-]/g, '').slice(0, 30);
+    if (b.look !== undefined) next.look = cleanLook(b.look);
+    if (b.themes !== undefined) next.themes = cleanThemes(b.themes);
     if (b.lang !== undefined) { if (!LANGS.includes(b.lang)) throw httpError(400, 'Unsupported language'); next.lang = b.lang; }
     let prefs = {};
     Users.update(user, (r) => { r.prefs = { ...(r.prefs || {}), ...next }; prefs = r.prefs; });

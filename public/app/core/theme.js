@@ -1,11 +1,115 @@
-// Color themes.
+// Applies the look: the chosen theme (built in or the user's own), adjusted by the user's fine-tuning.
+// Everything becomes CSS variables and data-* attributes on <html>; css/themes.css draws the effects.
+import { t } from '../../i18n/index.js';
+import { alpha, cleanLook, derive, mix, readableOn } from './theme-schema.js';
+import { PRESETS } from './theme-presets.js';
+import { state } from './state.js';
 
-export const THEMES = [
-  ['system', 'System', '#1c212c', '#f3f5f9', '#22c993'], ['light', 'Light', '#ffffff', '#f3f5f9', '#10a877'], ['dark', 'Dark', '#161a23', '#0b0d12', '#22c993'],
-  ['midnight', 'Midnight', '#111a33', '#070b18', '#6c8cff'], ['nord', 'Nord', '#3b4252', '#2e3440', '#88c0d0'], ['paper', 'Paper', '#fbf8f1', '#f6f1e7', '#b5651d'], ['contrast', 'High contrast', '#0a0a0a', '#000000', '#ffd400'],
-];
-export function applyTheme(theme) {
-  if (!theme || theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = theme;
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg || '#0b0d12');
+const CJK = '"PingFang SC", "Hiragino Sans", "Microsoft YaHei", "Noto Sans CJK SC"';
+export const FONT_STACK = {
+  sans: `"Google Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", ${CJK}, sans-serif`,
+  system: `system-ui, -apple-system, "Segoe UI", Roboto, ${CJK}, sans-serif`,
+  rounded: `ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Google Sans", ${CJK}, sans-serif`,
+  serif: `ui-serif, "New York", "Iowan Old Style", Charter, Georgia, "Songti SC", "Hiragino Mincho ProN", serif`,
+  mono: `"Google Sans Code", ui-monospace, "SF Mono", Menlo, Consolas, ${CJK}, monospace`,
+};
+const ANSI = {
+  dark: ['#1b1f2a', '#f05d5d', '#3fcf8e', '#e7b34a', '#5aa2ff', '#c39bff', '#3fd0d4', '#c9d1e0', '#5b6478', '#ff7b7b', '#6ee7a8', '#ffd27a', '#86bbff', '#d7b8ff', '#7be8ea', '#ffffff'],
+  light: ['#1f2430', '#c62f2f', '#12855a', '#a86b00', '#1f62d0', '#8a3fd1', '#0c7a80', '#6b7384', '#5b6478', '#e04848', '#18a06d', '#c98a00', '#3b7ff0', '#a35ee8', '#1497a0', '#9aa3b2'],
+};
+const LIGHT = matchMedia('(prefers-color-scheme: light)');
+
+export const themeList = (prefs = state.prefs) => [...PRESETS, ...(prefs?.themes || [])];
+export const themeName = (th) => (th.builtin ? t('theme.' + th.id) : th.name);
+/** The saved look; older accounts only stored a theme name. */
+export function lookOf(prefs = state.prefs) {
+  if (prefs?.look) return cleanLook(prefs.look);
+  const old = prefs?.theme;
+  return cleanLook(!old || old === 'system' ? { mode: 'system' } : { mode: 'fixed', theme: old });
 }
+export function activeTheme(prefs = state.prefs, look = lookOf(prefs)) {
+  const id = look.mode === 'system' ? (LIGHT.matches ? look.light : look.dark) : look.theme;
+  const list = themeList(prefs);
+  return list.find((x) => x.id === id) || list.find((x) => x.id === (LIGHT.matches && look.mode === 'system' ? 'light' : 'dark'));
+}
+
+/** A CSS background image for one of the background styles, in this theme's colors. */
+export function backdropCss(kind, c) {
+  const a = c.accent, b = c.accent2;
+  switch (kind) {
+    case 'glow': return `radial-gradient(1100px 650px at 0% 0%, ${alpha(a, 0.16)}, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(b, 0.13)}, transparent 60%)`;
+    case 'aurora': return `radial-gradient(60% 45% at 18% 8%, ${alpha(a, 0.3)}, transparent 70%), radial-gradient(48% 42% at 82% 0%, ${alpha(b, 0.26)}, transparent 70%), radial-gradient(70% 55% at 60% 105%, ${alpha(mix(a, b, 0.5), 0.18)}, transparent 70%)`;
+    case 'grid': return `linear-gradient(${alpha(c.line, 0.6)} 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, ${alpha(c.line, 0.6)} 1px, transparent 1px) 0 0 / 32px 32px`;
+    case 'dots': return `radial-gradient(${alpha(c.muted, 0.28)} 1px, transparent 1.6px) 0 0 / 22px 22px`;
+    case 'sunset': return `linear-gradient(180deg, transparent 0%, ${alpha(b, 0.1)} 55%, ${alpha(a, 0.24)} 100%)`;
+    case 'neon': return `radial-gradient(circle at 50% 125%, ${alpha(a, 0.5)}, transparent 48%), linear-gradient(${alpha(b, 0.1)} 1px, transparent 1px) 0 0 / 44px 44px, linear-gradient(90deg, ${alpha(b, 0.1)} 1px, transparent 1px) 0 0 / 44px 44px`;
+    case 'stars': return [[20, 30, c.ink, 0.7, 1], [130, 70, c.ink, 0.45, 1], [210, 170, a, 0.75, 1.5], [70, 210, c.ink, 0.5, 1], [180, 20, b, 0.6, 1.2]]
+      .map(([x, y, col, o, r]) => `radial-gradient(${r}px ${r}px at ${x}px ${y}px, ${alpha(col, o)}, transparent) 0 0 / 240px 240px`).join(', ')
+      + `, radial-gradient(900px 600px at 100% 0%, ${alpha(b, 0.1)}, transparent 60%)`;
+    case 'crt': return 'radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.45) 100%)';
+    default: return 'none';
+  }
+}
+
+/** Variables and attributes for a theme with the user's fine-tuning applied. */
+export function resolve(theme, look) {
+  const c = derive(theme);
+  if (look.accent) { c.accent = look.accent; c.accentInk = readableOn(look.accent); }
+  const light = theme.base === 'light';
+  const font = look.font || theme.font, round = look.round ?? theme.round, backdrop = look.backdrop || theme.backdrop;
+  const glass = look.glass ?? theme.glass, glow = look.glow ?? theme.glow;
+  const vars = {
+    '--bg': c.bg, '--bg2': c.bg2, '--panel': c.panel, '--panel2': c.panel2, '--line': c.line, '--line2': c.line2,
+    '--ink': c.ink, '--ink2': c.ink2, '--muted': c.muted, '--accent': c.accent, '--accent2': c.accent2, '--accent-ink': c.accentInk,
+    '--danger': c.danger, '--warn': c.warn,
+    '--shadow': light ? '0 10px 30px rgba(20,30,60,.12)' : '0 10px 30px rgba(0,0,0,.35)',
+    '--font-ui': FONT_STACK[font] || FONT_STACK.sans, '--round': String(round), '--ui-scale': String(look.scale),
+    '--backdrop': backdropCss(backdrop, c), '--term-ansi': (theme.ansi || ANSI[light ? 'light' : 'dark']).join(','),
+  };
+  const attrs = {
+    'data-theme': theme.id, 'data-scheme': light ? 'light' : 'dark', 'data-glass': glass ? '' : null, 'data-glow': glow ? '' : null,
+    'data-fx': backdrop === 'crt' ? 'crt' : null, 'data-motion': look.motion === 'auto' ? null : look.motion,
+    'data-scaled': look.scale !== 1 ? '' : null, 'data-font': font,
+  };
+  return { vars, attrs, colors: c };
+}
+
+const ATTRS = ['data-theme', 'data-scheme', 'data-glass', 'data-glow', 'data-fx', 'data-motion', 'data-scaled', 'data-font'];
+let painted = [];
+function paint({ vars, attrs }) {
+  const el = document.documentElement;
+  for (const k of painted) el.style.removeProperty(k);
+  for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
+  painted = Object.keys(vars);
+  for (const a of ATTRS) { const v = attrs[a]; if (v == null) el.removeAttribute(a); else el.setAttribute(a, v); }
+  el.style.colorScheme = attrs['data-scheme'];
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', vars['--bg']);
+  dispatchEvent(new CustomEvent('webdesk:look')); // terminals pick up the new colors
+}
+
+const CACHE = 'webdesk.look';
+let saved = null; // the prefs of the look that is really chosen (not a preview)
+
+/**
+ * Show the look from `prefs`. With `theme` and/or `look`, show that instead without saving it as the
+ * chosen look (live preview while editing); restoreLook() goes back.
+ */
+export function applyLook(prefs = state.prefs, { theme, look } = {}) {
+  const l = look ? cleanLook(look) : lookOf(prefs);
+  const r = resolve(theme || activeTheme(prefs, l), l);
+  paint(r);
+  if (!theme && !look) {
+    saved = prefs;
+    // On your own device, remember it so the next visit starts in your theme instead of flashing the default.
+    try { if (state.me && !state.me.publicMode) localStorage.setItem(CACHE, JSON.stringify(r)); } catch {}
+  }
+  return r;
+}
+export const restoreLook = () => applyLook(saved);
+export function forgetLook() { try { localStorage.removeItem(CACHE); } catch {} applyLook(null); }
+/** Before sign-in: the look remembered on this device, if any. */
+export function applyCachedLook() {
+  let r = null; try { r = JSON.parse(localStorage.getItem(CACHE)); } catch {}
+  if (r?.vars && r?.attrs) paint(r); else applyLook(null);
+}
+LIGHT.addEventListener('change', () => { if (lookOf(saved).mode === 'system') applyLook(saved); });

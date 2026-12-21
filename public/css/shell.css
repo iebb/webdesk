@@ -2,7 +2,7 @@
 .shell { display: grid; grid-template-columns: 232px 1fr; height: 100%; }
 .side { background: var(--bg2); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 16px 12px; gap: 4px; min-height: 0; }
 .side .brandmark { padding: 2px 8px 14px; margin: 0; }
-.nav { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; color: var(--ink2); cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
+.nav { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: calc(10px * var(--round, 1)); color: var(--ink2); cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
 .nav svg { width: 18px; height: 18px; opacity: .85; }
 .nav:hover { background: var(--panel); color: var(--ink); }
 .nav.active { background: var(--panel2); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
@@ -23,7 +23,7 @@
 /* session tab strip */
 .sesstrip { display: flex; gap: 6px; padding: 8px 22px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .sesstrip:empty { display: none; }
-.stab { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--bg2); color: var(--ink2); cursor: pointer; white-space: nowrap; font-size: 13px; }
+.stab { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border: 1px solid var(--line); border-bottom: 0; border-radius: calc(10px * var(--round, 1)) calc(10px * var(--round, 1)) 0 0; background: var(--bg2); color: var(--ink2); cursor: pointer; white-space: nowrap; font-size: 13px; }
 .stab.active { background: var(--panel); color: var(--ink); }
-.stab .x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 15px; line-height: 1; border-radius: 6px; }
+.stab .x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 15px; line-height: 1; border-radius: calc(6px * var(--round, 1)); }
 .stab .x:hover { color: var(--danger); background: var(--panel2); }

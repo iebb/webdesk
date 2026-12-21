@@ -4,9 +4,9 @@ import { api } from './api.js';
 import { showLogin } from '../views/auth-screens.js';
 import { $ } from './dom.js';
 import { state } from './state.js';
-import { applyTheme } from './theme.js';
+import { forgetLook } from './theme.js';
 
-export function signedOut(msg) { applyTheme('system'); setLang('auto'); msg ??= t('auth.signedOut'); for (const s of [...state.sessions.values()]) s.close(); state.me = null; state.devices.clear(); showLogin(msg); }
+export function signedOut(msg) { forgetLook(); setLang('auto'); msg ??= t('auth.signedOut'); for (const s of [...state.sessions.values()]) s.close(); state.me = null; state.devices.clear(); showLogin(msg); }
 export async function logout(all = false) {
   if (all && !confirm(t('auth.endAllConfirm'))) return;
   for (const s of [...state.sessions.values()]) s.close();

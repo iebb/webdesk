@@ -36,7 +36,10 @@ const KEYS = [
 function themeColors() {
   const v = (n, d) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || d;
   const bg = v('--bg', '#0b0d12'), ink = v('--ink', '#e6e9ef');
-  return { background: bg, foreground: ink, cursor: v('--accent', '#22c993'), cursorAccent: bg, selectionBackground: v('--line2', '#2b4a6f') };
+  const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
+  const ansi = v('--term-ansi', '').split(',').filter((x) => /^#[0-9a-f]{6}$/i.test(x));
+  const pal = ansi.length === 16 ? Object.fromEntries(ansi.map((c, i) => [i < 8 ? names[i] : 'bright' + names[i - 8][0].toUpperCase() + names[i - 8].slice(1), c])) : {};
+  return { background: bg, foreground: ink, cursor: v('--accent', '#22c993'), cursorAccent: bg, selectionBackground: v('--line2', '#2b4a6f'), ...pal };
 }
 
 export async function createTerminal(container, { onData, onResize, onBinary, publicMode = true, title = '' } = {}) {
@@ -67,6 +70,8 @@ export async function createTerminal(container, { onData, onResize, onBinary, pu
   term.loadAddon(new window.Unicode11Addon.Unicode11Addon());
   term.unicode.activeVersion = '11';
   term.open(host);
+  const onLook = () => { term.options.theme = themeColors(); };
+  addEventListener('webdesk:look', onLook);
   if (title) term.options.windowTitle = title;
 
   // Clipboard: copy on selection only on a trusted device; paste via Ctrl/Cmd+V always goes through the browser prompt.
@@ -130,6 +135,7 @@ export async function createTerminal(container, { onData, onResize, onBinary, pu
       ro.disconnect();
       visualViewport?.removeEventListener('resize', fit);
       visualViewport?.removeEventListener('scroll', fit);
+      removeEventListener('webdesk:look', onLook);
       try { term.clear(); term.dispose(); } catch {}
       wrap.remove();
     },

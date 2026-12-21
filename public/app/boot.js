@@ -6,7 +6,7 @@ import { loadUpstreams, refreshLists } from './views/devices.js';
 import { applyRoute, holdUrl, parseRoute } from './core/router.js';
 import { touch } from './core/signout.js';
 import { state } from './core/state.js';
-import { applyTheme } from './core/theme.js';
+import { applyLook } from './core/theme.js';
 import { toast } from './core/ui.js';
 
 export async function start() {
@@ -20,7 +20,7 @@ export async function start() {
   try { state.methods = await (await fetch('/api/auth/methods', { cache: 'no-store' })).json(); } catch {}
   if (state.me.enrolling) return showEnroll();
   if (!state.me.modeAsked) return showModePrompt();
-  try { state.prefs = await api('prefs'); applyTheme(state.prefs.theme); setLang(state.prefs.lang || 'auto'); } catch {}
+  try { state.prefs = await api('prefs'); applyLook(state.prefs); setLang(state.prefs.lang || 'auto'); } catch {}
   state.kinds = await api('kinds');
   try { state.org = await api('organizer'); } catch {}
   try { state.assistant = await api('assistant'); } catch { state.assistant = null; }

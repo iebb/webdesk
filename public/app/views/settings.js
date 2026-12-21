@@ -1,6 +1,7 @@
 // Settings: account, appearance, devices.
-import { LANGS, lang, setLang, t } from '../../i18n/index.js';
+import { lang, t } from '../../i18n/index.js';
 import { api } from '../core/api.js';
+import { appearanceTab } from './appearance.js';
 import { addPasskey, setPassword } from './auth-screens.js';
 import { $, h } from '../core/dom.js';
 import { icon } from '../core/icons.js';
@@ -10,7 +11,6 @@ import { renderShell } from './shell.js';
 import { logout } from '../core/signout.js';
 import { keysTab } from './ssh-keys.js';
 import { state } from '../core/state.js';
-import { THEMES, applyTheme } from '../core/theme.js';
 import { toast } from '../core/ui.js';
 import { passkeyErr, passkeysSupported } from '../core/webauthn.js';
 
@@ -26,7 +26,7 @@ export async function loadSecurity() {
   el.replaceChildren(h('div', { class: 'settings' }, tabs, body));
   syncUrl();
   if (tab === 'account') return accountTab(body);
-  if (tab === 'appearance') return body.replaceChildren(appearanceCard());
+  if (tab === 'appearance') return appearanceTab(body, (shell) => { if (shell) renderShell(); loadSecurity(); });
   if (tab === 'keys') return keysTab(body);
   body.replaceChildren(
     h('div', { class: 'card', id: 'asstcard' }, h('h3', {}, t('asst.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
@@ -72,15 +72,6 @@ function computerCard() {
   return h('div', { class: 'card' }, h('h3', {}, t('pc.title')), h('p', { class: 'desc' }, shared ? t('pc.sharedDesc') : t('pc.ownDesc')),
     h('div', { class: 'row' }, h('div', { class: 'kicon' }, icon(shared ? 'users' : 'laptop')), h('div', { class: 'grow' }, h('b', {}, shared ? t('pc.shared') : t('pc.own'))),
       !shared && h('div', { class: 'acts' }, h('button', { class: 'btn sm', onclick: switchToShared }, t('pc.switch')))));
-}
-function appearanceCard() {
-  return h('div', { class: 'card' }, h('h3', {}, t('sec.appearance')), h('p', { class: 'desc' }, t('sec.appearanceDesc')),
-    h('div', { class: 'themes' }, THEMES.map(([id, label, panel, bg, accent]) => h('button', { type: 'button', class: 'theme' + ((state.prefs?.theme || 'system') === id ? ' on' : ''),
-      onclick: async () => { applyTheme(id); state.prefs = await api('prefs', { method: 'PUT', body: { theme: id } }); loadSecurity(); } },
-      h('div', { class: 'sw', style: `--sw-accent:${accent}` }, h('i', { style: `background:${id === 'system' ? 'linear-gradient(135deg,#161a23 50%,#ffffff 50%)' : panel}` }), h('i', { style: `background:${id === 'system' ? 'linear-gradient(135deg,#0b0d12 50%,#f3f5f9 50%)' : bg}` })), h('b', {}, t('theme.' + id))))),
-    h('label', { class: 'field', style: 'margin:14px 0 0;max-width:260px' }, t('sec.language'),
-      h('select', { name: 'lang', onchange: async (e) => { const v = e.target.value; setLang(v); state.prefs = await api('prefs', { method: 'PUT', body: { lang: v } }); renderShell(); loadSecurity(); } },
-        LANGS.map(([code, name]) => h('option', { value: code, selected: (state.prefs?.lang || 'auto') === code }, code === 'auto' ? t('lang.auto') : name)))));
 }
 
 async function loadDevices() {

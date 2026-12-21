@@ -24,7 +24,7 @@ export default [
   route('GET', '/prefs', ({ rec }) => rec?.prefs || {}),
   // Merge: a PUT may carry any of theme, look, themes, lang; omitted fields keep their stored value.
   route('PUT', '/prefs', async ({ user, body }) => {
-    const b = await body(64 << 10), next = {};
+    const b = await body(512 << 10), next = {};
     if (b.theme !== undefined) next.theme = String(b.theme || 'system').replace(/[^a-z-]/g, '').slice(0, 30);
     if (b.look !== undefined) next.look = cleanLook(b.look);
     if (b.themes !== undefined) next.themes = cleanThemes(b.themes);

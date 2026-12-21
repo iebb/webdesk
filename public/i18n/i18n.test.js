@@ -46,9 +46,9 @@ test('built-in theme names and every appearance option have a text', async () =>
   const { PRESETS } = await import('../app/core/theme-presets.js');
   const S = await import('../app/core/theme-schema.js');
   const keys = [...PRESETS.map((p) => 'theme.' + p.id), ...S.FONTS.map((x) => 'look.font.' + x), ...S.BACKDROPS.map((x) => 'look.bd.' + x),
-    ...S.MOTIONS.map((x) => 'look.motion.' + x), ...S.COLOR_KEYS.map((x) => 'look.c.' + x), 'look.base.dark', 'look.base.light',
+    ...S.MOTIONS.map((x) => 'look.motion.' + x), ...S.STYLES.map((x) => 'look.chrome.' + x), ...S.COLOR_KEYS.map((x) => 'look.c.' + x), 'look.base.dark', 'look.base.light',
     ...['textOnBg', 'textOnCards', 'mutedOnCards', 'textOnAccent'].map((x) => 'look.cc.' + x), ...['surfaces', 'text', 'accents', 'status'].map((x) => 'look.g.' + x)];
-  assert.ok(PRESETS.length >= 19);
+  assert.ok(PRESETS.length >= 22);
   assert.deepEqual(keys.filter((k) => !(k in en)), []);
 });
 

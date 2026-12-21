@@ -1,7 +1,7 @@
 // Applies the look: the chosen theme (built in or the user's own), adjusted by the user's fine-tuning.
 // Everything becomes CSS variables and data-* attributes on <html>; css/themes.css draws the effects.
 import { t } from '../../i18n/index.js';
-import { alpha, cleanLook, derive, mix, readableOn } from './theme-schema.js';
+import { alpha, cleanCss, cleanLook, derive, luminance, mix, readableOn } from './theme-schema.js';
 import { PRESETS } from './theme-presets.js';
 import { state } from './state.js';
 
@@ -12,6 +12,8 @@ export const FONT_STACK = {
   rounded: `ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Google Sans", ${CJK}, sans-serif`,
   serif: `ui-serif, "New York", "Iowan Old Style", Charter, Georgia, "Songti SC", "Hiragino Mincho ProN", serif`,
   mono: `"Google Sans Code", ui-monospace, "SF Mono", Menlo, Consolas, ${CJK}, monospace`,
+  classic: `Tahoma, "MS Sans Serif", "Segoe UI", Verdana, Geneva, ${CJK}, sans-serif`,
+  chicago: `Charcoal, Chicago, Geneva, "Lucida Grande", Tahoma, ${CJK}, sans-serif`,
 };
 const ANSI = {
   dark: ['#1b1f2a', '#f05d5d', '#3fcf8e', '#e7b34a', '#5aa2ff', '#c39bff', '#3fd0d4', '#c9d1e0', '#5b6478', '#ff7b7b', '#6ee7a8', '#ffd27a', '#86bbff', '#d7b8ff', '#7be8ea', '#ffffff'],
@@ -46,6 +48,7 @@ export function backdropCss(kind, c) {
     case 'stars': return [[20, 30, c.ink, 0.7, 1], [130, 70, c.ink, 0.45, 1], [210, 170, a, 0.75, 1.5], [70, 210, c.ink, 0.5, 1], [180, 20, b, 0.6, 1.2]]
       .map(([x, y, col, o, r]) => `radial-gradient(${r}px ${r}px at ${x}px ${y}px, ${alpha(col, o)}, transparent) 0 0 / 240px 240px`).join(', ')
       + `, radial-gradient(900px 600px at 100% 0%, ${alpha(b, 0.1)}, transparent 60%)`;
+    case 'bliss': return 'radial-gradient(130% 55% at 28% 100%, #78b843 0 46%, #4f8f2a 47% 60%, transparent 61%), radial-gradient(80% 40% at 90% 100%, #6aa83a 0 50%, transparent 51%), radial-gradient(40% 12% at 30% 22%, rgba(255,255,255,.65), transparent 70%), linear-gradient(180deg, #2f6fd6 0%, #7fb2ee 55%, #bcd9f6 75%)';
     case 'crt': return 'radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.45) 100%)';
     default: return 'none';
   }
@@ -57,7 +60,8 @@ export function resolve(theme, look) {
   if (look.accent) { c.accent = look.accent; c.accentInk = readableOn(look.accent); }
   const light = theme.base === 'light';
   const font = look.font || theme.font, round = look.round ?? theme.round, backdrop = look.backdrop || theme.backdrop;
-  const glass = look.glass ?? theme.glass, glow = look.glow ?? theme.glow;
+  const glass = look.glass ?? theme.glass, glow = look.glow ?? theme.glow, style = look.style || theme.style || 'modern';
+  const solid = luminance(c.panel) > 0.35;
   const vars = {
     '--bg': c.bg, '--bg2': c.bg2, '--panel': c.panel, '--panel2': c.panel2, '--line': c.line, '--line2': c.line2,
     '--ink': c.ink, '--ink2': c.ink2, '--muted': c.muted, '--accent': c.accent, '--accent2': c.accent2, '--accent-ink': c.accentInk,
@@ -65,18 +69,25 @@ export function resolve(theme, look) {
     '--shadow': light ? '0 10px 30px rgba(20,30,60,.12)' : '0 10px 30px rgba(0,0,0,.35)',
     '--font-ui': FONT_STACK[font] || FONT_STACK.sans, '--round': String(round), '--ui-scale': String(look.scale),
     '--backdrop': backdropCss(backdrop, c), '--term-ansi': (theme.ansi || ANSI[light ? 'light' : 'dark']).join(','),
+    // for window styles (css/styles.css): bevels, input fields, title bars, text drawn on the desktop
+    '--hi': mix(c.panel, '#ffffff', 0.85), '--hi2': mix(c.panel, '#ffffff', 0.45), '--lo': mix(c.panel, '#000000', 0.4), '--lo2': mix(c.panel, '#000000', 0.9),
+    '--field': solid ? mix(c.panel, '#ffffff', 0.92) : mix(c.panel, '#000000', 0.35), '--on-bg': readableOn(c.bg),
+    '--title1': c.accent, '--title2': c.accent2, '--title-ink': c.accentInk,
   };
   const attrs = {
     'data-theme': theme.id, 'data-scheme': light ? 'light' : 'dark', 'data-glass': glass ? '' : null, 'data-glow': glow ? '' : null,
     'data-fx': backdrop === 'crt' ? 'crt' : null, 'data-motion': look.motion === 'auto' ? null : look.motion,
-    'data-scaled': look.scale !== 1 ? '' : null, 'data-font': font,
+    'data-scaled': look.scale !== 1 ? '' : null, 'data-font': font, 'data-style': style,
   };
-  return { vars, attrs, colors: c };
+  return { vars, attrs, colors: c, css: theme.css || '' };
 }
 
-const ATTRS = ['data-theme', 'data-scheme', 'data-glass', 'data-glow', 'data-fx', 'data-motion', 'data-scaled', 'data-font'];
+const ATTRS = ['data-theme', 'data-scheme', 'data-glass', 'data-glow', 'data-fx', 'data-motion', 'data-scaled', 'data-font', 'data-style'];
 let painted = [];
-function paint({ vars, attrs }) {
+function paint({ vars, attrs, css = '' }) {
+  let tag = document.getElementById('theme-css');
+  if (!tag) { tag = document.createElement('style'); tag.id = 'theme-css'; document.head.append(tag); }
+  tag.textContent = cleanCss(css); // text, never HTML
   const el = document.documentElement;
   for (const k of painted) el.style.removeProperty(k);
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);

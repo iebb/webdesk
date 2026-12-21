@@ -1,5 +1,5 @@
 // The built-in themes. Their names are translated (theme.<id>); users copy one to make their own.
-const P = (id, base, colors, extra = {}) => ({ id, name: id, base, colors, font: 'sans', round: 1, backdrop: 'none', glass: false, glow: false, builtin: true, ...extra });
+const P = (id, base, colors, extra = {}) => ({ id, name: id, base, colors, font: 'sans', round: 1, backdrop: 'none', glass: false, glow: false, style: 'modern', builtin: true, ...extra });
 
 const GREEN = ['#0a140b', '#3fbf4f', '#39ff6a', '#a8ff60', '#2fbf8a', '#7dffb0', '#5effc8', '#b6ffb8', '#1f4a24', '#5fdf6f', '#7aff9a', '#d4ff8a', '#4fdfaa', '#a6ffcc', '#8affdc', '#eaffea'];
 const AMBER = ['#160e06', '#ff7a1a', '#ffb000', '#ffd166', '#e09a3e', '#ffa45c', '#ffc87a', '#ffd59a', '#4a3014', '#ff9440', '#ffc233', '#ffe08a', '#f0b060', '#ffbd80', '#ffd89e', '#fff1d6'];
@@ -25,6 +25,10 @@ export const PRESETS = [
   P('sakura', 'light', { bg: '#fff5f8', panel: '#ffffff', line: '#f6d6e1', ink: '#3a2330', muted: '#8a6576', accent: '#d63c72', accent2: '#9b6bd8' }, { font: 'rounded', round: 1.5, backdrop: 'glow' }),
   P('latte', 'light', { bg: '#f5efe6', panel: '#fffaf3', line: '#e6d8c6', ink: '#3b2a1e', muted: '#7d6654', accent: '#8b5a2b', accent2: '#c07f4a' }, { font: 'rounded', backdrop: 'dots' }),
   P('glacier', 'light', { bg: '#eef6fb', panel: '#ffffff', line: '#d3e5f0', ink: '#0f2233', muted: '#56707f', accent: '#1580c4', accent2: '#6c5ce7' }, { backdrop: 'aurora', glass: true, round: 1.3 }),
+  // retro: whole-window styles (css/styles.css)
+  P('classic98', 'light', { bg: '#008080', panel: '#c0c0c0', panel2: '#d4d0c8', line: '#808080', line2: '#404040', ink: '#000000', ink2: '#202020', muted: '#404040', accent: '#000080', accent2: '#1084d0', accentInk: '#ffffff', danger: '#a00000', warn: '#806000' }, { style: 'win98', font: 'classic', round: 0 }),
+  P('luna', 'light', { bg: '#3a6ea5', panel: '#ece9d8', panel2: '#f4f3ee', line: '#aca899', ink: '#000000', ink2: '#222222', muted: '#555555', accent: '#0054e3', accent2: '#2b8ef7', accentInk: '#ffffff', danger: '#c0262d', warn: '#8a5a00' }, { style: 'winxp', font: 'classic', round: 0.5, backdrop: 'bliss' }),
+  P('platinum', 'light', { bg: '#66669a', panel: '#dddddd', panel2: '#eeeeee', line: '#888888', line2: '#555555', ink: '#000000', ink2: '#222222', muted: '#4a4a4a', accent: '#ccccff', accent2: '#8888cc', accentInk: '#000000', danger: '#b00000', warn: '#7a5200' }, { style: 'platinum', font: 'chicago', round: 0.4 }),
   P('newsprint', 'light', { bg: '#f4f4f2', panel: '#ffffff', line: '#d8d8d4', ink: '#111111', muted: '#5e5e5a', accent: '#111111', accent2: '#8a1c1c' }, { font: 'serif', round: 0 }),
 ];
 export const presetById = (id) => PRESETS.find((p) => p.id === id) || null;

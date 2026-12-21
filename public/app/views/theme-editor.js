@@ -5,7 +5,7 @@ import { h } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { state } from '../core/state.js';
 import {
-  BACKDROPS, cleanTheme, COLOR_KEYS, contrastIssues, derive, FONTS, fromAccent, fromHsl, MAX_THEMES, OPTIONAL,
+  BACKDROPS, cleanTheme, COLOR_KEYS, contrastIssues, derive, FONTS, fromAccent, fromHsl, MAX_CSS, MAX_THEMES, OPTIONAL, STYLES,
 } from '../core/theme-schema.js';
 import { applyLook, activeTheme, lookOf, resolve, restoreLook, themeName } from '../core/theme.js';
 import { copy, dialog, toast } from '../core/ui.js';
@@ -35,7 +35,7 @@ export function duplicateTheme(source, done) {
 
 export function editTheme(source, { isNew = false, onSaved } = {}) {
   const draft = cleanTheme(structuredClone(source), source.id);
-  const keepLook = { ...lookOf(), accent: '', font: '', round: null, backdrop: '', glass: null, glow: null }; // show the theme's own values
+  const keepLook = { ...lookOf(), accent: '', font: '', round: null, backdrop: '', glass: null, glow: null, style: '' }; // show the theme's own values
   const warns = h('div', { class: 'warns', role: 'status' });
   const rows = {};
   const update = () => {
@@ -92,6 +92,11 @@ export function editTheme(source, { isNew = false, onSaved } = {}) {
         oninput: (e) => { draft.ansi[i] = e.target.value; update(); } }))));
   };
 
+  // The theme's own CSS: anything the settings above can't do. Previewed as you type.
+  let cssTimer = null;
+  const cssBox = h('textarea', { rows: 10, maxlength: MAX_CSS, spellcheck: 'false', class: 'mono', 'aria-label': t('look.css'),
+    placeholder: ':root[data-style="win98"] .card { … }\n.topbar h1 { letter-spacing: .2em; }',
+    oninput: (e) => { draft.css = e.target.value; clearTimeout(cssTimer); cssTimer = setTimeout(update, 250); } }, draft.css || '');
   const form = h('div', { class: 'tedit' });
   function redraw() {
     for (const x of baseSeg.children) x.classList.toggle('on', x.dataset.base === draft.base);
@@ -103,12 +108,14 @@ export function editTheme(source, { isNew = false, onSaved } = {}) {
       ...GROUPS.flatMap(([g, keys]) => [h('div', { class: 'tgroup' }, t('look.g.' + g)), h('div', { class: 'tcolors' }, keys.map(colorRow))]),
       warns,
       h('div', { class: 'tgroup' }, t('look.style')),
+      sel(t('look.chrome'), draft.style, STYLES.map((s) => [s, t('look.chrome.' + s)]), (v) => { draft.style = v; update(); }),
       h('div', { class: 'two' },
         sel(t('look.font'), draft.font, FONTS.map((f) => [f, t('look.font.' + f)]), (v) => { draft.font = v; update(); }),
         sel(t('look.backdrop'), draft.backdrop, BACKDROPS.map((b) => [b, t('look.bd.' + b)]), (v) => { draft.backdrop = v; update(); })),
       h('label', { class: 'field' }, t('look.round'), h('input', { type: 'range', min: 0, max: 2, step: 0.1, value: draft.round, oninput: (e) => { draft.round = Number(e.target.value); update(); } })),
       h('div', { class: 'acts', style: 'gap:16px' }, check(t('look.glass'), 'glass'), check(t('look.glow'), 'glow')),
-      h('details', {}, h('summary', {}, t('look.terminal')), h('p', { class: 'muted small' }, t('look.terminalHint')), ansiBox));
+      h('details', {}, h('summary', {}, t('look.terminal')), h('p', { class: 'muted small' }, t('look.terminalHint')), ansiBox),
+      h('details', { open: !!draft.css }, h('summary', {}, t('look.css')), h('p', { class: 'muted small' }, t('look.cssHint')), cssBox));
     drawAnsi(); update();
   }
   redraw();
@@ -148,6 +155,7 @@ export function importThemeDialog(done) {
       let x; try { x = JSON.parse(box.value); } catch { throw new Error(t('look.importBad')); }
       const theme = cleanTheme(x?.webdesk === 'theme' ? x.theme : x, newId());
       if (!theme) throw new Error(t('look.importBad'));
+      if (theme.css && !confirm(t('look.cssImportWarn'))) return;
       await store(theme);
       toast(t('look.imported', { name: theme.name }));
       done?.();

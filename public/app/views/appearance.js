@@ -5,7 +5,7 @@ import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { state } from '../core/state.js';
-import { BACKDROPS, cleanLook, FONTS, MOTIONS, SCALE_MAX, SCALE_MIN } from '../core/theme-schema.js';
+import { BACKDROPS, cleanLook, FONTS, MOTIONS, SCALE_MAX, SCALE_MIN, STYLES } from '../core/theme-schema.js';
 import { applyLook, lookOf, resolve, themeList, themeName } from '../core/theme.js';
 import { toast } from '../core/ui.js';
 import { duplicateTheme, editTheme, exportTheme, importThemeDialog } from './theme-editor.js';
@@ -19,10 +19,10 @@ export async function savePrefs(patch) {
 /** A small picture of the app drawn in a theme's colors. */
 export function themePreview(theme) {
   const { vars, colors: c } = resolve(theme, cleanLook({}));
-  const style = [['bg', c.bg], ['bg2', c.bg2], ['panel', c.panel], ['line', c.line], ['ink', c.ink], ['muted', c.muted], ['accent', c.accent],
+  const style = [['bg', c.bg], ['bg2', c.bg2], ['panel', c.panel], ['line', c.line], ['ink', c.ink], ['muted', c.muted], ['accent', c.accent], ['accent2', c.accent2],
     ['round', vars['--round']], ['font', vars['--font-ui']], ['backdrop', vars['--backdrop']],
     ['glow', theme.glow ? `0 0 10px ${c.accent}` : 'none']].map(([k, v]) => `--p-${k}:${v}`).join(';');
-  return h('div', { class: 'tprev', style, 'aria-hidden': 'true' },
+  return h('div', { class: 'tprev', style, 'data-style': theme.style || 'modern', 'aria-hidden': 'true' },
     h('div', { class: 'ps' }, h('i'), h('i'), h('i'), h('i')),
     h('div', { class: 'pm' }, h('span', { class: 'pt' }, 'Aa'), h('div', { class: 'pc' }, h('i'), h('i')), h('div', { class: 'pb' })));
 }
@@ -98,8 +98,9 @@ export function appearanceTab(body, rerender) {
   };
   const tuneCard = h('div', { class: 'card' },
     h('div', { class: 'cardhead' }, h('div', { class: 'grow' }, h('h3', {}, t('look.tweaks')), h('p', { class: 'desc' }, t('look.tweaksDesc'))),
-      h('button', { type: 'button', class: 'btn sm', onclick: () => setLook({ accent: '', font: '', round: null, scale: 1, backdrop: '', glass: null, glow: null, motion: 'auto' }) }, icon('refresh'), t('look.reset'))),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => setLook({ accent: '', font: '', round: null, scale: 1, backdrop: '', glass: null, glow: null, motion: 'auto', style: '' }) }, icon('refresh'), t('look.reset'))),
     h('div', { class: 'tune' },
+      select(t('look.chrome'), tune.style, [['', def], ...STYLES.map((s) => [s, t('look.chrome.' + s)])], (v) => change({ style: v }, true)),
       h('div', { class: 'field' }, t('look.accent'), h('div', { class: 'colorrow' }, accentColor, accentText,
         h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { accentText.value = ''; change({ accent: '' }, true); } }, def))),
       select(t('look.font'), tune.font, [['', def], ...FONTS.map((f) => [f, t('look.font.' + f)])], (v) => change({ font: v }, true)),

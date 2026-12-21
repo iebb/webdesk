@@ -2,17 +2,20 @@
 // imported, and the color math. Pure (no DOM): the server checks saved preferences with it too.
 //
 // A theme:  { id, name, base: 'dark'|'light', colors: { bg, panel, line, ink, muted, accent, ...optional },
-//             ansi?: [16 colors], font, round (0..2), backdrop, glass, glow }
-// The look: { mode: 'fixed'|'system', theme, light, dark, accent, font, round, scale, backdrop, glass, glow, motion }
+//             ansi?: [16 colors], font, round (0..2), backdrop, glass, glow,
+//             style: window style (css/styles.css), css?: the theme's own CSS }
+// The look: { mode: 'fixed'|'system', theme, light, dark, accent, font, round, scale, backdrop, glass, glow, motion, style }
 //           Empty / null fields mean "use the theme's own value".
-// Every value is either a #rrggbb color, a number in range, or one of a fixed list, so nothing a user saves
-// or imports can reach the page's CSS as free text.
+// Every value is either a #rrggbb color, a number in range, or one of a fixed list. The one free-text field is
+// a theme's own CSS: cleanCss() keeps it from loading anything from outside (and the page's CSP blocks that too).
 
 export const REQUIRED = ['bg', 'panel', 'line', 'ink', 'muted', 'accent'];
 export const OPTIONAL = ['bg2', 'panel2', 'line2', 'ink2', 'accent2', 'accentInk', 'danger', 'warn'];
 export const COLOR_KEYS = [...REQUIRED, ...OPTIONAL];
-export const FONTS = ['sans', 'system', 'rounded', 'serif', 'mono'];
-export const BACKDROPS = ['none', 'glow', 'aurora', 'grid', 'dots', 'sunset', 'neon', 'stars', 'crt'];
+export const FONTS = ['sans', 'system', 'rounded', 'serif', 'mono', 'classic', 'chicago'];
+export const BACKDROPS = ['none', 'glow', 'aurora', 'grid', 'dots', 'sunset', 'neon', 'stars', 'crt', 'bliss'];
+export const STYLES = ['modern', 'win98', 'winxp', 'platinum'];
+export const MAX_CSS = 16 << 10;
 export const MOTIONS = ['auto', 'full', 'reduced'];
 export const MAX_THEMES = 24;
 export const SCALE_MIN = 0.85;
@@ -24,6 +27,17 @@ const hex = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLow
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)) : null);
 const flag = (v) => (typeof v === 'boolean' ? v : null);
 const pick = (v, list, d) => (list.includes(v) ? v : d);
+
+/**
+ * A theme's own CSS, made safe to put in a <style> element: no way out of it (</style>), no @import, and no
+ * url() except data: URLs, so it can't load anything or send anything anywhere. Backslash escapes are removed
+ * because they could spell those words in a way the checks would miss.
+ */
+export function cleanCss(css) {
+  return String(css ?? '').slice(0, MAX_CSS).replace(/\\/g, '').replace(/<\s*\/?\s*style/gi, '')
+    .replace(/@import[^;]*;?/gi, '').replace(/url\((?!\s*['"]?\s*data:)[^)]*\)/gi, 'none')
+    .replace(/(expression|-moz-binding|behavior)\s*[:(]/gi, '').trim();
+}
 
 /** A clean theme, or null when it lacks a required color. */
 export function cleanTheme(t, id = t?.id) {
@@ -38,7 +52,8 @@ export function cleanTheme(t, id = t?.id) {
     base: t.base === 'light' ? 'light' : 'dark',
     colors, ...(ansi ? { ansi } : {}),
     font: pick(t.font, FONTS, 'sans'), round: num(t.round, 0, 2) ?? 1, backdrop: pick(t.backdrop, BACKDROPS, 'none'),
-    glass: !!t.glass, glow: !!t.glow,
+    glass: !!t.glass, glow: !!t.glow, style: pick(t.style, STYLES, 'modern'),
+    ...(t.css && cleanCss(t.css) ? { css: cleanCss(t.css) } : {}),
   };
 }
 
@@ -62,7 +77,7 @@ export function cleanLook(l) {
     theme: id(x.theme, 'dark'), light: id(x.light, 'light'), dark: id(x.dark, 'dark'),
     accent: hex(x.accent) || '', font: FONTS.includes(x.font) ? x.font : '', round: num(x.round, 0, 2),
     scale: num(x.scale, SCALE_MIN, SCALE_MAX) ?? 1, backdrop: BACKDROPS.includes(x.backdrop) ? x.backdrop : '',
-    glass: flag(x.glass), glow: flag(x.glow), motion: pick(x.motion, MOTIONS, 'auto'),
+    glass: flag(x.glass), glow: flag(x.glow), motion: pick(x.motion, MOTIONS, 'auto'), style: STYLES.includes(x.style) ? x.style : '',
   };
 }
 

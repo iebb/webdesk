@@ -169,6 +169,59 @@
 :root[data-style="aqua"] ::-webkit-scrollbar-track { background: linear-gradient(90deg, #d8d8d8, #f4f4f4); border-radius: 8px; box-shadow: inset 0 0 2px rgba(0, 0, 0, .3); }
 :root[data-style="aqua"] ::-webkit-scrollbar-thumb { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, #fff), var(--accent) 50%, color-mix(in srgb, var(--accent) 60%, #fff)); border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 60%, #000); }
 
+/* ================= Aero (Windows 7 style) ================= */
+:root[data-style="aero"] {
+  --glass: color-mix(in srgb, var(--accent2) 38%, transparent);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .18) 45%, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, .12) 100%);
+  --w7-btn: linear-gradient(180deg, #f2f2f2 0%, #ebebeb 49%, #dddddd 50%, #cfcfcf 100%);
+  --w7-hover: linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 49%, #bee6fd 50%, #a7d9f5 100%);
+  --w7-down: linear-gradient(180deg, #e5f4fc 0%, #c4e5f6 49%, #98d1ef 50%, #68b3db 100%);
+  --w7-select: linear-gradient(180deg, #f1f7fe 0%, #d5e7fc 100%);
+  --aero-glow: 0 0 10px rgba(255, 255, 255, .95), 0 0 2px #fff;
+}
+/* windows: a frame of blurred glass around a white client area */
+:root[data-style="aero"] :is(.card, dialog, .auth-card, .pal, .chat) { background: linear-gradient(var(--panel), var(--panel)) padding-box, var(--glass-sheen) border-box, linear-gradient(var(--glass), var(--glass)) border-box; border: 7px solid transparent; border-radius: 8px; outline: 1px solid rgba(0, 0, 0, .45); outline-offset: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line2) 70%, transparent), 0 6px 22px rgba(0, 0, 0, .45); backdrop-filter: blur(10px) saturate(1.4); }
+:root[data-style="aero"] :is(.card, dialog, .auth-card) { padding: 0 12px 12px; }
+:root[data-style="aero"] :is(.card > h3:first-child, dialog h2, .card > .cardhead:first-child, .auth-card h1) { margin: 0 -12px 12px; padding: 6px 12px; background: var(--glass-sheen), color-mix(in srgb, var(--accent2) 22%, var(--panel)); border-bottom: 1px solid color-mix(in srgb, var(--line2) 60%, transparent); color: var(--ink); font-size: 13px; font-weight: 400; letter-spacing: 0; text-shadow: var(--aero-glow); }
+:root[data-style="aero"] .card > .cardhead:first-child :is(h3, .desc) { margin: 0; color: var(--ink); text-shadow: var(--aero-glow); }
+:root[data-style="aero"] .card > .cardhead:first-child h3 { font-weight: 600; }
+:root[data-style="aero"] .auth-card .brandmark { padding-top: 12px; }
+:root[data-style="aero"] :is(.rcard, .fcard, .tcard) { background: var(--panel); border: 1px solid transparent; border-radius: 3px; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+:root[data-style="aero"] :is(.rcard, .fcard):hover { background: linear-gradient(180deg, #f6fbfe, #e6f3fd); border-color: #b8d6fb; }
+:root[data-style="aero"] .tcard.on { border-color: #7da2ce; box-shadow: 0 0 0 1px #7da2ce, 0 1px 4px rgba(0, 0, 0, .35); }
+/* buttons: grey gloss, light-blue gloss on hover, the default button glows blue */
+:root[data-style="aero"] :is(.btn, .seg button, .tcard .tacts button, .settabs .btn, .stab) { border: 1px solid #707070; border-radius: 3px; background: var(--w7-btn); color: #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .75); font-weight: 400; filter: none; text-shadow: none; }
+:root[data-style="aero"] :is(.btn, .seg button, .settabs .btn, .stab):hover { background: var(--w7-hover); border-color: #3c7fb1; }
+:root[data-style="aero"] :is(.btn:active, .btn.on, .seg button.on, .settabs .btn.on, .stab.active) { background: var(--w7-down); border-color: #2c628b; color: #000; box-shadow: inset 1px 1px 2px rgba(0, 0, 0, .25); }
+:root[data-style="aero"] .btn.primary { border-color: #3c7fb1; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .75), 0 0 0 1px rgba(64, 155, 230, .35), 0 0 6px rgba(64, 155, 230, .55); }
+:root[data-style="aero"] .btn.primary:hover { background: var(--w7-hover); }
+:root[data-style="aero"] .btn.ghost { border-color: transparent; background: transparent; box-shadow: none; }
+:root[data-style="aero"] .btn.ghost:hover, :root[data-style="aero"] .icon-act:hover { background: var(--w7-select); border-color: #7da2ce; }
+:root[data-style="aero"] .btn svg { color: currentColor !important; }
+:root[data-style="aero"] .seg { border: 0; border-radius: 3px; overflow: visible; }
+:root[data-style="aero"] .seg.seg > button { margin-left: -1px; border-radius: 0; }
+:root[data-style="aero"] .seg.seg > button:first-child { border-radius: 3px 0 0 3px; margin-left: 0; }
+:root[data-style="aero"] .seg.seg > button:last-child { border-radius: 0 3px 3px 0; }
+:root[data-style="aero"] :is(input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea) { background: var(--field); color: var(--ink); border: 1px solid #abadb3; border-top-color: #707070; border-radius: 2px; box-shadow: none; }
+:root[data-style="aero"] :is(input, select, textarea):hover { border-color: #5794bf; border-top-color: #3d7bad; }
+:root[data-style="aero"] :is(input, select, textarea):focus { outline: 0; border-color: #569de5; border-top-color: #3d7bad; }
+:root[data-style="aero"] .chip { border-radius: 2px; }
+/* frame: a glass navigation pane, an Explorer-like toolbar, blue selection highlights */
+:root[data-style="aero"] .side { background: var(--glass-sheen), color-mix(in srgb, var(--accent2) 30%, transparent); backdrop-filter: blur(14px) saturate(1.5); border-right: 1px solid rgba(0, 0, 0, .4); box-shadow: inset -1px 0 rgba(255, 255, 255, .45); }
+:root[data-style="aero"] .side :is(.nav, .sect, .who, .brandmark b) { color: #fff; text-shadow: 0 0 6px rgba(0, 0, 0, .8), 0 1px 2px rgba(0, 0, 0, .9); }
+:root[data-style="aero"] .side .nav svg { color: #fff !important; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .8)); }
+:root[data-style="aero"] .nav { border: 1px solid transparent; border-radius: 3px; }
+:root[data-style="aero"] .nav:hover { background: rgba(255, 255, 255, .22); border-color: rgba(255, 255, 255, .5); }
+:root[data-style="aero"] .nav.active { background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .25)); border-color: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); font-weight: 600; }
+:root[data-style="aero"] .topbar { background: var(--glass-sheen), color-mix(in srgb, var(--accent2) 28%, transparent); backdrop-filter: blur(14px) saturate(1.5); border-bottom: 1px solid rgba(0, 0, 0, .4); }
+:root[data-style="aero"] .topbar h1 { color: #000; font-size: 15px; font-weight: 400; text-shadow: var(--aero-glow), 0 0 14px #fff; }
+:root[data-style="aero"] .sesstrip { background: color-mix(in srgb, var(--accent2) 25%, transparent); backdrop-filter: blur(10px); }
+:root[data-style="aero"] .stab { border-bottom: 0; border-radius: 4px 4px 0 0; }
+:root[data-style="aero"] ::-webkit-scrollbar { width: 17px; height: 17px; }
+:root[data-style="aero"] ::-webkit-scrollbar-track { background: linear-gradient(90deg, #e3e3e3, #f6f6f6); }
+:root[data-style="aero"] ::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #f3f3f3, #e1e1e1 50%, #d3d3d3 51%, #e6e6e6); border: 1px solid #959595; border-radius: 3px; }
+:root[data-style="aero"] ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #e3f4fc, #c4e7f9 50%, #a6d9f4 51%, #c0e4f7); border-color: #3c7fb1; }
+
 /* ---------- theme picker: hint at a theme's window style ---------- */
 .tprev:not([data-style="modern"]) .pc { border: 0; border-radius: 0; padding-top: 0; box-shadow: inset -1px -1px rgba(0, 0, 0, .55), inset 1px 1px rgba(255, 255, 255, .85); }
 .tprev:not([data-style="modern"]) .pc::before { content: ""; display: block; height: 7px; margin: 0 -7px 3px; background: linear-gradient(90deg, var(--p-accent), var(--p-accent2)); }
@@ -177,3 +230,5 @@
 .tprev[data-style="aqua"] .pc { border-radius: 4px; box-shadow: 0 2px 4px rgba(0, 0, 0, .3); }
 .tprev[data-style="aqua"] .pc::before { background: radial-gradient(circle 2px at 4px 50%, #e0443a 98%, transparent), radial-gradient(circle 2px at 10px 50%, #e6a724 98%, transparent), radial-gradient(circle 2px at 16px 50%, #3ea93a 98%, transparent), linear-gradient(#f4f4f4, #d4d4d4); border-radius: 4px 4px 0 0; }
 .tprev[data-style="aqua"] .pb { border-radius: 99px; }
+.tprev[data-style="aero"] .pc { border-radius: 3px; box-shadow: 0 0 0 2px rgba(140, 200, 255, .6), 0 2px 5px rgba(0, 0, 0, .35); }
+.tprev[data-style="aero"] .pc::before { background: linear-gradient(180deg, rgba(255, 255, 255, .7), rgba(150, 205, 255, .7)); }

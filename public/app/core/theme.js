@@ -13,6 +13,7 @@ export const FONT_STACK = {
   serif: `ui-serif, "New York", "Iowan Old Style", Charter, Georgia, "Songti SC", "Hiragino Mincho ProN", serif`,
   mono: `"Google Sans Code", ui-monospace, "SF Mono", Menlo, Consolas, ${CJK}, monospace`,
   classic: `Tahoma, "MS Sans Serif", "Segoe UI", Verdana, Geneva, ${CJK}, sans-serif`,
+  segoe: `"Segoe UI", "Segoe UI Variable", Tahoma, "Helvetica Neue", Arial, ${CJK}, sans-serif`,
   grande: `"Lucida Grande", "Helvetica Neue", Helvetica, Arial, ${CJK}, sans-serif`,
   chicago: `Charcoal, Chicago, Geneva, "Lucida Grande", Tahoma, ${CJK}, sans-serif`,
 };
@@ -50,6 +51,7 @@ export function backdropCss(kind, c) {
       .map(([x, y, col, o, r]) => `radial-gradient(${r}px ${r}px at ${x}px ${y}px, ${alpha(col, o)}, transparent) 0 0 / 240px 240px`).join(', ')
       + `, radial-gradient(900px 600px at 100% 0%, ${alpha(b, 0.1)}, transparent 60%)`;
     case 'bliss': return 'radial-gradient(130% 55% at 28% 100%, #78b843 0 46%, #4f8f2a 47% 60%, transparent 61%), radial-gradient(80% 40% at 90% 100%, #6aa83a 0 50%, transparent 51%), radial-gradient(40% 12% at 30% 22%, rgba(255,255,255,.65), transparent 70%), linear-gradient(180deg, #2f6fd6 0%, #7fb2ee 55%, #bcd9f6 75%)';
+    case 'harmony': return 'radial-gradient(70% 45% at 52% 58%, rgba(140, 215, 255, .75), transparent 70%), radial-gradient(120% 60% at 50% 120%, transparent 58%, rgba(170, 230, 255, .35) 60%, transparent 63%), radial-gradient(110% 55% at 40% 115%, transparent 60%, rgba(120, 200, 255, .3) 62%, transparent 66%), linear-gradient(165deg, #0a2f63 0%, #1663bb 48%, #0b3470 100%)';
     case 'pinstripe': return `repeating-linear-gradient(180deg, ${alpha('#ffffff', 0.55)} 0 2px, transparent 2px 4px)`;
     case 'crt': return 'radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.45) 100%)';
     default: return 'none';

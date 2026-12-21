@@ -30,6 +30,7 @@ export const PRESETS = [
   P('luna', 'light', { bg: '#3a6ea5', panel: '#ece9d8', panel2: '#f4f3ee', line: '#aca899', ink: '#000000', ink2: '#222222', muted: '#555555', accent: '#0054e3', accent2: '#2b8ef7', accentInk: '#ffffff', danger: '#c0262d', warn: '#8a5a00' }, { style: 'winxp', font: 'classic', round: 0.5, backdrop: 'bliss' }),
   P('platinum', 'light', { bg: '#66669a', panel: '#dddddd', panel2: '#eeeeee', line: '#888888', line2: '#555555', ink: '#000000', ink2: '#222222', muted: '#4a4a4a', accent: '#ccccff', accent2: '#8888cc', accentInk: '#000000', danger: '#b00000', warn: '#7a5200' }, { style: 'platinum', font: 'chicago', round: 0.4 }),
   P('aqua', 'light', { bg: '#dcdcdc', panel: '#ececec', panel2: '#f6f6f6', line: '#a5a5a5', line2: '#7d7d7d', ink: '#000000', ink2: '#222222', muted: '#4f4f4f', accent: '#2f80e0', accent2: '#7cbcff', accentInk: '#ffffff', danger: '#c4271f', warn: '#8a5a00' }, { style: 'aqua', font: 'grande', round: 1, backdrop: 'pinstripe' }),
+  P('aero7', 'light', { bg: '#1b5fae', panel: '#ffffff', panel2: '#f3f7fb', line: '#a9b8cc', line2: '#7a8ca5', ink: '#000000', ink2: '#1e1e1e', muted: '#4c5a6c', accent: '#2f7fd8', accent2: '#79c2ff', accentInk: '#ffffff', danger: '#c42b1c', warn: '#8a5a00' }, { style: 'aero', font: 'segoe', round: 0.6, backdrop: 'harmony' }),
   P('newsprint', 'light', { bg: '#f4f4f2', panel: '#ffffff', line: '#d8d8d4', ink: '#111111', muted: '#5e5e5a', accent: '#111111', accent2: '#8a1c1c' }, { font: 'serif', round: 0 }),
 ];
 export const presetById = (id) => PRESETS.find((p) => p.id === id) || null;

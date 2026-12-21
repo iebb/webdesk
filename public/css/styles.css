@@ -139,10 +139,17 @@
 :root[data-style="aqua"] :is(.rcard, .fcard):hover { border-color: var(--accent); }
 /* gel buttons: clear by default, blue for the main action */
 :root[data-style="aqua"] :is(.btn, .seg button, .tcard .tacts button, .settabs .btn, .stab) { border: 1px solid var(--line2); border-radius: 999px; background: var(--gel-plain); color: var(--ink); box-shadow: inset 0 1px rgba(255, 255, 255, .9), 0 1px 2px rgba(0, 0, 0, .2); font-weight: 400; filter: none; text-shadow: none; }
-:root[data-style="aqua"] .seg { border-radius: 999px; }
-:root[data-style="aqua"] .seg button { border: 0; border-radius: 0; box-shadow: none; }
 :root[data-style="aqua"] :is(.btn.primary, .btn.on, .seg button.on, .settabs .btn.on, .stab.active) { background: var(--gel); border-color: color-mix(in srgb, var(--accent) 60%, #000); color: var(--accent-ink); text-shadow: 0 1px 1px rgba(0, 0, 0, .3); box-shadow: inset 0 1px rgba(255, 255, 255, .6), 0 1px 3px color-mix(in srgb, var(--accent) 50%, transparent); }
 :root[data-style="aqua"] .btn:active { filter: brightness(.92); }
+/* Joined groups are one capsule: only the outer ends are round, segments are split by a thin line. */
+:root[data-style="aqua"] .seg { border: 1px solid var(--line2); border-radius: 999px; background: var(--gel-plain); box-shadow: inset 0 1px rgba(255, 255, 255, .9), 0 1px 2px rgba(0, 0, 0, .2); overflow: hidden; }
+:root[data-style="aqua"] .seg.seg > button { border: 0; border-radius: 0; margin: 0; background: transparent; box-shadow: none; }
+:root[data-style="aqua"] .seg.seg > button + button { border-left: 1px solid var(--line2); }
+:root[data-style="aqua"] .seg.seg > button.on { background: var(--gel); color: var(--accent-ink); box-shadow: inset 0 1px rgba(255, 255, 255, .5); }
+:root[data-style="aqua"] :is(.acts, .settabs, .filters, .fb-tools, dialog .buttons) > .btn:not(:only-child) { border-radius: 0; box-shadow: inset 0 1px rgba(255, 255, 255, .9); }
+:root[data-style="aqua"] :is(.acts, .settabs, .filters, .fb-tools, dialog .buttons) > .btn:not(:only-child):first-child { border-radius: 999px 0 0 999px; }
+:root[data-style="aqua"] :is(.acts, .settabs, .filters, .fb-tools, dialog .buttons) > .btn:not(:only-child):last-child { border-radius: 0 999px 999px 0; }
+:root[data-style="aqua"] .settabs { background: none; border: 0; box-shadow: none; }
 :root[data-style="aqua"] .btn.ghost { border-color: transparent; background: transparent; box-shadow: none; }
 :root[data-style="aqua"] .btn svg { color: currentColor !important; }
 :root[data-style="aqua"] :is(input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea) { background: var(--field); color: var(--ink); border: 1px solid var(--line2); border-radius: 4px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .25); }

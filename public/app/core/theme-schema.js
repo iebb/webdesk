@@ -12,9 +12,9 @@
 export const REQUIRED = ['bg', 'panel', 'line', 'ink', 'muted', 'accent'];
 export const OPTIONAL = ['bg2', 'panel2', 'line2', 'ink2', 'accent2', 'accentInk', 'danger', 'warn'];
 export const COLOR_KEYS = [...REQUIRED, ...OPTIONAL];
-export const FONTS = ['sans', 'system', 'rounded', 'serif', 'mono', 'classic', 'chicago'];
-export const BACKDROPS = ['none', 'glow', 'aurora', 'grid', 'dots', 'sunset', 'neon', 'stars', 'crt', 'bliss'];
-export const STYLES = ['modern', 'win98', 'winxp', 'platinum'];
+export const FONTS = ['sans', 'system', 'rounded', 'serif', 'mono', 'classic', 'chicago', 'grande'];
+export const BACKDROPS = ['none', 'glow', 'aurora', 'grid', 'dots', 'sunset', 'neon', 'stars', 'crt', 'bliss', 'pinstripe'];
+export const STYLES = ['modern', 'win98', 'winxp', 'platinum', 'aqua'];
 export const MAX_CSS = 16 << 10;
 export const MOTIONS = ['auto', 'full', 'reduced'];
 export const MAX_THEMES = 24;

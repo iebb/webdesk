@@ -39,7 +39,7 @@ webdesk 是一个自托管的网关，通往你使用的每一台机器。在任
 | 类型 | 连接到 | 提供的功能 |
 |---|---|---|
 | **远程桌面** | UU 远程、RustDesk、RDP、VNC | 桌面。UU 和 RustDesk 还有终端，UU 支持文件传输。 |
-| **服务器** | 任意 SSH 主机 | 终端、SFTP 文件、带 git 的代码编辑器、tmux 中的编程智能体 |
+| **服务器** | 任意 SSH 主机 | 终端、SFTP 文件、带 git 的代码编辑器、实时监控、tmux 中的编程智能体。支持跳板机。 |
 | **数据库** | MySQL、MariaDB、PostgreSQL、MongoDB、Redis、SQLite | 查询控制台、结构浏览、CSV 和 JSON 导出。默认只读，除非你允许修改。 |
 | **网络** | Tailscale | 查看设备及其状态，一键添加。 |
 | **浏览器** | 无头 Chromium，或任意 DevTools 端点 | 你和智能体共用的实时浏览器 |
@@ -51,6 +51,10 @@ webdesk 是一个自托管的网关，通往你使用的每一台机器。在任
 <tr>
 <td width="50%"><img src="images/terminal.webp" alt="配色随主题变化的终端"><br><sub>配色随主题变化的终端</sub></td>
 <td width="50%"><img src="images/editor.webp" alt="通过 SSH 编辑文件并提交"><br><sub>通过 SSH 编辑文件并提交</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="images/monitor.webp" alt="实时查看服务器状态，服务器上无需安装任何东西"><br><sub>实时查看服务器状态，服务器上无需安装任何东西</sub></td>
+<td width="50%"><img src="images/snippets.webp" alt="保存常用命令，错误用颜色标出"><br><sub>保存常用命令，错误用颜色标出</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="images/database.webp" alt="查询数据库，默认只读"><br><sub>查询数据库，默认只读</sub></td>

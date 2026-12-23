@@ -11,6 +11,7 @@
     "start": "node server/index.js",
     "lint": "eslint .",
     "test": "node --test \"server/**/*.test.js\" \"plugins/**/*.test.js\" \"public/**/*.test.js\"",
+    "test:browser": "node dev/browser-test.mjs",
     "check": "npm run lint && npm test"
   },
   "engines": {

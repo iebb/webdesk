@@ -13,6 +13,18 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:browser
+        env: { OUT: failed }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: failed-screens, path: failed, if-no-files-found: ignore }
   image:
     needs: test
     if: github.event_name == 'push'

@@ -39,7 +39,7 @@ webdesk es una puerta de acceso autoalojada a los equipos que usas. Inicia sesi�
 | Tipo | Conexión | Qué ofrece |
 |---|---|---|
 | **Escritorios remotos** | UU Remote (网易UU远程), RustDesk, RDP, VNC | Escritorio. UU y RustDesk también tienen terminal; UU, transferencia de archivos. |
-| **Servidores** | Cualquier host SSH | Terminal, archivos SFTP, editor de código con git, agentes de programación en tmux |
+| **Servidores** | Cualquier host SSH | Terminal, archivos SFTP, editor de código con git, monitor en vivo, agentes de programación en tmux. También con hosts de salto. |
 | **Bases de datos** | MySQL, MariaDB, PostgreSQL, MongoDB, Redis, SQLite | Consola de consultas, explorador de esquemas, exportación a CSV y JSON. Solo lectura salvo que permitas cambios. |
 | **Redes** | Tailscale | Tus dispositivos y su estado. Agrega cualquiera con un clic. |
 | **Navegadores** | Chromium sin interfaz o cualquier endpoint de DevTools | Un navegador en vivo que compartes con tus agentes |
@@ -51,6 +51,10 @@ webdesk es una puerta de acceso autoalojada a los equipos que usas. Inicia sesi�
 <tr>
 <td width="50%"><img src="images/terminal.webp" alt="Terminales que siguen tu tema"><br><sub>Terminales que siguen tu tema</sub></td>
 <td width="50%"><img src="images/editor.webp" alt="Edita archivos y haz commits por SSH"><br><sub>Edita archivos y haz commits por SSH</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="images/monitor.webp" alt="Mira cómo va un servidor sin instalar nada en él"><br><sub>Mira cómo va un servidor sin instalar nada en él</sub></td>
+<td width="50%"><img src="images/snippets.webp" alt="Guarda los comandos que más usas y detecta errores por su color"><br><sub>Guarda los comandos que más usas y detecta errores por su color</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="images/database.webp" alt="Consulta bases de datos, solo lectura por defecto"><br><sub>Consulta bases de datos, solo lectura por defecto</sub></td>

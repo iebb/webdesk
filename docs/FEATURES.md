@@ -15,6 +15,14 @@ The [README](../README.md) has the short version. For setup, see [DEPLOYMENT.md]
   - An **SFTP file browser**.
   - Host keys pinned on first use.
   - Optional per-session password and 2FA prompts.
+  - **Jump hosts:** connect through another of your SSH connections (up to four in a row). Terminal, files, editor,
+    monitor and agents all use it. People you share a connection with go through it too, but can't see or change its settings.
+  - A **live monitor** with CPU, memory, load, network, disks and processes. It reads what the system already reports,
+    so nothing is installed on the host. For Linux and macOS; other systems show what they can.
+- **In every terminal:**
+  - **Snippets:** save the commands you use often to your account, then put one at the prompt or run it. They are
+    encrypted on the server. On a shared computer you can use them but not change them.
+  - Errors, warnings, addresses and paths in plain output get a color. Turn it off under **Settings → Appearance**.
 - **Code editor + git:** a CodeMirror editor for files on any SSH host, with:
   - a file tree, tabs, save-conflict detection and quick open;
   - a Git panel: status, diffs, stage, commit, branches, pull/push/fetch and clone.

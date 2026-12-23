@@ -29,7 +29,7 @@ plugins/<id>/       everything specific to one protocol or service
 docs/               this guide, PLUGINS.md, translated READMEs
 docker/, Dockerfile the image
 deploy/             production compose file, web updater, TURN relay, nightly backups
-dev/                local test targets (guacd, SSH, RustDesk)
+dev/                browser tests, README screenshots, and local test targets (guacd, SSH, RustDesk)
 ```
 
 ## Rules
@@ -73,3 +73,5 @@ route('PUT', '/things/:id', async ({ user, params, body }) => {
 ## Checks
 
 `npm run check` runs the linter and all tests; CI runs the same before building an image. Unit tests sit next to the code. `server/tests/modules.test.js` checks every import, since no bundler does.
+
+`npm run test:browser` walks through the real app in headless Chrome, with made-up data and a stand-in SSH host (`dev/demo/`). CI runs it as a separate job. Set `OUT` to a folder to get a screenshot of each failed step.

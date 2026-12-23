@@ -2,6 +2,18 @@
 
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org): a new major version can need changes on your side, and says so here.
 
+## Unreleased
+
+### Added
+- Jump hosts: an SSH connection can go through another one. Importing an SSH config keeps `ProxyJump` when the jump host is in the same file.
+- A live monitor for SSH hosts: CPU, memory, load, network, disks and processes, with nothing to install.
+- Snippets: save commands to your account and use them in any terminal.
+- Colors for errors, warnings, addresses and paths in plain terminal output. Turn them off under Settings → Appearance.
+- The host's name is shown when you are asked to trust its key.
+
+### Changed
+- For SQLite, you pick the SSH connection from a list instead of typing its name.
+
 ## 1.0.0 (2026-12-24)
 
 The first release.

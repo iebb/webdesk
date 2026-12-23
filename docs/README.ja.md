@@ -39,7 +39,7 @@ webdesk は、普段使うマシンへの入口になるセルフホスト型の
 | 種類 | 接続先 | できること |
 |---|---|---|
 | **リモートデスクトップ** | UU Remote（网易UU远程）、RustDesk、RDP、VNC | デスクトップ操作。UU と RustDesk はターミナルも、UU はファイル転送も使えます。 |
-| **サーバー** | 任意の SSH ホスト | ターミナル、SFTP、git 対応のコードエディター、tmux で動くコーディングエージェント |
+| **サーバー** | 任意の SSH ホスト | ターミナル、SFTP、git 対応のコードエディター、ライブモニター、tmux で動くコーディングエージェント。踏み台サーバーにも対応。 |
 | **データベース** | MySQL、MariaDB、PostgreSQL、MongoDB、Redis、SQLite | クエリコンソール、スキーマ表示、CSV と JSON の書き出し。変更を許可しない限り読み取り専用です。 |
 | **ネットワーク** | Tailscale | デバイスと状態の一覧。クリックで追加できます。 |
 | **ブラウザー** | ヘッドレス Chromium、または任意の DevTools エンドポイント | 自分とエージェントが一緒に使えるブラウザー |
@@ -51,6 +51,10 @@ webdesk は、普段使うマシンへの入口になるセルフホスト型の
 <tr>
 <td width="50%"><img src="images/terminal.webp" alt="テーマに合わせて配色が変わるターミナル"><br><sub>テーマに合わせて配色が変わるターミナル</sub></td>
 <td width="50%"><img src="images/editor.webp" alt="SSH 越しにファイルを編集してコミット"><br><sub>SSH 越しにファイルを編集してコミット</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="images/monitor.webp" alt="サーバーの状態をその場で確認（サーバーへのインストールは不要）"><br><sub>サーバーの状態をその場で確認（サーバーへのインストールは不要）</sub></td>
+<td width="50%"><img src="images/snippets.webp" alt="よく使うコマンドを保存、エラーは色で判別"><br><sub>よく使うコマンドを保存、エラーは色で判別</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="images/database.webp" alt="データベースの照会（既定は読み取り専用）"><br><sub>データベースの照会（既定は読み取り専用）</sub></td>

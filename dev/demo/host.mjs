@@ -1,10 +1,12 @@
 // A stand-in SSH host for the demo: a real shell, SFTP and git, in a throwaway home folder.
 // It accepts any password and runs commands as you, so it only listens on 127.0.0.1. For screenshots only.
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import ssh2 from 'ssh2';
+import { fakeMonitor } from './fake-monitor.mjs';
 
 const { STATUS_CODE: S } = ssh2.utils.sftp;
 
@@ -17,6 +19,8 @@ export async function startHost({ home, port, label }) {
   const server = new ssh2.Server({ hostKeys: [privateKey] }, (client) => {
     client.on('error', () => {});
     client.on('authentication', (ctx) => (ctx.method === 'password' ? ctx.accept() : ctx.reject(['password'])));
+    // As a jump host, every address leads back here.
+    client.on('tcpip', (accept, reject) => { const s = net.connect(port, '127.0.0.1', () => { const c = accept(); c.on('error', () => {}); s.pipe(c).pipe(s); }).on('error', () => reject?.()); });
     client.on('session', (accept) => {
       const session = accept(); let pty = { rows: 24, cols: 80 };
       const run = (stream, cmd, args) => {
@@ -29,7 +33,7 @@ export async function startHost({ home, port, label }) {
       session.on('pty', (ok, no, info) => { pty = info; ok?.(); });
       session.on('window-change', (ok) => ok?.());
       session.on('shell', (ok) => run(ok(), 'python3', ['-c', 'import pty,sys; pty.spawn(sys.argv[1:])', 'sh', '-c', `stty rows ${pty.rows} cols ${pty.cols}; exec bash --noprofile --rcfile "${rc}" -i`]));
-      session.on('exec', (ok, no, info) => run(ok(), 'sh', ['-c', info.command]));
+      session.on('exec', (ok, no, info) => (process.env.DEMO_MONITOR && info.command.includes('webdesk-monitor') ? fakeMonitor(ok()) : run(ok(), 'sh', ['-c', info.command])));
       session.on('sftp', (ok) => serveSftp(ok(), home));
     });
   });
@@ -53,5 +57,13 @@ function serveSftp(sftp, home) {
   sftp.on('OPEN', (id, p, flags) => safe(id, () => sftp.handle(id, open({ fd: fs.openSync(p, ssh2.utils.sftp.flagsToString(flags) || 'r') }))));
   sftp.on('FSTAT', (id, h) => safe(id, () => sftp.attrs(id, attrs(fs.fstatSync(get(h).fd)))));
   sftp.on('READ', (id, h, off, len) => safe(id, () => { const b = Buffer.alloc(len), n = fs.readSync(get(h).fd, b, 0, len, off); if (n) sftp.data(id, b.subarray(0, n)); else sftp.status(id, S.EOF); }));
+  const done = (id, fn) => safe(id, () => { fn(); sftp.status(id, S.OK); });
+  sftp.on('WRITE', (id, h, off, buf) => done(id, () => fs.writeSync(get(h).fd, buf, 0, buf.length, off)));
+  sftp.on('SETSTAT', (id, p, a) => done(id, () => a.mode != null && fs.chmodSync(p, a.mode & 0o777)));
+  sftp.on('FSETSTAT', (id, h, a) => done(id, () => a.mode != null && fs.fchmodSync(get(h).fd, a.mode & 0o777)));
+  sftp.on('RENAME', (id, a, b) => done(id, () => fs.renameSync(a, b)));
+  sftp.on('REMOVE', (id, p) => done(id, () => fs.unlinkSync(p)));
+  sftp.on('MKDIR', (id, p) => done(id, () => fs.mkdirSync(p)));
+  sftp.on('RMDIR', (id, p) => done(id, () => fs.rmdirSync(p)));
   sftp.on('CLOSE', (id, h) => { const v = get(h); if (v?.fd) fs.closeSync(v.fd); handles.delete(h.readUInt32BE(0)); sftp.status(id, S.OK); });
 }

@@ -164,6 +164,9 @@ calls to a SIEM.
 
 ### Using other connections
 
+A field of type `connection` (`{ key, label, type: 'connection', kind: 'ssh', need: 'manage' }`) lets the user pick one of
+their other connections; its id is stored. `need` is `manage` or `owner`. Check it again in `validate`.
+
 `webdesk.connection(user, ref, { kind, need })` gives a plugin `{ ctx, adapter }` for another connection the user can
 reach (`need`: `use`, `manage` or `owner`). The SSH adapter offers `runCommand(ctx, command, { stdin, timeoutS })`.
 The Databases plugin uses this to open SQLite files on an SSH host with the owner's own SSH connection.
@@ -194,7 +197,7 @@ webdesk.protocol({
   fields: [                             // the add/edit form. secret: true → encrypted at rest, never sent to browsers
     { key: 'host', label: 'Host', type: 'text', required: true },
     { key: 'password', label: 'Password', type: 'password', secret: true },
-  ],                                    // types: text | password | number | textarea | checkbox
+  ],                                    // types: text | password | number | textarea | checkbox | select | connection
 
   async listDevices(ctx) { return [{ id: 'a', name: 'Box A', online: true, platform: 'Linux', actions: ['desktop'] }]; },
   async viewerConfig(ctx, deviceId, req, action) { return { /* non-secret data for the viewer */ }; },
@@ -245,6 +248,7 @@ export async function mount(container, { upstream, device, viewerConfig, wsUrl, 
     ctrlAltDel() {},       // optional: shows the Ctrl+Alt+Del button
     stats: async () => ({ rttMs, fps, bytes, width, height, route }),  // optional: live readout in the toolbar
     typeText(text) {},     // optional: phone soft keyboard support (or expose keyTarget: element)
+    tools: [],             // optional: extra buttons in the session bar: { id, icon, label, run }. Pass on a terminal's own (term.tools)
   };
 }
 ```

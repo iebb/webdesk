@@ -1,0 +1,24 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "What you did, what you expected, and what happened instead. Remove host names, addresses and tokens." }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version, description: "Shown at the bottom of Settings" }
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [UU Remote, RustDesk, RDP or VNC, SSH or files or editor, Databases, Agents or assistant, Sign-in, Install or update, Something else]
+    validations: { required: true }
+  - type: input
+    id: browser
+    attributes: { label: Browser and device }
+  - type: textarea
+    id: logs
+    attributes: { label: Logs, description: "From `docker logs webdesk` or the browser console, if any", render: text }

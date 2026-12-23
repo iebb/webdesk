@@ -1,0 +1,28 @@
+# Changelog
+
+Notable changes, newest first. No version has been released yet: `main` and the `latest` image are the current version.
+
+## Unreleased
+
+### Added
+- UU Remote, RustDesk, RDP, VNC and SSH in one list, with SFTP, a code editor with git, and folders and memos.
+- MySQL, PostgreSQL, MongoDB, Redis and SQLite query consoles.
+- Tailscale, Cloudflare, notification, headless browser and agent workspace plugins.
+- An assistant, and an MCP server with scoped tokens, for AI agents.
+- Activity: recorded agent runs, terminals and, optionally, desktops.
+- Passkey, Google, phone QR and password sign-in; shared-computer mode; users and sharing.
+- Direct or via-server connections, with an optional relay.
+- More than 20 themes, window styles, a theme editor and custom CSS.
+- Encrypted nightly backups, and updates from the web that wait for passing tests.
+- Version, documentation and support links under Settings.
+
+### Changed
+- Connections that are a single machine are listed under the name you gave them, with the address below.
+- Node.js 22 or later is required.
+
+### Fixed
+- About 1 in 256 generated SSH keys could not be used.
+- A running agent run never finished loading on the Activity page.
+- Agent runs that named a connection, instead of using its ID, were not linked to it.
+- Choosing a theme right after moving a slider could restore the old theme.
+- Headings were hard to read in the retro themes.

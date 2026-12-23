@@ -1,0 +1,25 @@
+# Security
+
+## Report a vulnerability
+
+Please report it privately through [GitHub's security advisories](https://github.com/iebb/webdesk/security/advisories/new), not in a public issue. Include the version (shown under **Settings**), the steps to reproduce it, and what an attacker could do.
+
+Fixes go into the latest version. Older versions don't get separate patches.
+
+## How webdesk protects you
+
+- **Sign-in:** passkeys, Google (linked accounts only), or a password with an authenticator code. Failed attempts are limited per address. Changing sign-in methods, creating agent tokens and updating need a recent sign-in.
+- **Shared computers:** clipboard and file transfer are off, sessions end after 15 idle minutes, and signing out clears the site's data from the browser.
+- **Stored secrets:** passwords, keys and tokens are encrypted with AES-256-GCM and never sent to a browser. SSH host keys are pinned on first use.
+- **Requests:** a strict Content-Security-Policy, a CSRF token and an `Origin` check on every change, and a cookie and `Origin` check on every WebSocket.
+- **Agents:** tokens are stored as hashes, expire, and only reach the connections and permissions you choose. Calls are limited in rate and logged.
+- **Isolation:** agent workspaces and browsers run as separate unprivileged users that can't read webdesk's data. RDP and VNC decoding runs as its own user too.
+- **Updates:** the web app can only ask for a version. A small service on the host installs it, and only if its tests passed.
+
+## What you need to know
+
+- webdesk can reach every machine you add to it. Treat its server and its admin accounts as you would a password manager.
+- Anyone with both the data volume and the master key can read the stored secrets.
+- Plugins run with full access to webdesk. Install only code you trust.
+- With the optional relay, signed-in users can send UDP to the relay server's own public address.
+- webdesk has not had an independent security audit.

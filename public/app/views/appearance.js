@@ -16,6 +16,31 @@ export async function savePrefs(patch) {
   applyLook(state.prefs);
 }
 
+// Changes to the look are saved one at a time, each merged into the newest saved look. A slider's delayed
+// save therefore can't bring back a theme you have since replaced.
+let waiting = {}, saveTimer = null, saving = Promise.resolve();
+export const previewLook = () => applyLook(state.prefs, { look: { ...lookOf(), ...waiting } });
+/** Save what is waiting now. Resolves once every earlier change is saved too. */
+export function flushLook() {
+  clearTimeout(saveTimer);
+  const run = saving.then(async () => {
+    if (!Object.keys(waiting).length) return;
+    const patch = waiting; waiting = {};
+    await savePrefs({ look: { ...lookOf(), ...patch } });
+    if (Object.keys(waiting).length) previewLook(); // changed again meanwhile
+  });
+  saving = run.catch(() => {});
+  return run;
+}
+/** Change part of the look; with a delay, wait that long for more changes first. */
+export function saveLook(patch, delay = 0) {
+  Object.assign(waiting, patch);
+  if (!delay) return flushLook();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => flushLook().catch((e) => toast(e.message, true)), delay);
+  return Promise.resolve();
+}
+
 /** A small picture of the app drawn in a theme's colors. */
 export function themePreview(theme) {
   const { vars, colors: c } = resolve(theme, cleanLook({}));
@@ -30,8 +55,7 @@ export function themePreview(theme) {
 export function appearanceTab(body, rerender) {
   const look = lookOf();
   const setLook = async (patch) => {
-    const next = { ...lookOf(), ...patch };
-    try { await savePrefs({ look: next }); } catch (e) { toast(e.message, true); }
+    try { await saveLook(patch); } catch (e) { toast(e.message, true); }
     rerender();
   };
 
@@ -75,12 +99,10 @@ export function appearanceTab(body, rerender) {
 
   // ---- fine-tuning: live while you move a control, saved shortly after ----
   const tune = { ...look };
-  let timer = null;
   const change = (patch, now = false) => {
     Object.assign(tune, patch);
-    applyLook(state.prefs, { look: tune });
-    clearTimeout(timer);
-    timer = setTimeout(() => savePrefs({ look: tune }).catch((e) => toast(e.message, true)), now ? 0 : 400);
+    saveLook(patch, now ? 1 : 400);
+    previewLook();
   };
   const select = (label, value, options, onchange) => h('label', { class: 'field' }, label,
     h('select', { onchange: (e) => onchange(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l))));

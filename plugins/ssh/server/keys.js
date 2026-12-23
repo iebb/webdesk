@@ -37,8 +37,15 @@ export function inspectKey(pem, passphrase) {
 }
 
 /** Make a fresh Ed25519 key pair on the server. The private key never leaves the gateway. */
-export function generateKey(comment = 'webdesk') {
-  const kp = utils.generateKeyPairSync('ed25519', { comment: String(comment).replace(/[^\w@.-]/g, '').slice(0, 60) || 'webdesk' });
-  const info = inspectKey(kp.private);
-  return { privateKey: kp.private, publicKey: kp.public.trim(), info };
+export function generateKey(comment = 'webdesk', make = utils.generateKeyPairSync) {
+  const opts = { comment: String(comment).replace(/[^\w@.-]/g, '').slice(0, 60) || 'webdesk' };
+  // ssh2 writes about 1 Ed25519 key in 256 a byte short, and nothing can read those: check, and make another.
+  for (let tries = 1; ; tries++) {
+    const kp = make('ed25519', opts);
+    try {
+      const info = inspectKey(kp.private), key = utils.parseKey(kp.private), probe = Buffer.from('webdesk');
+      if (key.verify(probe, key.sign(probe)) !== true) throw new Error('The new key does not work.');
+      return { privateKey: kp.private, publicKey: kp.public.trim(), info };
+    } catch (e) { if (tries >= 20) throw e; }
+  }
 }

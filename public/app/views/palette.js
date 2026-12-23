@@ -15,8 +15,8 @@ import { SET_TABS, openSettings, switchToShared } from './settings.js';
 import { logout } from '../core/signout.js';
 import { generateKeyDialog } from './ssh-keys.js';
 import { activeSession, state } from '../core/state.js';
-import { lookOf, themeList, themeName } from '../core/theme.js';
-import { savePrefs } from './appearance.js';
+import { themeList, themeName } from '../core/theme.js';
+import { saveLook } from './appearance.js';
 import { toast } from '../core/ui.js';
 
 // One search box for everything: resources and each of their actions, open sessions, folders, pages,
@@ -59,7 +59,7 @@ function paletteItems() {
   cmd('refresh', 'refresh', t('pal.refresh'), () => loadUpstreams(), 'reload');
   if (state.assistant?.enabled) cmd('chat', 'agent', chat.open ? t('pal.chatClose') : t('pal.chatOpen'), () => toggleChat(), 'claude ai');
   if (!state.me.publicMode) cmd('keys', 'key', t('keys.generate') + ' · ' + t('set.keys'), () => { openSettings('keys'); setTimeout(generateKeyDialog, 50); }, 'ssh ed25519');
-  for (const th of themeList()) cmd('theme:' + th.id, 'palette', t('pal.theme', { name: themeName(th) }), () => savePrefs({ look: { ...lookOf(), mode: 'fixed', theme: th.id } }), 'theme appearance dark light color');
+  for (const th of themeList()) cmd('theme:' + th.id, 'palette', t('pal.theme', { name: themeName(th) }), () => saveLook({ mode: 'fixed', theme: th.id }), 'theme appearance dark light color');
   cmd('themes', 'palette', t('look.themes') + ' · ' + t('nav.settings'), () => openSettings('appearance'), 'theme appearance customize colors');
   if (!state.me.publicMode) cmd('shared', 'users', t('pc.switch'), switchToShared, 'public computer');
   cmd('signout', 'logout', t('me.signOut'), () => logout(false), 'logout');

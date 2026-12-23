@@ -9,7 +9,7 @@ import {
 } from '../core/theme-schema.js';
 import { applyLook, activeTheme, lookOf, resolve, restoreLook, themeName } from '../core/theme.js';
 import { copy, dialog, toast } from '../core/ui.js';
-import { savePrefs } from './appearance.js';
+import { flushLook, savePrefs } from './appearance.js';
 
 const GROUPS = [['surfaces', ['bg', 'bg2', 'panel', 'panel2', 'line', 'line2']], ['text', ['ink', 'ink2', 'muted']], ['accents', ['accent', 'accent2', 'accentInk']], ['status', ['danger', 'warn']]];
 export const newId = () => 'my-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
@@ -17,6 +17,7 @@ const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 
 /** Save a theme into the user's list (and, when `select`, make it the one in use). */
 async function store(theme, { select = false } = {}) {
+  await flushLook(); // a fine-tuning change may still be waiting
   const mine = state.prefs?.themes || [];
   const exists = mine.some((x) => x.id === theme.id);
   if (!exists && mine.length >= MAX_THEMES) throw new Error(t('look.limit', { n: MAX_THEMES }));

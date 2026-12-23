@@ -242,6 +242,8 @@ Then add two mounts to the `webdesk` service and use a locally built image (`bui
 ```
 
 - The updater only deploys commits that are on that branch of that repository. A request names `latest` or a commit id, and nothing else.
+- It only installs a commit whose tests passed on GitHub (the `test` check), and waits up to 15 minutes for them to finish. For a repository without that check, set `CI_CHECK=` in `/opt/webdesk/updater.conf`.
+- After changing `update.sh`, run `install.sh` again: the updater doesn't update itself.
 - It checks for new commits every 6 hours.
 - An update needs an admin who signed in within the last 10 minutes.
 

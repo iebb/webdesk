@@ -4,10 +4,16 @@
 #   update.sh apply    handle inbox/request.json: build the requested commit, restart, health-check,
 #                      roll back to the previous image if the new one does not come up healthy.
 # The container can only write inbox/ (one small JSON file); results go to outbox/, which the
-# container mounts read-only. Only commits from REPO_URL can ever be deployed.
+# container mounts read-only. Only commits from REPO_URL can ever be deployed, and only once their tests
+# have passed on GitHub. Optional settings in updater.conf:
+#   CI_CHECK=test      name of the check that must pass (default: test); CI_CHECK= turns this off
+#   CI_API=https://…   API address of the repository (default: worked out from a github.com REPO_URL)
 set -eu
 DIR="${WEBDESK_DIR:-/opt/webdesk}"
 . "$DIR/updater.conf"                      # REPO_URL, BRANCH
+CI_CHECK="${CI_CHECK-test}"
+slug="$(printf %s "$REPO_URL" | sed -n 's#^https://github\.com/\([A-Za-z0-9._-]*/[A-Za-z0-9._-]*\)$#\1#p' | sed 's/\.git$//')"
+CI_API="${CI_API:-${slug:+https://api.github.com/repos/$slug}}"
 REPO="$DIR/repo" IN="$DIR/updates/inbox" OUT="$DIR/updates/outbox"
 mkdir -p "$OUT"; chmod 755 "$OUT"
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$OUT/log.txt" >&2; tail -n 200 "$OUT/log.txt" > "$OUT/log.tmp" && mv "$OUT/log.tmp" "$OUT/log.txt"; }
@@ -18,6 +24,35 @@ fetch() {
   if [ ! -d "$REPO/.git" ]; then git clone --quiet --no-checkout --filter=blob:none "$REPO_URL" "$REPO"; fi
   git -C "$REPO" remote set-url origin "$REPO_URL"
   git -C "$REPO" fetch --quiet --prune origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+}
+
+# passed | failed | pending | none (no such check yet) | unreachable
+ci_state() {
+  r="$(curl -fsS -m 20 -H 'Accept: application/vnd.github+json' "$CI_API/commits/$1/check-runs?check_name=$CI_CHECK" 2>/dev/null)" || { echo unreachable; return; }
+  r="$(printf %s "$r" | tr -d ' \n\r\t')"
+  case "$r" in *'"total_count":0,'*) echo none; return ;; *'"total_count":'*) ;; *) echo unreachable; return ;; esac
+  states="$(printf %s "$r" | grep -oE '"status":"[a-z_]+"' | sort -u)"
+  results="$(printf %s "$r" | grep -oE '"conclusion":("[a-z_]+"|null)' | sort -u)"
+  if [ "$states" != '"status":"completed"' ]; then echo pending
+  elif [ "$results" = '"conclusion":"success"' ]; then echo passed
+  else echo failed; fi
+}
+
+# Wait (up to 15 minutes) for the commit's tests; anything but a pass stops the update.
+require_ci() {
+  [ -n "$CI_CHECK" ] || return 0
+  [ -n "$CI_API" ] || { status error "Cannot check tests for this repository. Set CI_API, or CI_CHECK= to skip, in updater.conf"; exit 1; }
+  n=0
+  while :; do
+    c="$(ci_state "$1")"
+    case "$c" in
+      passed) log "tests passed for $2"; return 0 ;;
+      failed) status error "Tests failed for $2, so it was not installed"; log "tests failed for $2"; exit 1 ;;
+    esac
+    n=$((n + 1))
+    if [ "$n" -gt 30 ]; then status error "No passing tests found for $2 ($c), so it was not installed"; log "gave up waiting for tests of $2: $c"; exit 1; fi
+    status running "Waiting for the tests of $2"; sleep 30
+  done
 }
 
 check() {
@@ -46,8 +81,9 @@ apply() {
   # Only commits on the configured branch of the configured repository.
   sha="$(git -C "$REPO" rev-parse --verify --quiet "$ref^{commit}")" || { status error "Unknown version $ref"; exit 1; }
   git -C "$REPO" merge-base --is-ancestor "$sha" "origin/$BRANCH" || { status error "Version is not on $BRANCH"; exit 1; }
-  rm -rf "$DIR/build" && mkdir -p "$DIR/build" && git -C "$REPO" archive "$sha" | tar -x -C "$DIR/build"
   short="$(git -C "$REPO" rev-parse --short "$sha")"
+  require_ci "$sha" "$short"
+  rm -rf "$DIR/build" && mkdir -p "$DIR/build" && git -C "$REPO" archive "$sha" | tar -x -C "$DIR/build"
   status running "Building $short"; log "building $short"
   docker image inspect webdesk:local >/dev/null 2>&1 && docker tag webdesk:local webdesk:previous
   if ! docker build --quiet --label "org.webdesk.revision=$sha" --build-arg "WEBDESK_REVISION=$short" -t webdesk:local "$DIR/build" >>"$OUT/log.txt" 2>&1; then

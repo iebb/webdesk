@@ -5,10 +5,13 @@
    A theme's own CSS (Settings → Appearance → edit a theme) loads after this file and can change anything. */
 
 /* ---------- shared by the retro styles ---------- */
-:root:not([data-style="modern"]) :is(.content > .section-h h3, .content > .section-h > span, .content > .crumbs, .content > .crumbs *, .content > .empty, .content > .empty h3, .content > .empty p, .content > p) { color: var(--on-bg); }
+/* Drawn straight on the desktop, either in .content or in the resource list inside it (#devgrid). */
+:root:not([data-style="modern"]) :is(.content, #devgrid) > :is(.section-h, .crumbs, .empty, p),
+:root:not([data-style="modern"]) :is(.content, #devgrid) > :is(.section-h, .crumbs) :is(h3, span, b, button),
+:root:not([data-style="modern"]) :is(.content, #devgrid) > .empty :is(h3, p) { color: var(--on-bg); }
 :root:not([data-style="modern"]) :is(.rcard, .fcard):hover { transform: none; }
 :root:not([data-style="modern"]) dialog::backdrop { background: rgba(0, 0, 0, .2); backdrop-filter: none; }
-:root[data-style="winxp"] :is(.content > .section-h h3, .content > .crumbs) { text-shadow: 1px 1px 2px rgba(0, 0, 0, .55); }
+:root[data-style="winxp"] :is(.content, #devgrid) > :is(.section-h, .crumbs) { text-shadow: 1px 1px 2px rgba(0, 0, 0, .55); }
 
 /* ================= Classic (Windows 98 style) ================= */
 :root[data-style="win98"] {

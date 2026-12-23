@@ -112,3 +112,5 @@ Then add two mounts to the `webdesk` service and use a locally built image (`bui
 - An update needs an admin who signed in within the last 10 minutes.
 
 To update an installation that uses the published image instead, run `docker compose pull && docker compose up -d`.
+
+The `latest` image follows the `main` branch. To stay on a release, use its version as the tag, such as `ghcr.io/iebb/webdesk:1.0.0`. The [changelog](../CHANGELOG.md) lists what changed.

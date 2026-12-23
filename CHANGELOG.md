@@ -1,8 +1,10 @@
 # Changelog
 
-Notable changes, newest first. No version has been released yet: `main` and the `latest` image are the current version.
+Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org): a new major version can need changes on your side, and says so here.
 
-## Unreleased
+## 1.0.0 (2026-12-24)
+
+The first release.
 
 ### Added
 - UU Remote, RustDesk, RDP, VNC and SSH in one list, with SFTP, a code editor with git, and folders and memos.

@@ -35,7 +35,9 @@ const pick = (v, list, d) => (list.includes(v) ? v : d);
  */
 export function cleanCss(css) {
   return String(css ?? '').slice(0, MAX_CSS).replace(/\\/g, '').replace(/<\s*\/?\s*style/gi, '')
-    .replace(/@import[^;]*;?/gi, '').replace(/url\((?!\s*['"]?\s*data:)[^)]*\)/gi, 'none')
+    .split(/@import/i).map((x, i) => (i ? x.replace(/^[^;]*;?/, '') : x)).join(' ') // the space keeps "@im" + "port" apart
+    .replace(/url\((?!\s*['"]?\s*data:)[^)]*(\)|$)/gi, 'none')
+    .replace(/(['"])\s*(?:(?:https?|wss?|ftp|file):|(?:[a-z][a-z0-9+.-]*:)?\/\/)(?:(?!\1)[^])*\1/gi, '""') // addresses in strings, as in image-set()
     .replace(/(expression|-moz-binding|behavior)\s*[:(]/gi, '').trim();
 }
 

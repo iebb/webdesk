@@ -54,7 +54,7 @@ export function renderDevices() {
   };
 
   if (q) { // search: flat results across every folder
-    const hits = items.filter((i) => `${i.d.name} ${i.d.platform || ''} ${i.u.name} ${state.org.memos[i.key] || ''}`.toLowerCase().includes(q));
+    const hits = items.filter((i) => `${i.d.name} ${i.d.platform || ''} ${i.d.address || ''} ${i.u.name} ${state.org.memos[i.key] || ''}`.toLowerCase().includes(q));
     const fhits = folders.filter((f) => f.name.toLowerCase().includes(q));
     if (fhits.length) out.push(h('div', { class: 'section-h' }, h('h3', {}, t('org.folders'))), h('div', { class: 'fgrid' }, fhits.map((f) => folderCard(f, countIn(f.id)))));
     if (hits.length) byCat(hits);
@@ -90,8 +90,8 @@ function deviceCard(u, d) {
     h('div', { class: 'rbadge' + (thumb ? ' thumb' : ''), style: thumb ? `background-image:url("${thumb.image}")` : null },
       !thumb && kindMark(u.kind), h('i', { class: 'dot ' + (d.online === false ? 'off' : d.online ? 'on' : ''), title: d.online === false ? t('dev.offline') : null })),
     h('div', { class: 'rmeta' },
-      h('b', { title: d.name }, d.name),
-      h('span', {}, memo ? [icon('note'), ' ', memo.split('\n')[0]] : `${label} · ${u.name}`)),
+      h('b', { title: d.address ? `${d.name} · ${d.address}` : d.name }, d.name),
+      h('span', {}, memo ? [icon('note'), ' ', memo.split('\n')[0]] : `${label} · ${d.address || u.name}`)),
     h('div', { class: 'racts' },
       !off && acts.slice(1).map((a) => h('button', { class: 'icon-act', title: a.label, onclick: (e) => { e.stopPropagation(); openSession(u, d, a.id); } }, icon(P[a.icon] ? a.icon : 'monitor'))),
       h('button', { class: 'icon-act', title: t('org.more'), onclick: (e) => { e.stopPropagation(); deviceMenu(u, d); } }, icon('dots'))));
@@ -109,7 +109,12 @@ export async function loadUpstreams() {
     try {
       const list = await api(`upstreams/${u.id}/devices`, { bg: true });
       if (!Array.isArray(list)) throw new Error(t('dev.badList'));
-      state.devices.set(u.id, list.filter((d) => d && typeof d === 'object').map((d) => ({ ...d, id: String(d.id ?? ''), name: String(d.name || d.id || u.name || '—') })));
+      // Where a connection is one machine, it goes by the name you gave it, with its address underneath.
+      const single = kindOf(u.kind)?.single && list.length === 1;
+      state.devices.set(u.id, list.filter((d) => d && typeof d === 'object').map((d) => {
+        const name = String(d.name || d.id || u.name || '—');
+        return { ...d, id: String(d.id ?? ''), name: single ? u.name : name, address: single ? name : '' };
+      }));
     } catch (e) { state.devices.set(u.id, e); }
     refreshLists();
   }));

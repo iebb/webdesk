@@ -181,8 +181,8 @@ export async function open(id) {
   if (r) await new Promise((res) => r.gz.flush(() => { r.drain(); res(); }));
   const key = subKey('recording:' + id);
   const buf = fs.readFileSync(fileOf(id, m.kind));
-  const gunzip = zlib.createGunzip();
-  gunzip.on('error', () => gunzip.end()); // an unfinished recording just ends early
+  // A recording still being written, or cut off by a crash, has no gzip ending: give what is there and end normally.
+  const gunzip = zlib.createGunzip({ finishFlush: zlib.constants.Z_SYNC_FLUSH });
   let off = 0, n = 0;
   try {
     while (off + 32 <= buf.length) {

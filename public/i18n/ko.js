@@ -157,6 +157,10 @@ export default {
   'theme.nord': 'Nord',
   'theme.paper': '페이퍼',
   'theme.contrast': '고대비',
+  "theme.mint": "민트 커서",
+  "about.docs": "문서",
+  "about.issue": "문제 신고",
+  "about.licenses": "라이선스",
   "theme.synthwave": "신스웨이브",
   "theme.phosphor": "형광 녹색",
   "theme.amber": "앰버",
@@ -405,6 +409,7 @@ export default {
   'org.empty': "빈 폴더입니다. 리소스의 ⋯ 에서 여기로 옮길 수 있습니다.",
   'org.folders': "폴더",
   'org.inFolder': "{n}개 항목",
+  "org.inFolderOne": "1개",
   'org.root': "리소스",
   'org.results': "검색 결과",
   // assistant chat

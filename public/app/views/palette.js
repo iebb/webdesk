@@ -42,7 +42,7 @@ function paletteItems() {
       const [, ic, plat] = platformOf(u, d);
       const off = d.online === false ? ' · ' + t('dev.offline') : '';
       acts.forEach((a, i) => add(`dev:${u.id}:${d.id}:${a.id}`, t('pal.gResources'), i ? (P[a.icon] ? a.icon : 'monitor') : k.icon || ic,
-        i ? `${d.name} · ${a.label}` : d.name, `${plat} · ${u.name}${off}`, () => openSession(u, d, a.id), `${u.kind} ${a.id} ${state.org.memos[orgKey(u, d)] || ''}`));
+        i ? `${d.name} · ${a.label}` : d.name, `${plat} · ${d.address || u.name}${off}`, () => openSession(u, d, a.id), `${u.kind} ${a.id} ${state.org.memos[orgKey(u, d)] || ''}`));
     }
   }
   for (const f of state.org.folders) add('folder:' + f.id, t('pal.gFolders'), 'folder', folderPath(f), t('pal.folder'), () => { state.folder = f.id; state.query = ''; go('devices'); });

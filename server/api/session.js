@@ -1,13 +1,18 @@
 // The signed-in web session: who am I, whose computer, remembered browsers, signing out.
+import fs from 'node:fs';
+import { REVISION } from '../services/updates.js';
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
 import * as auth from '../auth/sessions.js';
 import * as hooks from '../core/hooks.js';
 import * as live from '../http/live.js';
 
+const { version } = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const clearData = (s) => ({ 'Set-Cookie': auth.clearCookie(), 'Clear-Site-Data': s.publicMode ? '"cache", "cookies", "storage"' : '"cache", "storage"' });
 
 export default [
+  route('GET', '/about', () => ({ version, revision: REVISION })),
+
   route('GET', '/me', ({ req, s, role, enrolling, send }) => {
     // A browser remembered as the user's own device skips the "whose computer" question.
     if (!s.modeAsked && !enrolling && auth.trustedDevice(req, s.user)) { auth.setMode(s, false); s.publicMode = false; s.modeAsked = true; }

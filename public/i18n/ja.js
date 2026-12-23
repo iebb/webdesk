@@ -157,6 +157,10 @@ export default {
   'theme.nord': 'Nord',
   'theme.paper': 'ペーパー',
   'theme.contrast': 'ハイコントラスト',
+  "theme.mint": "ミントカーソル",
+  "about.docs": "ドキュメント",
+  "about.issue": "問題を報告",
+  "about.licenses": "ライセンス",
   "theme.synthwave": "シンセウェーブ",
   "theme.phosphor": "フォスファー",
   "theme.amber": "アンバー",
@@ -405,6 +409,7 @@ export default {
   'org.empty': "空のフォルダーです。リソースの ⋯ からここへ移動できます。",
   'org.folders': "フォルダー",
   'org.inFolder': "{n} 件",
+  "org.inFolderOne": "1 件",
   'org.root': "リソース",
   'org.results': "検索結果",
   // assistant chat

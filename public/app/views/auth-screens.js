@@ -44,8 +44,8 @@ export async function showLogin(msg = '') {
       ...(state.methods.ext || []).map((x) => h('button', { class: 'btn block', onclick: async () => {
         try { const r = await fetch('/api/auth/ext/' + encodeURIComponent(x.key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); start(); }
         catch (e) { toast(e.message, true); }
-      } }, icon('key'), t('login.ext', { name: x.label, who: x.identity })))),
-    h('button', { class: 'btn block', onclick: () => qrSignIn() }, icon('qr'), t('qr.button')),
+      } }, icon('key'), t('login.ext', { name: x.label, who: x.identity }))),
+      h('button', { class: 'btn block', onclick: () => qrSignIn() }, icon('qr'), t('qr.button'))),
     h('p', { class: 'muted small', style: 'margin:8px 0 0' }, t('login.sharedHint')),
     h('div', { class: 'divider' }, t('common.or')),
     h('button', { class: 'btn ghost block', onclick: (e) => { e.target.hidden = true; pwForm.hidden = false; pwForm.user.focus(); } }, t('login.usePassword')),

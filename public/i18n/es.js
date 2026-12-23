@@ -172,6 +172,10 @@ export default {
   'theme.nord': 'Nord',
   'theme.paper': 'Papel',
   'theme.contrast': 'Alto contraste',
+  "theme.mint": "Cursor menta",
+  "about.docs": "Documentación",
+  "about.issue": "Informar de un problema",
+  "about.licenses": "Licencias",
   "theme.synthwave": "Synthwave",
   "theme.phosphor": "Fósforo",
   "theme.amber": "Ámbar",
@@ -425,6 +429,7 @@ export default {
   'org.empty': 'Carpeta vacía. Usa ⋯ en un recurso para moverlo aquí.',
   'org.folders': 'Carpetas',
   'org.inFolder': '{n} elementos',
+  "org.inFolderOne": "1 elemento",
   'org.root': 'Recursos',
   'org.results': 'Resultados',
   // assistant chat

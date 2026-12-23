@@ -89,6 +89,10 @@ test('agent tokens and MCP', async () => {
       assert.equal((await call(full.token, 'ssh_read_file', { connection: 'lab', path: 'relative.txt' })).isError, true);
     } else console.log('# lab SSH not running: skipped live ssh_* checks');
 
+    // The recorded run is linked to the connection even though the agent used its name.
+    const runs = (await api('plugins/activity/recordings?kind=agent')).body;
+    assert.ok(runs.some((x) => (x.connections || []).some((c) => c.id === up.body.id)), 'run linked to its connection');
+
     // Revocation and audit.
     assert.equal((await api(`agents/tokens/${ro.id}`, 'DELETE')).status, 200);
     assert.equal((await mcp(ro.token, 'tools/list', {})).status, 401);

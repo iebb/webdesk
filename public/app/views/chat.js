@@ -36,7 +36,7 @@ async function runUiTool(name, input) {
     const u = state.upstreams.find((x) => x.id === input.connection || x.name === input.connection);
     if (!u) return 'No such connection in this browser.';
     let list = state.devices.get(u.id); if (!Array.isArray(list)) { try { list = await api(`upstreams/${u.id}/devices`); state.devices.set(u.id, list); } catch (e) { return e.message; } }
-    const d = list.find((x) => x.id === input.device || x.name === input.device);
+    const d = list.find((x) => [x.id, x.name, x.address].includes(input.device));
     if (!d) return 'No such device.';
     openSession(u, d, input.action || ''); return `Opened ${d.name} (${input.action || 'default'}) in the user's tab.`;
   }

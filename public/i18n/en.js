@@ -172,6 +172,10 @@ export default {
   'theme.nord': 'Nord',
   'theme.paper': 'Paper',
   'theme.contrast': 'High contrast',
+  "theme.mint": "Mint Cursor",
+  "about.docs": "Documentation",
+  "about.issue": "Report a problem",
+  "about.licenses": "Licenses",
   "theme.synthwave": "Synthwave",
   "theme.phosphor": "Phosphor",
   "theme.amber": "Amber",
@@ -424,6 +428,7 @@ export default {
   'org.empty': "Empty folder. Use ⋯ on a resource to move it here.",
   'org.folders': "Folders",
   'org.inFolder': "{n} items",
+  "org.inFolderOne": "1 item",
   'org.root': "Resources",
   'org.results': "Results",
   // assistant chat

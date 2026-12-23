@@ -63,7 +63,7 @@ export async function mount(container, { upstream, viewerConfig: cfg, onStatus, 
   function drawSchema() {
     const q = filter.value.trim().toLowerCase();
     const items = schema.items.filter((x) => !q || x.name.toLowerCase().includes(q) || (x.columns || []).some((c) => c.name.toLowerCase().includes(q)));
-    tree.replaceChildren(...(schema.database ? [el('div', { className: 'dbc-db', textContent: schema.database })] : []),
+    tree.replaceChildren(...(schema.database ? [el('div', { className: 'dbc-db', textContent: schema.database.split('/').pop(), title: schema.database })] : []),
       ...(schema.databases?.length ? [el('div', { className: 'dbc-muted', textContent: schema.databases.join(', ') })] : []),
       ...items.map((x) => {
         const open = () => {

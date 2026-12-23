@@ -23,7 +23,7 @@ export async function loadSecurity() {
   const tab = SET_TABS.some(([x]) => x === state.setTab) ? state.setTab : 'account';
   const tabs = h('div', { class: 'acts settabs', role: 'tablist' }, SET_TABS.map(([id, ic]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), class: 'btn sm' + (id === tab ? ' on' : ''), onclick: () => { state.setTab = id; loadSecurity(); } }, icon(ic), h('span', {}, t('set.' + id)))));
   const body = h('div', { class: 'cards' }, h('div', { class: 'skeleton', style: 'height:120px' }));
-  el.replaceChildren(h('div', { class: 'settings' }, tabs, body));
+  el.replaceChildren(h('div', { class: 'settings' }, tabs, body, aboutLine()));
   syncUrl();
   if (tab === 'account') return accountTab(body);
   if (tab === 'appearance') return appearanceTab(body, (shell) => { if (shell) renderShell(); loadSecurity(); });
@@ -32,6 +32,14 @@ export async function loadSecurity() {
     h('div', { class: 'card', id: 'asstcard' }, h('h3', {}, t('asst.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
     h('div', { class: 'card', id: 'agentcard' }, h('h3', {}, t('agents.title')), h('div', { class: 'skeleton', style: 'height:60px' })));
   loadAsst(); loadAgents();
+}
+// Version and where to get help, under every settings tab.
+const REPO = 'https://github.com/iebb/webdesk';
+function aboutLine() {
+  const link = (href, label) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label);
+  const ver = h('span', {}, 'webdesk');
+  api('about', { bg: true }).then((a) => { ver.textContent = `webdesk ${a.version}` + (a.revision && a.revision !== 'dev' ? ` (${a.revision})` : ''); }, () => {});
+  return h('footer', { class: 'aboutline' }, ver, link(REPO + '#readme', t('about.docs')), link(REPO + '/issues', t('about.issue')), link(REPO + '/blob/main/LICENSING.md', t('about.licenses')));
 }
 async function accountTab(body) {
   let a;

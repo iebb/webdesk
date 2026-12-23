@@ -4,3 +4,4 @@ dev
 .git
 *.md
 docs
+.github

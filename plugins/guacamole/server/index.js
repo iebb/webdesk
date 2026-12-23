@@ -107,7 +107,7 @@ function make(proto, label, extraFields) {
   return {
     kind: proto,
     icon: ICONS[proto],
-    category: 'desktop', monogram: proto.toUpperCase(), shortLabel: proto.toUpperCase(), order: proto === 'rdp' ? 30 : 31,
+    category: 'desktop', monogram: proto.toUpperCase(), shortLabel: proto.toUpperCase(), single: true, order: proto === 'rdp' ? 30 : 31,
     label,
     actions: { desktop: 'viewer.js' },
     fields: [

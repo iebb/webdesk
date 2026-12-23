@@ -20,7 +20,8 @@
 .shell.in-session .me .who, .shell.in-session .me .avatar { display: none; }
 .shell.in-session .side .spacer { display: block; flex: 1; }
 .shell.in-session .nav { width: 40px; height: 40px; min-height: 0; max-width: none; flex: none; padding: 0; justify-content: center; align-items: center; border-radius: calc(5px * var(--round, 1)); }
-.shell.in-session .nav svg { width: 18px; height: 18px; }
+.shell.in-session .nav svg { width: 18px; height: 18px; flex: none; }
+.shell.in-session .nav kbd { display: none; }
 .shell.in-session .me { flex: none; max-width: none; flex-direction: column; border: 0; margin: 0; padding: 0; }
 .shell.in-session .sesstrip { padding-top: 0 !important; }
 @media (max-width: 560px) {

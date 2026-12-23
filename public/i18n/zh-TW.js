@@ -157,6 +157,10 @@ export default {
   'theme.nord': 'Nord',
   'theme.paper': '紙張',
   'theme.contrast': '高對比',
+  "theme.mint": "薄荷游標",
+  "about.docs": "說明文件",
+  "about.issue": "回報問題",
+  "about.licenses": "授權條款",
   "theme.synthwave": "合成波",
   "theme.phosphor": "螢光綠",
   "theme.amber": "琥珀",
@@ -405,6 +409,7 @@ export default {
   'org.empty': "空資料夾。在資源上點 ⋯ 即可移至這裡。",
   'org.folders': "資料夾",
   'org.inFolder': "{n} 項",
+  "org.inFolderOne": "1 項",
   'org.root': "資源",
   'org.results': "搜尋結果",
   // assistant chat

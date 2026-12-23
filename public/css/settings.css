@@ -42,3 +42,7 @@
 .subs .grow b .chip { font-weight: 500; }
 .asst-more { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
 .asst-more summary { cursor: pointer; font-size: 13px; color: var(--ink2); }
+
+/* ---- version and help links ---- */
+.aboutline { display: flex; flex-wrap: wrap; gap: 6px 16px; max-width: 860px; margin: 22px 0 4px; font-size: 12px; color: var(--muted); }
+.aboutline a { color: inherit; } .aboutline a:hover { color: var(--accent); }

@@ -159,6 +159,7 @@ export function publicKinds() {
     kind: a.kind, label: a.label, description: a.description || '', icon: a.icon || null, plugin: a.plugin,
     // category groups devices of the same type across adapters; monogram is the grey adapter badge on cards
     category: a.category || (a.resolvedActions.desktop ? 'desktop' : 'server'), monogram: a.monogram || a.kind.slice(0, 3).toUpperCase(),
+    single: !!a.single, // the connection is one device: show it under the connection's name
     shortLabel: a.shortLabel || a.label, order: Number.isFinite(a.order) ? a.order : 1000, // filter chips; list position (low first)
     hasLogin: !!a.login,
     // Connection paths the user can choose between: { default: 'direct' | 'server' }, or null.

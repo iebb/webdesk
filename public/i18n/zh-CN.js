@@ -157,6 +157,10 @@ export default {
   'theme.nord': 'Nord',
   'theme.paper': '纸张',
   'theme.contrast': '高对比度',
+  "theme.mint": "薄荷光标",
+  "about.docs": "文档",
+  "about.issue": "报告问题",
+  "about.licenses": "许可证",
   "theme.synthwave": "合成波",
   "theme.phosphor": "荧光绿",
   "theme.amber": "琥珀",
@@ -405,6 +409,7 @@ export default {
   'org.empty': "空文件夹。在资源上点 ⋯ 即可移到这里。",
   'org.folders': "文件夹",
   'org.inFolder': "{n} 项",
+  "org.inFolderOne": "1 项",
   'org.root': "资源",
   'org.results': "搜索结果",
   // assistant chat

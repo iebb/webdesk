@@ -61,6 +61,6 @@ export function folderCard(f, count) {
   const openFolder = () => { state.folder = f.id; state.query = ''; renderShell(); };
   return h('div', { class: 'fcard', onclick: openFolder, title: f.name, ...pressable(openFolder, f.name) },
     h('div', { class: 'fico' }, icon('folder')),
-    h('div', { class: 'fmeta' }, h('b', {}, f.name), h('span', {}, t('org.inFolder', { n: count }))),
+    h('div', { class: 'fmeta' }, h('b', {}, f.name), h('span', {}, count === 1 ? t('org.inFolderOne') : t('org.inFolder', { n: count }))),
     h('button', { class: 'icon-act', title: t('org.more'), onclick: (e) => { e.stopPropagation(); folderMenu(f); } }, icon('dots')));
 }

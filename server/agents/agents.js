@@ -74,9 +74,13 @@ let ctxFor = null; // injected by index.js: (upstream, sessionLike) -> adapter c
 export function init(fns) { ctxFor = fns.ctxFor; }
 
 const connectionArg = { type: 'string', description: 'Connection id or exact name (see list_connections)' };
-function resolveConnection(rec, ref, kind) {
+/** The connection an agent means, by id or exact name, if its token covers it. */
+function findConnection(rec, ref) {
   const mine = Upstreams.listFor(rec.user).filter((u) => rec.connections.includes(u.id));
-  const u = mine.find((x) => x.id === ref) || mine.find((x) => x.name === ref);
+  return mine.find((x) => x.id === ref) || mine.find((x) => x.name === ref);
+}
+function resolveConnection(rec, ref, kind) {
+  const u = findConnection(rec, ref);
   if (!u) throw err(403, `No connection "${ref}" in this token's scope.`);
   if (kind && u.kind !== kind) throw err(400, `"${u.name}" is a ${u.kind} connection, not ${kind}.`);
   const a = plugins.protocol(u.kind);
@@ -124,7 +128,7 @@ export async function callTool(rec, name, args, { ip, via = 'mcp', approval } = 
   const call = { owner: undefined };
   // Every call lands in an agent-run recording: the chat turn's, or one per MCP client burst.
   const run = rec.run || runsByToken.get(rec.id) || (via === 'mcp' ? record.agentRun('mcp:' + rec.id, { title: `MCP · ${rec.name}`, user: rec.user, agent: rec.name, via: 'mcp' }) : null);
-  const up = args?.connection ? Upstreams.get(String(args.connection), rec.user) : null;
+  const up = args?.connection ? findConnection(rec, String(args.connection)) : null;
   const cinfo = up ? { id: up.id, name: up.name, kind: up.kind, owner: up.owner } : undefined;
   const note = (o) => { run?.event({ t: 'tool', tool: t.name, perm: t.perm, connection: cinfo, input: args || {}, ...o }); if (via === 'mcp' && !rec.run && !runsByToken.has(rec.id)) run?.idle(); };
   const entry = { user: rec.user, token: rec.id, via, tool: t.name, connection: args?.connection, ip };

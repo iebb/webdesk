@@ -9,7 +9,7 @@ const CJK = '"PingFang SC", "Hiragino Sans", "Microsoft YaHei", "Noto Sans CJK S
 export const FONT_STACK = {
   sans: `"Google Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", ${CJK}, sans-serif`,
   system: `system-ui, -apple-system, "Segoe UI", Roboto, ${CJK}, sans-serif`,
-  rounded: `ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Google Sans", ${CJK}, sans-serif`,
+  rounded: `ui-rounded, "SF Pro Rounded", "Google Sans", "Hiragino Maru Gothic ProN", ${CJK}, sans-serif`,
   serif: `ui-serif, "New York", "Iowan Old Style", Charter, Georgia, "Songti SC", "Hiragino Mincho ProN", serif`,
   mono: `"Google Sans Code", ui-monospace, "SF Mono", Menlo, Consolas, ${CJK}, monospace`,
   classic: `Tahoma, "MS Sans Serif", "Segoe UI", Verdana, Geneva, ${CJK}, sans-serif`,

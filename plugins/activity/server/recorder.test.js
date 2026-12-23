@@ -67,3 +67,15 @@ test('a large size cap (over 2 GB) does not wipe recordings', async () => {
   recorder.prune();
   assert.ok(recorder.get(t.id), 'kept');
 });
+
+test('a recording that is still running can be read, and its stream ends', async () => {
+  const run = recorder.agentRun('live-read', { title: 'Live', user: 'ann', agent: 'x', via: 'mcp' });
+  run.event({ t: 'note', text: 'still going' });
+  const { stream } = await recorder.open(run.id);
+  const text = await new Promise((resolve, reject) => {
+    let s = ''; const timer = setTimeout(() => reject(new Error('the stream never ended')), 3000);
+    stream.on('data', (d) => { s += d; }).on('error', reject).on('end', () => { clearTimeout(timer); resolve(s); });
+  });
+  assert.match(text, /still going/);
+  run.close();
+});

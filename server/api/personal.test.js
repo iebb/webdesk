@@ -44,6 +44,9 @@ test('custom CSS can restyle, but not load or send anything', () => {
   assert.match(css, /\.card\{color:red/);
   assert.match(css, /data:image\/png/);
   assert.doesNotMatch(css, /url\([^)]*evil|@import|<\/?style|\\|behavior:/i);
+  for (const s of ['@im@import;port "https://evil.example/a.css";', '.a{background:image-set("https://evil.example/x" 1x)}', ".a{background:image-set('//evil.example/\"x' 1x)}", '.a{background:url(https://evil.example/x'])
+    assert.doesNotMatch(cleanCss(s), /@import|evil/i, s);
+  assert.equal(cleanCss('.a::before{content:"Note: hi"}'), '.a::before{content:"Note: hi"}');
   assert.equal(cleanCss('a'.repeat(40000)).length, 16 << 10);
   const t = cleanTheme({ ...good, style: 'win98', css: '.a{}' }); assert.deepEqual([t.style, t.css], ['win98', '.a{}']);
   assert.equal(cleanTheme({ ...good, style: 'bogus', css: '' }).style, 'modern');

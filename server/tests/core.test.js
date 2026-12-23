@@ -34,13 +34,13 @@ test('secrets are sealed per upstream and owner', () => {
 
 test('upstreams: several per kind, isolated per owner, secrets merge', () => {
   const a = Upstreams.create('alice', 'uu', 'UU personal', {}, {});
-  const b = Upstreams.create('alice', 'uu', 'UU work', {}, { token: 't1' });
+  const b = Upstreams.create('alice', 'uu', 'UU work', {}, { token: 'the-secret-token' });
   Upstreams.create('bob', 'uu', 'UU bob', {}, {});
   assert.equal(Upstreams.listFor('alice').filter((u) => u.kind === 'uu').length, 2);
   assert.equal(Upstreams.get(a.id, 'bob'), undefined);
   Upstreams.update(b, { secrets: { refresh: 'r1' } });
-  assert.deepEqual(Upstreams.secrets(b), { token: 't1', refresh: 'r1' });
+  assert.deepEqual(Upstreams.secrets(b), { token: 'the-secret-token', refresh: 'r1' });
   Upstreams.update(b, { secrets: {}, replaceSecrets: true });
   assert.deepEqual(Upstreams.secrets(b), {});
-  assert.ok(!fs.readFileSync(path.join(process.env.WEBREMOTE_DATA_DIR, 'upstreams.json'), 'utf8').includes('t1'));
+  assert.ok(!fs.readFileSync(path.join(process.env.WEBREMOTE_DATA_DIR, 'upstreams.json'), 'utf8').includes('the-secret-token'));
 });

@@ -61,7 +61,7 @@ const FIELDS = {
     writesNote,
   ],
   sqlite: [
-    { key: 'sshConnection', label: 'SSH connection where the file is (its name)', type: 'text', required: true },
+    { key: 'sshConnection', label: 'SSH connection where the file is', type: 'connection', kind: 'ssh', need: 'manage', required: true },
     { key: 'path', label: 'Database file (absolute path)', type: 'text', required: true },
     writesNote,
   ],

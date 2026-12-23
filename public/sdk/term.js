@@ -2,9 +2,11 @@
 // for phones (Esc, Tab, Ctrl, Alt, arrows, symbols iOS keyboards hide), sized to the visual
 // viewport so the on-screen keyboard never covers the prompt.
 //   createTerminal(container, { onData, onResize, onBinary?, publicMode, title })
-//     -> { write, focus, fit, cols, rows, dispose, setStatus }
+//     -> { write, focus, fit, cols, rows, dispose, setStatus, tools }   tools: hand them on in the viewer's handle
 import { t, register } from '/i18n/index.js';
 import strings from './i18n.js';
+import { snippetPanel } from './snippets.js';
+import { attachHighlights } from './term-highlight.js';
 register('sdk', strings);
 
 let loading;
@@ -70,7 +72,8 @@ export async function createTerminal(container, { onData, onResize, onBinary, pu
   term.loadAddon(new window.Unicode11Addon.Unicode11Addon());
   term.unicode.activeVersion = '11';
   term.open(host);
-  const onLook = () => { term.options.theme = themeColors(); };
+  const colors = attachHighlights(term);
+  const onLook = () => { term.options.theme = themeColors(); colors.restart(); };
   addEventListener('webdesk:look', onLook);
   if (title) term.options.windowTitle = title;
 
@@ -79,6 +82,8 @@ export async function createTerminal(container, { onData, onResize, onBinary, pu
 
   // Sticky Ctrl/Alt from the key bar apply to the next typed character.
   let ctrl = false, alt = false;
+  const send = (d) => onData?.(d);
+  const snippets = snippetPanel(wrap, { term, send, publicMode });
   const bar = document.createElement('div');
   bar.className = 'keybar';
   const btns = {};
@@ -94,7 +99,6 @@ export async function createTerminal(container, { onData, onResize, onBinary, pu
     btns[seq] = b; bar.append(b);
   }
   wrap.append(bar);
-  const send = (d) => onData?.(d);
   term.onData((d) => {
     if ((ctrl || alt) && d.length === 1) {
       let out = d;
@@ -130,12 +134,14 @@ export async function createTerminal(container, { onData, onResize, onBinary, pu
     fit,
     get cols() { return term.cols; },
     get rows() { return term.rows; },
+    tools: [{ id: 'snippets', icon: 'code', label: t('sdk.snip.title'), run: () => snippets.toggle() }],
     setStatus(text) { status.textContent = text || ''; status.hidden = !text; },
     dispose() {
       ro.disconnect();
       visualViewport?.removeEventListener('resize', fit);
       visualViewport?.removeEventListener('scroll', fit);
       removeEventListener('webdesk:look', onLook);
+      colors.dispose();
       try { term.clear(); term.dispose(); } catch {}
       wrap.remove();
     },

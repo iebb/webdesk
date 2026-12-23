@@ -23,6 +23,7 @@ test('a user keeps at most 24 themes, with unique "my-" ids', () => {
 
 test('look settings are clamped', () => {
   const l = cleanLook({ mode: 'x', theme: 'Bad Id!', scale: 5, round: -1, accent: 'blue', font: 'mono', motion: 'fast', glass: 1 });
+  assert.deepEqual([l.termColors, cleanLook({ termColors: false }).termColors], [true, false]);
   assert.deepEqual([l.mode, l.theme, l.scale, l.round, l.accent, l.font, l.motion, l.glass], ['fixed', 'dark', 1.3, 0, '', 'mono', 'auto', null]);
 });
 
@@ -51,4 +52,27 @@ test('custom CSS can restyle, but not load or send anything', () => {
   const t = cleanTheme({ ...good, style: 'win98', css: '.a{}' }); assert.deepEqual([t.style, t.css], ['win98', '.a{}']);
   assert.equal(cleanTheme({ ...good, style: 'bogus', css: '' }).style, 'modern');
   assert.equal(cleanTheme({ ...good, css: '' }).css, undefined);
+});
+
+test('snippets: private to each user, sealed, bounded, and read-only on a shared computer', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  process.env.WEBREMOTE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-snip-'));
+  const { Users } = await import('../core/store.js'), routes = (await import('./personal.js')).default, { dispatch } = await import('../http/router.js');
+  for (const n of ['ann', 'bob']) Users.set(n, { role: 'user' });
+  const { call } = await import('../tests/call.js');
+  const as = (user, method, p, body, publicMode = false) => call((req, res, url) => dispatch(routes, url.pathname.split('/').filter(Boolean), { req, res, url, user, rec: Users.get(user), s: { user, publicMode } }), { method, body, path: '/' + p });
+  const made = (await as('ann', 'POST', 'snippets', { name: ' Logs\u0007 ', command: 'export T=s3cret\r\ntail -f x\u001b[201~\n' })).body;
+  assert.deepEqual([made.name, made.command], ['Logs', 'export T=s3cret\ntail -f x[201~']);
+  assert.equal((await as('ann', 'POST', 'snippets', { id: made.id, name: 'Logs', command: 'ls' })).body.id, made.id);
+  await as('ann', 'POST', 'snippets', { name: 'Disk', command: 'df -h' });
+  assert.deepEqual((await as('ann', 'GET', 'snippets')).body.map((x) => [x.name, x.command]), [['Disk', 'df -h'], ['Logs', 'ls']]);
+  assert.deepEqual((await as('bob', 'GET', 'snippets')).body, []);
+  assert.ok(!fs.readFileSync(path.join(process.env.WEBREMOTE_DATA_DIR, 'users.json'), 'utf8').includes('df -h'), 'not readable on disk');
+  assert.equal((await as('ann', 'GET', 'snippets', undefined, true)).body.length, 2, 'usable on a shared computer');
+  assert.equal((await as('ann', 'POST', 'snippets', { name: 'x', command: 'y' }, true)).code, 403);
+  assert.equal((await as('ann', 'DELETE', 'snippets/' + made.id, undefined, true)).code, 403);
+  assert.equal((await as('ann', 'POST', 'snippets', { name: 'x', command: ' ' })).code, 400);
+  assert.equal((await as('bob', 'POST', 'snippets', { id: made.id, name: 'x', command: 'y' })).code, 404);
+  await as('ann', 'DELETE', 'snippets/' + made.id);
+  assert.equal((await as('ann', 'GET', 'snippets')).body.length, 1);
 });

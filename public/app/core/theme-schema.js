@@ -4,7 +4,7 @@
 // A theme:  { id, name, base: 'dark'|'light', colors: { bg, panel, line, ink, muted, accent, ...optional },
 //             ansi?: [16 colors], font, round (0..2), backdrop, glass, glow,
 //             style: window style (css/styles.css), css?: the theme's own CSS }
-// The look: { mode: 'fixed'|'system', theme, light, dark, accent, font, round, scale, backdrop, glass, glow, motion, style }
+// The look: { mode: 'fixed'|'system', theme, light, dark, accent, font, round, scale, backdrop, glass, glow, motion, style, termColors }
 //           Empty / null fields mean "use the theme's own value".
 // Every value is either a #rrggbb color, a number in range, or one of a fixed list. The one free-text field is
 // a theme's own CSS: cleanCss() keeps it from loading anything from outside (and the page's CSP blocks that too).
@@ -79,7 +79,7 @@ export function cleanLook(l) {
     theme: id(x.theme, 'dark'), light: id(x.light, 'light'), dark: id(x.dark, 'dark'),
     accent: hex(x.accent) || '', font: FONTS.includes(x.font) ? x.font : '', round: num(x.round, 0, 2),
     scale: num(x.scale, SCALE_MIN, SCALE_MAX) ?? 1, backdrop: BACKDROPS.includes(x.backdrop) ? x.backdrop : '',
-    glass: flag(x.glass), glow: flag(x.glow), motion: pick(x.motion, MOTIONS, 'auto'), style: STYLES.includes(x.style) ? x.style : '',
+    glass: flag(x.glass), glow: flag(x.glow), motion: pick(x.motion, MOTIONS, 'auto'), style: STYLES.includes(x.style) ? x.style : '', termColors: x.termColors !== false,
   };
 }
 

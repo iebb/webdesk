@@ -81,12 +81,12 @@ export function resolve(theme, look) {
   const attrs = {
     'data-theme': theme.id, 'data-scheme': light ? 'light' : 'dark', 'data-glass': glass ? '' : null, 'data-glow': glow ? '' : null,
     'data-fx': backdrop === 'crt' ? 'crt' : null, 'data-motion': look.motion === 'auto' ? null : look.motion,
-    'data-scaled': look.scale !== 1 ? '' : null, 'data-font': font, 'data-style': style,
+    'data-scaled': look.scale !== 1 ? '' : null, 'data-font': font, 'data-style': style, 'data-termhl': look.termColors ? null : 'off',
   };
   return { vars, attrs, colors: c, css: theme.css || '' };
 }
 
-const ATTRS = ['data-theme', 'data-scheme', 'data-glass', 'data-glow', 'data-fx', 'data-motion', 'data-scaled', 'data-font', 'data-style'];
+const ATTRS = ['data-theme', 'data-scheme', 'data-glass', 'data-glow', 'data-fx', 'data-motion', 'data-scaled', 'data-font', 'data-style', 'data-termhl'];
 let painted = [];
 function paint({ vars, attrs, css = '' }) {
   let tag = document.getElementById('theme-css');

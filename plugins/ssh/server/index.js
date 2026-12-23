@@ -5,16 +5,18 @@
 //
 // Browser <-> gateway on /ws/session/<upstream>/<device>?mode=terminal|files
 //   both modes, gateway -> browser JSON:
-//     {t:'hostkey', fingerprint} | {t:'prompt', name, instructions, prompts:[{prompt, echo}]} | {t:'ready', home?} | {t:'error', message}
+//     {t:'hostkey', fingerprint, host} | {t:'prompt', name, instructions, prompts:[{prompt, echo}]} | {t:'ready', home?} | {t:'error', message}
 //   both modes, browser -> gateway JSON: {t:'trust', accept} | {t:'answers', answers:[...]}
 //   terminal: binary frames = terminal bytes both ways; {t:'resize', cols, rows}; gateway sends {t:'exit', code, signal}
 //   agent: like terminal, but runs the connection's agent command inside a named tmux session
 //          (so Claude Code, Codex, Orca, Goose, Aider... keep running after the tab closes)
-//   files: see sftp.js
+//   files: see sftp.js; monitor: see monitor.js
 import { reachable } from '#server/services/probe.js';
 import { connect, send } from './connect.js';
 import { serveEditor } from './editor/index.js';
+import { checkJump, jumpContexts } from './jump.js';
 import { generateKey, inspectKey } from './keys.js';
+import { serveMonitor } from './monitor.js';
 import { serveSftp } from './sftp.js';
 import { agentCommand, terminal } from './terminal.js';
 import { exec, tools, withConn } from './tools.js';
@@ -29,7 +31,7 @@ const adapter = {
   tools,
   label: 'SSH host',
   description: 'A real terminal and an SFTP file browser on any SSH server.',
-  actions: { terminal: 'terminal.js', editor: { viewer: 'editor.js', label: 'Editor', icon: 'code' }, files: 'files.js', agent: { viewer: 'terminal.js', label: 'Agent', icon: 'agent' } },
+  actions: { terminal: 'terminal.js', editor: { viewer: 'editor.js', label: 'Editor', icon: 'code' }, files: 'files.js', monitor: { viewer: 'monitor.js', label: 'Monitor', icon: 'activity' }, agent: { viewer: 'terminal.js', label: 'Agent', icon: 'agent' } },
   fields: [
     { key: 'host', label: 'Host', type: 'text', required: true },
     { key: 'port', label: 'Port', type: 'number', default: 22 },
@@ -38,6 +40,7 @@ const adapter = {
     { key: 'privateKey', label: 'Private key', type: 'sshkey', secret: true },
     { key: 'keyRef', label: 'Saved key', type: 'hidden' },
     { key: 'passphrase', label: 'Key passphrase', type: 'password', secret: true },
+    { key: 'jump', label: 'Jump host (optional)', type: 'connection', kind: 'ssh', need: 'owner' },
     { key: 'hostKey', label: 'Pinned host key (SHA256:…, learned on first connect)', type: 'text' },
     { key: 'agentCommand', label: 'Agent command (optional): claude, codex, orca, goose, aider…', type: 'text' },
     { key: 'agentDir', label: 'Agent working directory', type: 'text' },
@@ -45,12 +48,15 @@ const adapter = {
   ],
   async listDevices(ctx) {
     const c = ctx.upstream.config;
-    const online = c.host ? await reachable(c.host, Number(c.port) || 22) : false;
-    return [{ id: 'shell', online, probed: true, name: c.host ? `${c.username ? c.username + '@' : ''}${c.host}${c.port && c.port !== 22 ? ':' + c.port : ''}` : '(no host)', platform: 'SSH', actions: ['terminal', 'editor', 'files', ...(c.agentCommand ? ['agent'] : [])] }];
+    // Behind a jump host only the first hop can be probed from here.
+    let first = c; try { first = jumpContexts(ctx)[0]?.upstream.config || c; } catch { first = {}; }
+    const online = first.host ? await reachable(first.host, Number(first.port) || 22) : false;
+    return [{ id: 'shell', online, probed: true, name: c.host ? `${c.username ? c.username + '@' : ''}${c.host}${c.port && c.port !== 22 ? ':' + c.port : ''}` : '(no host)', platform: 'SSH', actions: ['terminal', 'editor', 'files', 'monitor', ...(c.agentCommand ? ['agent'] : [])] }];
   },
   // Runs on every create/update: a submitted key must be a real, strong private key that the
   // passphrase opens. Only its type and fingerprint are kept in (non-secret) config.
-  async validate({ config, secrets, stored, owner, access, previous = {} }) {
+  async validate({ config, secrets, stored, owner, access, previous = {}, id }) {
+    checkJump({ config, previous, owner, access, id });
     // Only the owner picks which of their saved keys a connection uses, and only one of their own.
     if ('keyRef' in config && (config.keyRef || '') !== (previous.keyRef || '')) {
       if (access !== 'owner') throw Object.assign(new Error('Only the owner can choose the saved key for this connection.'), { status: 403 });
@@ -94,6 +100,7 @@ const adapter = {
     ctx.log(`ssh ready (${action})`);
     if (action === 'files') return serveSftp(ctx, ws, conn);
     if (action === 'editor') return serveEditor(ctx, ws, conn);
+    if (action === 'monitor') return serveMonitor(ctx, ws, conn);
     if (action === 'agent') {
       const cmd = agentCommand(ctx.upstream.config);
       if (!cmd) { send(ws, { t: 'error', message: 'No agent command is set for this connection.' }); return ws.close(1000); }

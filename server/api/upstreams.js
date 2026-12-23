@@ -50,7 +50,7 @@ export default [
     needManage(c);
     const { u, a, ctx, user } = c, body = await c.body();
     const { config, secrets } = splitFields(a, body.values || {}, true);
-    if (a.validate) Object.assign(config, (await a.validate({ config, secrets, stored: Upstreams.secrets(u), user, owner: u.owner, access: ctx.access, previous: u.config }))?.config || {});
+    if (a.validate) Object.assign(config, (await a.validate({ config, secrets, stored: Upstreams.secrets(u), user, owner: u.owner, access: ctx.access, previous: u.config, id: u.id }))?.config || {});
     Upstreams.update(u, { name: body.name ? String(body.name).slice(0, 80) : undefined, config, secrets });
     changed('upstream.update', user, u);
     return view(u, c.s);

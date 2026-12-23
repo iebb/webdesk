@@ -31,6 +31,7 @@ export async function mount(container, { wsUrl, viewerConfig, device, onStatus, 
   };
   ws.onclose = () => { if (!disposed) { term.setStatus(''); onClose(t('ssh.disconnected')); } };
   return {
+    tools: term.tools,
     focus: () => term.focus(),
     dispose() { disposed = true; try { ws.close(); } catch {} term.dispose(); container.querySelectorAll('.termcard').forEach((e) => e.remove()); },
   };

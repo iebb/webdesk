@@ -217,6 +217,7 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
   }
 
   return {
+    tools: term.tools,
     focus() { if (term) term.focus(); },
     dispose() {
       if (disposed) return;

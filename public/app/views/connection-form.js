@@ -19,6 +19,7 @@ export function pickKind() {
 export function fieldInput(f, value, editing, u) {
   const name = 'f_' + f.key;
   if (f.type === 'sshkey') return sshKeyField(f, name, u);
+  if (f.type === 'connection') return connectionField(f, name, value, u);
   if (f.type === 'hidden') return null; // rendered by another field (keyRef: the SSH key picker)
   if (f.key === 'passphrase' && f.secret) return null; // part of the SSH key picker (only for a connection's own key)
   if (f.type === 'checkbox') return h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked: !!(value ?? f.default) }), f.label);
@@ -29,6 +30,18 @@ export function fieldInput(f, value, editing, u) {
     : h('input', { name, type: f.type === 'password' ? 'password' : f.type === 'number' ? 'number' : 'text', placeholder: ph || (f.default ?? ''), autocomplete: 'off', spellcheck: 'false', required: f.required && !(f.secret && editing) });
   if (!f.secret && value != null) input.value = value;
   return h('label', { class: 'field' }, f.label + (f.required ? ' *' : ''), input);
+}
+// Another of the user's connections, such as a jump host. A connection picked by someone else stays as it is.
+function connectionField(f, name, value, u) {
+  const own = (x) => x.access === 'owner' || (f.need !== 'owner' && x.access === 'manage');
+  const list = state.upstreams.filter((x) => x.kind === f.kind && x.id !== u?.id && own(x)), cur = value || '';
+  const hidden = h('input', { type: 'hidden', name, value: cur });
+  const sel = h('select', { required: f.required, disabled: !!u && u.access !== 'owner', onchange: (e) => { hidden.value = e.target.value; } },
+    h('option', { value: '' }, f.required && !list.length ? t('conn.pickNone') : t('conn.pickEmpty')),
+    cur && !list.some((x) => x.id === cur) && h('option', { value: cur }, u?.access === 'owner' ? t('conn.pickMissing') : t('conn.pickOwners')),
+    list.map((x) => h('option', { value: x.id }, x.name)));
+  sel.value = cur;
+  return h('label', { class: 'field' }, f.label + (f.required ? ' *' : ''), sel, hidden);
 }
 // SSH private key on a connection: one picker. A saved key (Settings → SSH keys), a key kept with this
 // connection only (upload, paste or generate), or none. Private keys are checked on save and never shown again.

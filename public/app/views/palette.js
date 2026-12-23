@@ -53,6 +53,7 @@ function paletteItems() {
   if (state.me.role === 'admin') page('admin', 'users', t('nav.admin'));
   for (const pg of state.pages) add('page:pg:' + pg.path, t('pal.gPages'), pg.icon || 'plug', pageLabel(pg), t('pal.page'), () => go('pg:' + pg.path));
   const cmd = (id, ic, label, run, words) => add('cmd:' + id, t('pal.gCommands'), ic, label, '', run, words);
+  for (const x of activeSession()?.tools || []) cmd('tool:' + x.id, x.icon, x.label, x.run);
   cmd('add', 'plus', t('conn.add'), () => { go('connections'); pickKind(); }, 'new connection host server');
   cmd('import', 'folder', t('imp.button'), () => { go('connections'); importSessions(); }, 'termius ssh_config putty');
   cmd('newfolder', 'folder', t('org.newFolder'), () => { go('devices'); newFolder(state.folder); });

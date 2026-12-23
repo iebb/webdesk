@@ -24,6 +24,11 @@ Host bastion
   assert.ok(items[2].warnings.includes('jumpHost') && items[2].warnings.includes('noUser'));
 });
 
+test('OpenSSH config: a jump host in the same file is kept by name', () => {
+  const { items } = parseSessions('Host bastion\n  HostName b.example.com\nHost inner\n  HostName 10.0.0.9\n  ProxyJump bastion\nHost chained\n  ProxyJump bastion,other\nHost direct\n  ProxyJump none\n', 'config');
+  assert.deepEqual(items.map((i) => [i.name, i.jump, i.warnings.includes('jumpHost')]), [['bastion', undefined, false], ['inner', 'bastion', false], ['chained', undefined, true], ['direct', undefined, false]]);
+});
+
 test('Termius-style CSV with groups, quotes and protocols', () => {
   const { format, items } = parseSessions('Groups,Label,Tags,Hostname/IP,Protocol,Port,Username,Password\n"Home/NAS",nas,,192.168.1.2,ssh,22,admin,secret\nOffice,"PC, main",,pc.lan,rdp,,bob,\nX,tel,,t.lan,telnet,23,,\n', 'termius.csv');
   assert.equal(format, 'csv');

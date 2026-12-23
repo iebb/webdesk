@@ -12,3 +12,12 @@
 .termcard { position: absolute; z-index: 4; left: 50%; top: 50%; translate: -50% -50%; width: min(420px, 92%); background: var(--panel); color: var(--ink); border: 1px solid var(--line2); border-radius: calc(16px * var(--round, 1)); padding: 18px; box-shadow: var(--shadow); }
 .termcard b { font-size: 15px; } .termcard p { margin: 8px 0; font-size: 13px; } .termcard .fp { word-break: break-all; background: var(--bg2); padding: 8px 10px; border-radius: calc(8px * var(--round, 1)); font-size: 12px; }
 .termcard-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+/* saved commands beside a terminal (/sdk/snippets.js) */
+.snip { position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: min(330px, 92%); display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--panel); color: var(--ink); border-left: 1px solid var(--line2); box-shadow: var(--shadow); font-size: 13px; }
+.snip-head { display: flex; align-items: center; gap: 2px; padding-left: 4px; } .snip-head b { flex: 1; font-size: 14px; }
+.snip > input { flex: none; padding: 7px 10px; } .snip-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; } .snip-body > p { margin: 8px 4px; }
+.snip-item { flex: none; display: flex; align-items: center; border: 1px solid var(--line); border-radius: calc(9px * var(--round, 1)); background: var(--panel2); } .snip-item:hover, .snip-item:focus-within { border-color: var(--line2); }
+.snip-use { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 8px 4px 8px 11px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.snip-use b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .snip-use code { font: 12px "Google Sans Code", ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.snip-acts { display: flex; align-items: center; gap: 4px; } .snip-item .snip-acts { padding-right: 5px; gap: 0; } .snip form .grow { flex: 1; } .snip form textarea { font-family: "Google Sans Code", ui-monospace, monospace; }
+@media (max-width: 560px) { .snip { padding-top: 48px; } }

@@ -1,7 +1,7 @@
 // Session importers: turn exports from other clients into webdesk connections.
 //   Termius (CSV export, or its ~/.ssh/config export), OpenSSH config, generic CSV, PuTTY (.reg),
 //   MobaXterm (.mxtsessions), Microsoft Remote Desktop (.rdp), Remmina (.remmina).
-// Output items: { kind: 'ssh'|'rdp'|'vnc', name, folder: ['Group', 'Sub'], values: {host, port, username, ...}, memo?, warnings: [] }
+// Output items: { kind: 'ssh'|'rdp'|'vnc', name, folder: ['Group', 'Sub'], values: {host, port, username, ...}, memo?, jump?: name of another item, warnings: [] }
 // Passwords and key files are never imported (most formats don't carry them, and those that do keep
 // them machine-encrypted); SSH asks for a password on connect, and keys are added in webdesk.
 const KINDS = { ssh: 'ssh', telnet: null, rdp: 'rdp', vnc: 'vnc' };
@@ -18,9 +18,8 @@ function item(kind, name, host, p, username, folder = [], extra = {}) {
   if (extra.domain) values.domain = clean(extra.domain, 100);
   if (kind === 'ssh' && !values.username) warnings.push('noUser');
   if (extra.identity) warnings.push('keyFile');
-  if (extra.jump) warnings.push('jumpHost');
   if (extra.password) warnings.push('password');
-  return { kind, name: clean(name, 80) || `${values.username ? values.username + '@' : ''}${host}`, folder, values, ...(extra.memo ? { memo: clean(extra.memo, 2000) } : {}), warnings };
+  return { kind, name: clean(name, 80) || `${values.username ? values.username + '@' : ''}${host}`, folder, values, ...(extra.memo ? { memo: clean(extra.memo, 2000) } : {}), ...(extra.jump ? { jump: clean(extra.jump, 100) } : {}), warnings };
 }
 
 // ---------- OpenSSH config (also what Termius and many tools can export) ----------
@@ -46,7 +45,11 @@ export function parseSshConfig(text) {
     }
     if (cur) for (const c of cur) if (!(key in c.opts)) c.opts[key] = val;
   }
-  return out.map((c) => item('ssh', c.alias, c.opts.hostname || c.alias, c.opts.port, c.opts.user, c.folder, { identity: c.opts.identityfile, jump: c.opts.proxyjump || c.opts.proxycommand })).filter(Boolean);
+  const proxy = (o) => { const p = o.proxyjump || o.proxycommand; return p && p.toLowerCase() !== 'none' ? p : ''; };
+  const items = out.map((c) => item('ssh', c.alias, c.opts.hostname || c.alias, c.opts.port, c.opts.user, c.folder, { identity: c.opts.identityfile, jump: proxy(c.opts) })).filter(Boolean);
+  // A jump host that is itself in this file is kept, by name. Anything else (a chain, an address, a command) can't be followed.
+  for (const it of items) if (it.jump && !items.some((x) => x !== it && x.name === it.jump)) { delete it.jump; it.warnings.push('jumpHost'); }
+  return items;
 }
 
 // ---------- CSV (Termius export and generic) ----------

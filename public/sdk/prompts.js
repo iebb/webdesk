@@ -1,5 +1,5 @@
 // Shared prompt cards for plugins whose gateway side asks the user something mid-connection:
-//   {t:'hostkey', fingerprint}                       -> replies {t:'trust', accept}
+//   {t:'hostkey', fingerprint, host?}                -> replies {t:'trust', accept}
 //   {t:'prompt', name, instructions, prompts:[...]}   -> replies {t:'answers', answers}
 // handlePrompt(container, ws, msg, { onWait }) returns true when it handled msg.
 import { t, register } from '/i18n/index.js';
@@ -21,6 +21,7 @@ export function handlePrompt(container, ws, m, { onWait = () => {} } = {}) {
   const reply = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
   if (m.t === 'hostkey') {
     card(container, t('sdk.prompt.trustTitle'), [
+      m.host && el('p', { className: 'mono', textContent: m.host }),
       el('p', { textContent: t('sdk.prompt.trustText') }),
       el('p', { className: 'mono fp', textContent: m.fingerprint }),
     ], [[t('sdk.prompt.cancel'), false, () => reply({ t: 'trust', accept: false })], [t('sdk.prompt.trust'), true, () => { reply({ t: 'trust', accept: true }); onWait(t('sdk.prompt.connecting')); }]]);

@@ -29,6 +29,7 @@ export async function mount(container, { wsUrl, viewerConfig, device, onStatus, 
   };
   ws.onclose = () => { if (!disposed) onClose(t('workspace.detached')); };
   return {
+    tools: term.tools,
     focus: () => term.focus(),
     dispose() { disposed = true; try { ws.close(); } catch {} term.dispose(); },
   };

@@ -1,6 +1,7 @@
 // Connecting and signing in to a host.
 import crypto from 'node:crypto';
 import ssh2 from 'ssh2';
+import { jumpContexts } from './jump.js';
 import * as vault from './vault.js';
 
 const { Client } = ssh2;
@@ -21,7 +22,22 @@ export function waitFor(ws, type, ms = 120_000) {
 // Connect and authenticate, asking the browser for host-key trust and any missing credentials.
 // With ws = null (agent tools) nothing is asked: the host key must already be pinned and the
 // credentials stored. Resolves with a ready ssh2 Client, or rejects with a user-facing message.
-export function connect(ctx, ws) {
+// With jump hosts, each hop is a full SSH connection of its own inside the one before.
+export async function connect(ctx, ws) {
+  const open = [], end = () => { for (const c of open.splice(0).reverse()) { try { c.end(); } catch { /* already closed */ } } };
+  for (const hop of [...jumpContexts(ctx), ctx]) {
+    try { open.push(await connectOne(hop, ws, open.length ? await tunnel(open.at(-1), hop.upstream.config) : undefined)); }
+    catch (e) { end(); throw hop === ctx ? e : new Error(`Jump host "${hop.upstream.name}": ${e.message}`); }
+  }
+  const target = open.pop();
+  target.once('close', end);
+  return target;
+}
+const tunnel = (conn, { host, port }) => new Promise((resolve, reject) => {
+  conn.forwardOut('127.0.0.1', 0, host, Number(port) || 22, (e, stream) => (e ? reject(new Error(`The jump host could not reach ${host}:${Number(port) || 22} (${e.message}).`)) : resolve(stream)));
+});
+
+function connectOne(ctx, ws, sock) {
   const cfg = ctx.upstream.config, sec = { ...ctx.secrets };
   // A saved key from the owner's key manager (keyRef) takes the place of a key stored on the connection.
   if (cfg.keyRef) {
@@ -57,7 +73,7 @@ export function connect(ctx, ws) {
         : e.level === 'client-authentication' ? 'Authentication failed.' : e.code === 'ECONNREFUSED' ? 'Connection refused.' : e.code === 'ENOTFOUND' ? 'Host not found.' : e.code === 'ETIMEDOUT' ? 'Connection timed out.' : 'SSH error: ' + e.message));
     });
     conn.connect({
-      host: cfg.host, port: Number(cfg.port) || 22, username: cfg.username,
+      sock, host: cfg.host, port: Number(cfg.port) || 22, username: cfg.username,
       password, privateKey: sec.privateKey || undefined, passphrase: sec.passphrase || undefined,
       tryKeyboard: true, readyTimeout: 20_000, keepaliveInterval: 20_000,
       hostVerifier: (key, verify) => {
@@ -66,7 +82,7 @@ export function connect(ctx, ws) {
         if (!ws) { done(new Error('Open this connection in the browser once to trust its host key before agents can use it.')); return verify(false); }
         // Only the owner or a manager may trust a new host for a shared connection.
         if (ctx.access === 'use') { send(ws, { t: 'error', message: `This server's key isn't trusted yet. Ask ${ctx.owner} to connect once first.` }); return verify(false); }
-        send(ws, { t: 'hostkey', fingerprint: f });
+        send(ws, { t: 'hostkey', fingerprint: f, host: `${cfg.host}:${Number(cfg.port) || 22}` });
         waitFor(ws, 'trust').then((m) => {
           hostKeyOk = !!m.accept;
           if (hostKeyOk) { ctx.saveConfig({ hostKey: f }); cfg.hostKey = f; ctx.log('pinned host key'); }

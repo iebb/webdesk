@@ -29,7 +29,7 @@ export function importSessions() {
       ...items.map((x) => h('label', { class: 'imp-row' + (x.available ? '' : ' off') },
         h('input', { type: 'checkbox', checked: x.pick, disabled: !x.available, onchange: (e) => { x.pick = e.target.checked; } }),
         h('span', { class: 'kicon' + (kindOf(x.kind)?.icon ? '' : ' mono') }, kindMark(x.kind)),
-        h('span', { class: 'grow' }, h('b', {}, x.name), h('span', { class: 'muted small' }, [`${x.values.username ? x.values.username + '@' : ''}${x.values.host}${x.values.port ? ':' + x.values.port : ''}`, x.folder.length && '📁 ' + x.folder.join(' / '), x.duplicate && t('imp.dup'), !x.available && t('imp.unavailable'), ...x.warnings.map((w) => WARN[w])].filter(Boolean).join(' · '))))));
+        h('span', { class: 'grow' }, h('b', {}, x.name), h('span', { class: 'muted small' }, [`${x.values.username ? x.values.username + '@' : ''}${x.values.host}${x.values.port ? ':' + x.values.port : ''}`, x.folder.length && '📁 ' + x.folder.join(' / '), x.jump && t('imp.via', { name: x.jump }), x.duplicate && t('imp.dup'), !x.available && t('imp.unavailable'), ...x.warnings.map((w) => WARN[w])].filter(Boolean).join(' · '))))));
   }
   dialog(t('imp.title'), [
     h('p', { class: 'muted small' }, t('imp.desc')),

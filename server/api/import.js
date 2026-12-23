@@ -11,7 +11,7 @@ import { Upstreams, Users } from '../core/store.js';
 import { emptyOrganizer } from './personal.js';
 
 const sig = (kind, v) => `${kind}|${String(v.host).toLowerCase()}|${v.port || ''}|${v.username || ''}`;
-const existingOf = (user) => new Set(Upstreams.listFor(user).filter((u) => u.owner === user).map((u) => sig(u.kind, u.config)));
+const existingOf = (user) => new Map(Upstreams.listFor(user).filter((u) => u.owner === user).map((u) => [sig(u.kind, u.config), u.id]));
 const needMethod = (enrolling) => { if (enrolling) throw httpError(403, 'Add a sign-in method first.', { enroll: true }); };
 
 export default [
@@ -42,6 +42,7 @@ export default [
       return parent;
     };
     let created = 0; const skipped = [];
+    const sshByName = new Map(), jumps = []; // jump hosts are linked once every connection exists
     for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, 500)) {
       const a = plugins.protocol(it?.kind);
       if (!a) { skipped.push(`${it?.name}: protocol not available`); continue; }
@@ -50,14 +51,17 @@ export default [
       const { config } = splitFields(a, values, true);
       for (const f of a.fields) if (!(f.key in config) && f.default !== undefined && !f.secret) config[f.key] = f.default;
       if (!config.host || !/^[A-Za-z0-9._:\-[\]%]{1,253}$/.test(config.host)) { skipped.push(`${it.name}: bad host`); continue; }
-      if (existing.has(sig(a.kind, config))) { skipped.push(`${it.name}: already exists`); continue; }
+      const known = existing.get(sig(a.kind, config));
+      if (known) { if (a.kind === 'ssh') sshByName.set(String(it.name), known); skipped.push(`${it.name}: already exists`); continue; }
       const u = Upstreams.create(user, a.kind, String(it.name || config.host).slice(0, 80), config, {});
-      existing.add(sig(a.kind, config)); created++;
+      existing.set(sig(a.kind, config), u.id); created++;
+      if (a.kind === 'ssh') { sshByName.set(String(it.name), u.id); if (it.jump) jumps.push([u, String(it.jump)]); }
       const fid = Array.isArray(it.folder) && it.folder.length ? folderId(it.folder.map((x) => String(x).slice(0, 80)).slice(0, 8)) : null;
       if (fid) org.place[`${u.id}:${a.kind === 'ssh' ? 'shell' : 'host'}`] = fid;
       if (it.memo) org.memos[u.id] = String(it.memo).slice(0, 4000);
       hooks.emit('upstream.create', { user, upstream: { id: u.id, kind: u.kind, name: u.name } });
     }
+    for (const [u, name] of jumps) { const id = sshByName.get(name); if (id && id !== u.id) Upstreams.update(u, { config: { jump: id } }); }
     Users.update(user, (r) => { r.organizer = org; });
     console.log(`[import] ${user} imported ${created} connection(s)`);
     return { created, skipped };

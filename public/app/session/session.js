@@ -32,6 +32,7 @@ export async function openSession(u, d, mode = '') {
   const kbd = softKeyboard(() => handle);
   const kbdBtn = btn('keyboard', '', t('sess.keyboard'), () => kbd.toggle());
   kbdBtn.hidden = true;
+  const tools = h('span', { class: 'tools', hidden: true }); // the viewer's own buttons, such as a terminal's snippets
   // Shows the chosen path; a click switches to the other one and reconnects.
   const flipPath = () => { setPath(u, d, pathOf(u, d) === 'server' ? 'direct' : 'server'); sess.reconnect(); };
   const pathBtn = h('button', { class: 'pathbtn', onclick: flipPath }), pathAlt = h('button', { class: 'btn', onclick: flipPath });
@@ -40,7 +41,7 @@ export async function openSession(u, d, mode = '') {
     btn('back', '', t('sess.back'), () => go('devices')),
     h('span', { class: 'sep' }), stat,
     recordedNow(u, mode) && h('span', { class: 'recdot', title: t('act.recordedHint') }, '● REC'),
-    cadBtn, kbdBtn,
+    cadBtn, kbdBtn, tools,
     pathOf(u, d) && pathBtn,
     btn('expand', '', t('sess.fullscreen'), () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())),
     btn('refresh', '', t('sess.reconnect'), () => sess.reconnect()),
@@ -62,12 +63,13 @@ export async function openSession(u, d, mode = '') {
   const drop = () => {
     attempt++; clearInterval(statTimer); clearInterval(snapTimer); clearTimeout(firstSnap); takeSnapshot();
     try { handle?.dispose(); } catch {}
-    handle = null;
+    handle = null; tools.hidden = true;
   };
   // Remote desktops: keep a small snapshot of the screen for the device card (every minute and on close).
   const takeSnapshot = () => { if (mode && mode !== 'desktop') return; const img = snapshotOf(handle, stage); if (img) { state.thumbs[orgKey(u, d)] = { at: Date.now(), image: img }; api(`thumbs/${u.id}/${encodeURIComponent(d.id)}`, { method: 'POST', body: { image: img }, bg: true }).catch(() => {}); } };
   const sess = {
     el, dot, link: 'connecting', title: mode && mode !== 'desktop' ? `${d.name} · ${(kindOf(u.kind)?.actions || []).find((x) => x.id === mode)?.label.toLowerCase() || mode}` : d.name, mode,
+    get tools() { return handle?.tools || []; },
     focus() { handle?.focus?.(); },
     close() {
       drop(); kbd.dispose(); el.remove(); state.sessions.delete(key);
@@ -107,6 +109,7 @@ export async function openSession(u, d, mode = '') {
     if (!current()) { try { mounted?.dispose?.(); } catch {} return; } // closed or reconnected meanwhile
     handle = mounted;
     cadBtn.hidden = !handle?.ctrlAltDel;
+    tools.replaceChildren(...sess.tools.map((x) => btn(x.icon, '', x.label, x.run))); tools.hidden = !sess.tools.length;
     kbdBtn.hidden = !(matchMedia('(pointer: coarse)').matches && (handle?.typeText || handle?.keyTarget));
     if (handle?.stats) {
       let lastBytes = 0, lastT = 0;

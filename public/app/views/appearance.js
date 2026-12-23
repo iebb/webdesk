@@ -120,7 +120,7 @@ export function appearanceTab(body, rerender) {
   };
   const tuneCard = h('div', { class: 'card' },
     h('div', { class: 'cardhead' }, h('div', { class: 'grow' }, h('h3', {}, t('look.tweaks')), h('p', { class: 'desc' }, t('look.tweaksDesc'))),
-      h('button', { type: 'button', class: 'btn sm', onclick: () => setLook({ accent: '', font: '', round: null, scale: 1, backdrop: '', glass: null, glow: null, motion: 'auto', style: '' }) }, icon('refresh'), t('look.reset'))),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => setLook({ accent: '', font: '', round: null, scale: 1, backdrop: '', glass: null, glow: null, motion: 'auto', style: '', termColors: true }) }, icon('refresh'), t('look.reset'))),
     h('div', { class: 'tune' },
       select(t('look.chrome'), tune.style, [['', def], ...STYLES.map((s) => [s, t('look.chrome.' + s)])], (v) => change({ style: v }, true)),
       h('div', { class: 'field' }, t('look.accent'), h('div', { class: 'colorrow' }, accentColor, accentText,
@@ -131,7 +131,8 @@ export function appearanceTab(body, rerender) {
       select(t('look.backdrop'), tune.backdrop, [['', def], ...BACKDROPS.map((b) => [b, t('look.bd.' + b)])], (v) => change({ backdrop: v }, true)),
       select(t('look.glass'), tri(tune.glass), [['', def], ['on', t('common.on')], ['off', t('common.off')]], (v) => change({ glass: fromTri(v) }, true)),
       select(t('look.glow'), tri(tune.glow), [['', def], ['on', t('common.on')], ['off', t('common.off')]], (v) => change({ glow: fromTri(v) }, true)),
-      select(t('look.motion'), tune.motion, MOTIONS.map((m) => [m, t('look.motion.' + m)]), (v) => change({ motion: v }, true))));
+      select(t('look.motion'), tune.motion, MOTIONS.map((m) => [m, t('look.motion.' + m)]), (v) => change({ motion: v }, true)),
+      select(t('look.termColors'), tri(tune.termColors), [['on', t('common.on')], ['off', t('common.off')]], (v) => change({ termColors: v === 'on' }, true))));
 
   const langCard = h('div', { class: 'card' }, h('h3', {}, t('sec.language')),
     h('label', { class: 'field', style: 'margin:8px 0 0;max-width:260px' },

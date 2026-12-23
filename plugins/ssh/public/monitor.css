@@ -1,0 +1,25 @@
+/* Server monitor. Everything uses the active theme's colors. */
+.mon { position: absolute; inset: 0; overflow: auto; background: var(--bg); color: var(--ink); padding: 18px 20px 24px; display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
+.mon-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .mon-head b { font-size: 16px; } .mon-head { color: var(--on-bg, var(--ink)); } .mon-head .muted { color: color-mix(in srgb, currentColor 72%, transparent); }
+.mon-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.mon-tile { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px 0; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: calc(12px * var(--round, 1)); }
+.mon-label { color: var(--muted); font-size: 12px; }
+.mon-value { font-size: 22px; font-weight: 600; line-height: 1.25; }
+.mon-note { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.5em; } .mon-note.past { color: var(--ink2); }
+.mon-meter { height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--m, var(--accent)) 22%, transparent); } .mon-meter i { display: block; height: 100%; border-radius: 3px; background: var(--m, var(--accent)); transition: width .3s; }
+.mon-meter[data-level=warn] { --m: var(--warn); } .mon-meter[data-level=bad] { --m: var(--danger); }
+.mon-tile .mon-meter { margin-top: 4px; }
+.mon-plot { margin: auto -14px 0; padding-top: 8px; touch-action: pan-y; } .mon-line { display: block; width: 100%; height: 40px; }
+.mon-stroke { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .mon-area { fill: color-mix(in srgb, var(--accent) 12%, transparent); } .mon-cross { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.mon-disks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 22px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: calc(12px * var(--round, 1)); } .mon-disks:empty { display: none; } .mon-disk { display: grid; gap: 5px; min-width: 0; } .mon-disk b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon-procs { flex: 1; min-height: 240px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: calc(12px * var(--round, 1)); overflow: hidden; }
+.mon-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); } .mon-bar h3 { font-size: 13px; } .mon-search { margin-left: auto; width: min(240px, 50%); padding: 5px 9px; font-size: 12.5px; }
+.mon-scroll { flex: 1; overflow: auto; }
+.mon-table { width: 100%; border-collapse: collapse; table-layout: fixed; } .mon-table th, .mon-table td { padding: 5px 14px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mon-table th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--line); width: 96px; } .mon-table th:first-child { width: auto; }
+.mon-table td { border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); } .mon-table .num { text-align: right; font-variant-numeric: tabular-nums; } .mon-table .cmd { font: 12px "Google Sans Code", ui-monospace, monospace; }
+.mon-table th button { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; } .mon-table th button:hover, .mon-table th button.on { color: var(--ink); } .mon-table th button.on::after { content: " ↓"; }
+@media (max-width: 620px) {
+  .mon { padding: 52px 12px 20px; } .mon-tiles { grid-template-columns: 1fr 1fr; } .mon-table th { width: 72px; } .mon-table th, .mon-table td { padding-inline: 8px; }
+  .mon-table :is(th, td):nth-child(n+4) { display: none; } .mon-table td[colspan] { display: table-cell; } .mon-scroll { overflow: visible; }
+}

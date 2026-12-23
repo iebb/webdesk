@@ -165,7 +165,7 @@ export function publicKinds() {
     // Connection paths the user can choose between: { default: 'direct' | 'server' }, or null.
     paths: (typeof a.paths === 'function' ? a.paths() : a.paths) || null,
     actions: Object.entries(a.resolvedActions).map(([id, x]) => ({ id, label: x.label, icon: x.icon })),
-    fields: a.fields.map(({ key, label, type, secret, required, default: def, help, options }) => ({ key, label, type, secret: !!secret, required: !!required, default: def, help, options })),
+    fields: a.fields.map(({ key, label, type, secret, required, default: def, help, options, kind, need }) => ({ key, label, type, secret: !!secret, required: !!required, default: def, help, options, kind, need })),
   }));
 }
 

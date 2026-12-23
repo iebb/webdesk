@@ -6,9 +6,11 @@ const file = (name) => new URL('../' + name, import.meta.url);
 const icon = readFileSync(file('public/icon.svg'), 'utf8');
 const favicon = readFileSync(file('public/favicon.svg'), 'utf8');
 
-// Leave the corners to the OS. Give Android extra room around the eyes and cursor for round masks.
-const square = icon.replace(/    <clipPath .*<\/clipPath>\n/, '').replace(' clip-path="url(#tile)"', '');
-const maskable = square.replace('viewBox="0 0 256 256"', 'viewBox="-17 -4 280 280"');
+// The OS rounds the corners. Fit the ghost and pointer inside Android's 80% safe circle.
+const square = icon.replace(' rx="56"', '');
+const maskable = square
+  .replace('viewBox="0 0 256 256"', 'viewBox="-32 -32 320 320"')
+  .replace('<rect width="256" height="256"', '<rect x="-32" y="-32" width="320" height="320"');
 writeFileSync(file('public/maskable.svg'), maskable);
 
 function png(svg, size, name) {

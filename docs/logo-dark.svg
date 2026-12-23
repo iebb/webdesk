@@ -1,45 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 72" width="330" height="72">
   <svg x="0" y="4" width="64" height="64" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
     <title>webdesk</title>
-    <defs>
-      <clipPath id="tile"><rect width="256" height="256" rx="56"/></clipPath>
-      <linearGradient id="hair" x2=".75" y2="1">
-        <stop stop-color="#25e5c3"/>
-        <stop offset=".56" stop-color="#07bdb4"/>
-        <stop offset="1" stop-color="#0582a6"/>
-      </linearGradient>
-      <linearGradient id="shade" x2=".35" y2="1">
-        <stop stop-color="#087b83"/>
-        <stop offset="1" stop-color="#093b64"/>
-      </linearGradient>
-      <linearGradient id="skin" x2=".25" y2="1">
-        <stop stop-color="#fff3de"/>
-        <stop offset="1" stop-color="#ffc6a7"/>
-      </linearGradient>
-    </defs>
-    <g clip-path="url(#tile)">
-      <path fill="#101c3a" d="M-32-32h320v320H-32z"/>
-      <!-- Bob and face -->
-      <path fill="url(#shade)" d="M-57 186C-57 74 6 23 97 34 225 45 241 166 219 221Q218 215 214 207 206 240 172 259L180 237Q139 285 69 278L-11 252Q-44 243-57 186"/>
-      <path fill="url(#skin)" d="M-29 163C-29 96 29 57 100 66 158 73 202 123 186 193 175 243 136 277 79 264 15 250-29 205-29 163"/>
-      <g transform="translate(97 157) rotate(19)">
-        <g fill="#ff9093" opacity=".82">
-          <ellipse cx="-62" cy="28" rx="16" ry="9"/>
-          <ellipse cx="62" cy="28" rx="16" ry="9"/>
-        </g>
-        <path fill="none" stroke="#181928" stroke-width="14" stroke-linecap="round" d="M-40-13v26M40-13v26"/>
-      </g>
-      <!-- Swept fringe -->
-      <path fill="url(#shade)" d="M-41 151Q-13 117 29 101L17 132Q39 102 79 89L83 137Q110 147 151 116L177 128Q190 184 162 230C230 175 225 60 131 47 47 27-13 39-41 151"/>
-      <path fill="url(#hair)" d="M-54 175C-52 53 49-2 131 39 203 44 253 129 219 221Q221 189 209 162 215 237 139 249C173 228 197 173 183 113Q172 139 126 141 148 125 154 94 131 125 83 137 70 96 98 57 37 98 19 148 8 135 20 95-8 121-12 173L-24 155-36 202Z"/>
-      <!-- Crown and highlights -->
-      <path fill="#0a958e" d="M128 39Q133 6 184 16 149 20 142 48Z"/>
-      <path fill="#20d9bd" d="M127 40C119 9 169-8 194 19 173 9 138 21 132 43Z"/>
-      <path fill="#96ffdf" d="M-24 79Q46-2 128 38 53 9-24 79M12 76C15 59 61 34 86 40 93 42 91 45 85 46Q52 54 20 77 11 83 12 76M35 81Q43 69 56 68 60 69 55 73L39 84Q31 90 35 81"/>
-      <path fill="#4ae4d1" d="M149 42Q227 62 228 165 218 74 149 42"/>
-      <!-- Pointer hair clip -->
-      <path fill="#fff" stroke="#101c3a" stroke-width="6" stroke-linejoin="round" d="M154 56L214 93 193 100 207 122 191 132 177 109 165 125Z"/>
-    </g>
+    <rect width="256" height="256" rx="56" fill="#0b1230"/>
+    <!-- A floating sheet with a mint underside. -->
+    <path fill="#b0faed" d="M22 151C56 144 73 107 115 81L200 143 191 203
+      C148 176 143 217 110 217C84 217 87 190 59 195
+      C31 200 34 167 20 157Q17 153 22 151Z"/>
+    <path fill="#fff" d="M22 151C56 144 60 118 75 82
+      C88 51 110 33 143 33C196 33 218 87 201 165L183 190
+      C145 165 136 200 111 200C87 200 89 173 62 178
+      C39 182 35 162 20 157Q17 153 22 151Z"/>
+    <path stroke="#0b1230" stroke-width="18" stroke-linecap="round" d="M119 83v22M162 83v22"/>
+    <!-- The gap around the pointer is the same color as the tile. -->
+    <path fill="#25e5c3" stroke="#0b1230" stroke-width="9" stroke-linejoin="round"
+      d="M148 130L239 177 209 185 230 215 205 232 184 201 166 224Z"/>
   </svg>
   <text x="80" y="46" font-family="'Google Sans', 'Product Sans', 'Helvetica Neue', Arial, sans-serif" font-size="38" font-weight="700" letter-spacing="-1" fill="#e9edf5">web<tspan fill="#25e5c3">desk</tspan></text>
 </svg>

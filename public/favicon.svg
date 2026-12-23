@@ -1,13 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <title>webdesk</title>
-  <defs>
-    <clipPath id="tile"><rect width="32" height="32" rx="7"/></clipPath>
-  </defs>
-  <g clip-path="url(#tile)">
-    <rect width="32" height="32" fill="#101c3a"/>
-    <path fill="#09c4b4" d="M-3 16C1-3 25-1 29 16Q31 29 19 32H-3Z"/>
-    <path fill="#ffdab9" d="M-2 20L2 13V18Q6 11 12 9 9 13 10 16L18 13 16 17 22 16C26 27 17 37 5 31L-2 28Z"/>
-    <path stroke="#181928" stroke-width="2.8" stroke-linecap="round" d="M8.5 17L7 21m11-1-1.5 4"/>
-    <path fill="#fff" stroke="#101c3a" stroke-width="1.2" stroke-linejoin="round" d="M18 5L29 11 25 12 28 16 25 18 22 14 20 17Z"/>
-  </g>
+  <rect width="32" height="32" rx="7" fill="#0b1230"/>
+  <path fill="#fff" d="M2 19C10 17 7 4 18 4 25 4 28 10 25 23
+    C19 20 18 27 13 27 10 27 11 24 7 24 4 24 4 21 2 19Z"/>
+  <path stroke="#0b1230" stroke-width="3" stroke-linecap="round" d="M15 9.5v3M21 9.5v3"/>
+  <path fill="#25e5c3" stroke="#0b1230" stroke-width="1.5" stroke-linejoin="round"
+    d="M17 16L31 22 26 23 29.5 28 26 30.5 22 25 20 28Z"/>
 </svg>

@@ -80,7 +80,8 @@ claude mcp add --transport http webdesk https://desk.example.com/mcp --header "A
 - 登录前跟随浏览器语言；登录后你可以自行选择，并保存到你的账号中。
 
 **主题**
-- 跟随系统、浅色、深色、午夜、Nord、纸张和高对比度。
+- 可以固定使用一个主题，也可以分别指定浅色和深色主题，跟随系统切换。颜色、窗口样式和终端配色都可以自定义。
+- 想用和应用图标相配的主题？下载 [Mint Cursor](mint-cursor.webdesk-theme.json)，在**设置 → 外观 → 导入**中导入文件，然后选用该主题。
 - 保存到你的账号，换到哪台电脑都一样。终端也会跟随主题。
 
 **手机和折叠屏**

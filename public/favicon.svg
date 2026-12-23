@@ -1,7 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><linearGradient id="bg" x1="8" y1="4" x2="58" y2="62" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#19c89a"/><stop offset=".55" stop-color="#11a5a8"/><stop offset="1" stop-color="#2f6fe4"/></linearGradient>
-  <mask id="cut"><rect width="64" height="64" fill="#fff"/><path d="M33 27v23l6.2-5.8 4.2 8.8 5.4-2.5-4.2-8.7h8.6z" fill="#000" stroke="#000" stroke-width="7" stroke-linejoin="round"/></mask></defs>
-  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
-  <g mask="url(#cut)" fill="none" stroke="#fff" stroke-width="5.5" stroke-linejoin="round"><rect x="9" y="12" width="46" height="34" rx="6"/></g>
-  <path d="M33 27v23l6.2-5.8 4.2 8.8 5.4-2.5-4.2-8.7h8.6z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>webdesk</title>
+  <defs>
+    <clipPath id="tile"><rect width="32" height="32" rx="7"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="32" height="32" fill="#101c3a"/>
+    <path fill="#09c4b4" d="M-3 16C1-3 25-1 29 16Q31 29 19 32H-3Z"/>
+    <path fill="#ffdab9" d="M-2 20L2 13V18Q6 11 12 9 9 13 10 16L18 13 16 17 22 16C26 27 17 37 5 31L-2 28Z"/>
+    <path stroke="#181928" stroke-width="2.8" stroke-linecap="round" d="M8.5 17L7 21m11-1-1.5 4"/>
+    <path fill="#fff" stroke="#101c3a" stroke-width="1.2" stroke-linejoin="round" d="M18 5L29 11 25 12 28 16 25 18 22 14 20 17Z"/>
+  </g>
 </svg>

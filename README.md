@@ -110,7 +110,8 @@ claude mcp add --transport http webdesk https://desk.example.com/mcp --header "A
 - Follows the browser language before sign-in; afterwards you can pick one, and it is saved to your account.
 
 **Themes**
-- System, Light, Dark, Midnight, Nord, Paper and High contrast.
+- Choose a fixed theme or pair light and dark themes with your system settings. You can also edit colors, window styles and terminal palettes.
+- To match the app icon, download [Mint Cursor](docs/mint-cursor.webdesk-theme.json), import it under **Settings → Appearance → Import**, then select it.
 - Saved to your account, so it follows you to any computer. Terminals follow the theme.
 
 **Phones and foldables**

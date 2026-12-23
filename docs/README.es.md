@@ -93,7 +93,8 @@ claude mcp add --transport http webdesk https://desk.example.com/mcp --header "A
 - Antes de iniciar sesión sigue el idioma del navegador; después puedes elegir uno, y se guarda en tu cuenta.
 
 **Temas**
-- Sistema, Claro, Oscuro, Medianoche, Nord, Papel y Alto contraste.
+- Elige un tema fijo o asigna un tema claro y otro oscuro según la configuración del sistema. Puedes ajustar los colores, el estilo de las ventanas y la paleta de la terminal.
+- Para combinar el tema con el icono de la aplicación, descarga [Mint Cursor](mint-cursor.webdesk-theme.json), impórtalo en **Ajustes → Apariencia → Importar** y selecciónalo.
 - Se guardan en tu cuenta, así que te acompañan en cualquier computadora. Las terminales siguen el tema.
 
 **Teléfonos y plegables**

@@ -69,6 +69,8 @@ route('PUT', '/things/:id', async ({ user, params, body }) => {
 ## Larger plugins
 
 - **SSH editor:** `server/editor/` has the file and git operations; `public/editor/` has the screen. Its parts share one `ed` object, described in `ui.js`.
+- **SSH terminals:** `server/shells.js` owns the running terminals; a browser only attaches to one. It keeps a copy of each screen with the same terminal library as the browser.
+- **Automation:** `server/rules.js` and `server/schedule.js` decide what is a problem and when a task runs, without touching anything else; `watch.js` and `tasks.js` do the work.
 - **UU Remote:** `public/lib/` has the signaling, WebRTC and message code that the desktop, terminal and file viewers share.
 - **Databases:** one driver per file in `server/drivers/`.
 

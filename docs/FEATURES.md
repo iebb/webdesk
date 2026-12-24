@@ -12,6 +12,12 @@ The [README](../README.md) has the short version. For setup, see [DEPLOYMENT.md]
 - **RDP and VNC:** through the bundled Apache guacd.
 - **SSH:**
   - A real terminal (xterm.js, with a phone key bar for Esc, Tab, Ctrl and arrows).
+  - **Terminals that keep running:** a lost connection is noticed within seconds and picked up again by itself. Closing the tab leaves the terminal
+    running on your server, so you can continue later or on another computer. The **End** button stops it. The session
+    bar lists the terminals you have on that host.
+    - They end after 24 hours without a browser (an admin can change that under **Admin → Plugins → SSH**), when you
+      sign out everywhere, and when webdesk restarts or updates.
+    - If you typed a password to connect, only the same sign-in can return to the terminal, and signing out ends it.
   - An **SFTP file browser**.
   - Host keys pinned on first use.
   - Optional per-session password and 2FA prompts.
@@ -19,6 +25,8 @@ The [README](../README.md) has the short version. For setup, see [DEPLOYMENT.md]
     monitor and agents all use it. People you share a connection with go through it too, but can't see or change its settings.
   - A **live monitor** with CPU, memory, load, network, disks and processes. It reads what the system already reports,
     so nothing is installed on the host. For Linux and macOS; other systems show what they can.
+  - **Containers:** what Docker runs on the host, grouped by Compose project, with CPU and memory. Follow the logs, open a
+    shell inside, or start, stop and restart. The SSH user needs access to Docker, or `sudo` without a password.
   - **App previews:** open a web app that only runs on the host, such as a development server on port 3000, inside
     webdesk or in a tab of its own. webdesk lists the apps it finds, and you can type any address the host can reach.
     Sign-ins, WebSockets and live reload work. An admin [sets up an address for them](DEPLOYMENT.md#app-previews) once.
@@ -43,6 +51,23 @@ The [README](../README.md) has the short version. For setup, see [DEPLOYMENT.md]
   your approval in the chat, unless you turn on auto-approve on your own device.
 - **Setup:** an admin adds an Anthropic API key under **Admin**, or each user signs in with their own Claude or ChatGPT subscription or API key. The default model is Claude Opus 5.5,
   with refusal fallback on.
+
+## Alerts and scheduled tasks
+
+Both are on the **Automation** page and keep going when webdesk isn't open.
+
+![Results of a scheduled task](images/tasks.webp)
+
+- **Alerts:** turn on **Watch** for a connection, and webdesk checks it once a minute.
+  - Any SSH, RDP, VNC, MySQL, PostgreSQL or Redis connection: you hear when it stops answering, and when it is back.
+  - SSH hosts: also when a disk is nearly full (90%), or memory (95%) or load is high. Change the limits per host. This
+    needs a stored password or key, and webdesk keeps one SSH connection open to each host it watches.
+- **Scheduled tasks:** tell the assistant what to do and when, such as "look through last night's logs" on weekdays at
+  08:00. You choose which connections it may use, and whether it may run commands or change files.
+  - It works **without asking first**. Give it only what it needs, and use an SSH user with few rights for checks.
+  - You get a message when something needs attention, after every run, or never. Every step is recorded under **Activity**.
+  - Runs use the same model or subscription as your assistant, and stop after 15 minutes.
+- **Messages** go to Slack, Discord, the ntfy phone app or any webhook. An admin sets this up once, for everyone.
 
 ## Headless browsers
 
@@ -73,6 +98,7 @@ The [README](../README.md) has the short version. For setup, see [DEPLOYMENT.md]
 - **Tokens:** personal, created on your own device, limited to the connections and permissions (read / exec / files)
   you pick, with an expiry. Only a hash is stored.
 - **Audit:** every call is rate-limited and recorded with its command, and appears under **Settings → Assistant & agents**.
+- **Messages:** agents can send you a short message with `notify_user`, for example when a long job is done.
 - **Extensible:** plugins add their own agent tools.
 
 ```bash
@@ -88,8 +114,8 @@ claude mcp add --transport http webdesk https://desk.example.com/mcp --header "A
   - You can tighten a trusted session to shared later, but not loosen it.
 - **Credentials never reach the browser.** UU tokens, host passwords and RustDesk device passwords are AES-256-GCM
   encrypted on the gateway.
-- **Signing out** closes every remote session and clears the site's browser data. **Sign out everywhere** also ends
-  sessions on other computers.
+- **Signing out** closes every remote session in the browser and clears the site's data. Terminals you left running stay
+  on the server until you return. **Sign out everywhere** ends those too, and the sessions on other computers.
 - **Request checks and headers:** strict CSP, a CSRF token plus `Origin` check on every write, and a cookie and
   `Origin` check on every WebSocket.
 
@@ -142,7 +168,8 @@ Turn each on or off under **Admin → Plugins**; settings are on the same page.
 | Databases | on | MySQL/MariaDB, PostgreSQL, MongoDB, Redis and SQLite (a file on one of your SSH hosts): query console with schema browser, CSV/JSON export, and read-only-by-default agent tools |
 | Tailscale | on | Your tailnet's devices with live status and addresses; add any as an SSH/RDP/VNC connection; agent tools to list, inspect and approve devices and read the access policy. Install Tailscale on the webdesk server so it can reach 100.x addresses. |
 | Cloudflare | off | Cloudflare Access sign-in; agent tools for zones, DNS, cache purge, tunnels |
-| Notifications | off | Slack, Discord or webhook messages when an agent needs approval or a run fails |
+| Notifications | off | Slack, Discord, ntfy or webhook messages: approvals, failed runs, alerts, scheduled tasks and sign-ins |
+| Alerts & scheduled tasks | on | The Automation page. Nothing is watched or scheduled until you set it up. |
 
 Writing your own is described in [PLUGINS.md](PLUGINS.md): protocols, pages, agent tools, sign-in methods, recorders,
 events and settings.

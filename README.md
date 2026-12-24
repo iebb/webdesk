@@ -31,6 +31,7 @@ webdesk is a self-hosted gateway to the machines you use. Sign in with a passkey
 - **Made for computers you don't trust.** Approve the sign-in on your phone, so you never type a password on a shared keyboard. On a shared computer, clipboard and file transfer stay off and idle sessions end by themselves.
 - **One place for everything.** Remote desktops, terminals, files, a code editor with git, and database consoles, across as many accounts and servers as you like.
 - **Your server, your data.** One container that you run. Passwords and keys are encrypted there and never sent to the browser.
+- **On duty while you are away.** Terminals keep running when you close the tab or lose the connection. webdesk watches your servers and sends you a message when one goes down or fills up.
 - **Ready for AI agents.** Give an agent access to chosen connections only, approve risky steps in the chat, and replay everything it did.
 - **Made to be extended.** Every protocol is a plugin, and you can write your own.
 
@@ -39,7 +40,7 @@ webdesk is a self-hosted gateway to the machines you use. Sign in with a passkey
 | Type | Connect to | What you get |
 |---|---|---|
 | **Remote desktops** | UU Remote (网易UU远程), RustDesk, RDP, VNC | Desktop. UU and RustDesk also have a terminal; UU has file transfer. |
-| **Servers** | Any SSH host | Terminal, SFTP files, code editor with git, live monitor, previews of web apps, coding agents in tmux. Jump hosts work too. |
+| **Servers** | Any SSH host | Terminal, SFTP files, code editor with git, live monitor, Docker containers, previews of web apps, coding agents in tmux. Jump hosts work too. |
 | **Databases** | MySQL, MariaDB, PostgreSQL, MongoDB, Redis, SQLite | Query console, schema browser, CSV and JSON export. Read-only unless you allow changes. |
 | **Networks** | Tailscale | Your devices and their status. Add any of them in a click. |
 | **Browsers** | Headless Chromium, or any DevTools endpoint | A live browser that you and your agents share |
@@ -55,6 +56,10 @@ webdesk is a self-hosted gateway to the machines you use. Sign in with a passkey
 <tr>
 <td width="50%"><img src="docs/images/monitor.webp" alt="See how a server is doing, with nothing to install on it"><br><sub>See how a server is doing, with nothing to install on it</sub></td>
 <td width="50%"><img src="docs/images/preview.webp" alt="Open web apps that only run on the server, such as a development server"><br><sub>Open web apps that only run on the server, such as a development server</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/containers.webp" alt="See your containers, read their logs and open a shell inside"><br><sub>See your containers, read their logs and open a shell inside</sub></td>
+<td width="50%"><img src="docs/images/tasks.webp" alt="Let an agent check your servers every morning"><br><sub>Let an agent check your servers every morning</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/database.webp" alt="Query databases, read-only by default"><br><sub>Query databases, read-only by default</sub></td>
@@ -94,7 +99,7 @@ webdesk is an MCP server, so Claude Code, Codex or any other MCP client can work
 claude mcp add --transport http webdesk https://desk.example.com/mcp --header "Authorization: Bearer wd_…"
 ```
 
-Commands an agent runs are logged, and its runs can be replayed under **Activity**. There is also an assistant inside webdesk, which asks before it runs a command or changes a file.
+Commands an agent runs are logged, and its runs can be replayed under **Activity**. There is also an assistant inside webdesk, which asks before it runs a command or changes a file. It can also work on a schedule, such as checking the logs every morning, and message you only when something needs attention.
 
 ## Security
 

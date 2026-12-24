@@ -41,12 +41,13 @@ await shot('terminal');
 await type("clear; printf '2026-12-24 10:20:30 INFO  listening on 0.0.0.0:3000\\n2026-12-24 10:20:41 WARN  slow query on 10.0.0.5:5432, 812 ms\\n2026-12-24 10:21:02 ERROR write /var/log/app.log: No space left on device\\n203.0.113.9 - \"GET /api/items HTTP/1.1\" 200 512\\n203.0.113.9 - \"GET /admin HTTP/1.1\" 403 12\\n'");
 await sleep(9000);
 for (const [name, command] of [['Disk space', 'df -h'], ['Follow the app log', 'journalctl -fu app --since "10 min ago"'], ['Restart nginx', 'sudo nginx -t && sudo systemctl reload nginx'], ['Update packages', 'sudo apt update\nsudo apt upgrade']]) await api('snippets', 'POST', { name, command });
-await js("document.querySelector('.capsule .tools button').click()"); await sleep(3000); await shot('snippets');
+await js("document.querySelector('.capsule .tools button').click()"); await sleep(3000); await shot('snippets'); await js("document.querySelector('.capsule .end').click()"); await sleep(500);
 await open(`/open/${web.id}/shell/monitor`, "document.querySelectorAll('.mon-table tbody tr').length > 5"); await sleep(60000); await shot('monitor');
 await open(`/open/${web.id}/shell/preview`, "document.querySelectorAll('.pv-app').length > 3");
 await js("[...document.querySelectorAll('.pv-app')].find((b) => /:3000/.test(b.textContent)).click()"); await until("document.querySelector('.pv-stage iframe')"); await sleep(2500);
 const shopTab = await cdp.attach((await cdp.send('Target.getTargets')).targetInfos.find((x) => x.type === 'iframe').targetId);
 await shopTab.send('Runtime.evaluate', { expression: "document.querySelector('form').requestSubmit()" }); await sleep(4000); await shot('preview');
+await open(`/open/${web.id}/shell/docker`, "document.querySelectorAll('.dk-row').length > 6 && /%/.test(document.querySelector('.dk-num').textContent)"); await shot('containers');
 await open(`/open/${web.id}/shell/editor`, "document.querySelector('.ed-row')");
 await js("(()=>{const i=document.querySelector('.ed-path');i.value='~/shop';i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");
 const row = (n) => `[...document.querySelectorAll('.ed-row')].find((r) => r.querySelector('.ed-name')?.textContent === '${n}')`;
@@ -61,4 +62,9 @@ await open('/settings/appearance', "document.querySelectorAll('.tcard').length >
 await look('luna'); await open('/resources', "document.querySelectorAll('.rcard').length > 4"); await shot('theme-luna');
 await look('light'); await open('/resources', "document.querySelectorAll('.rcard').length > 4"); await shot('resources-light');
 await size(390, 844, true); await look('mint'); await open('/resources', "document.querySelectorAll('.rcard').length > 4"); await shot('phone');
+await size(1360, 850); await api('admin/assistant', 'PUT', { enabled: true, apiKey: 'sk-ant-demo' }); // answered by dev/demo/fake-model.mjs
+await api('admin/plugins/notify', 'PUT', { enabled: true, values: { url: 'https://hooks.example.com/demo', format: 'slack', tasks: false } });
+const task = await api('plugins/automation/tasks', 'POST', { name: 'Morning check', prompt: 'Check the containers and their logs since yesterday. Tell me about errors that are new or happen often, with the likely cause.', connections: [web.id], exec: true, when: { kind: 'days', at: '08:00', days: [1, 2, 3, 4, 5], tz: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+await api(`plugins/automation/tasks/${task.id}/run`, 'POST', {}); await sleep(5000);
+await open('/automation/tasks/' + task.id, "document.querySelectorAll('.auto-run li').length > 1"); await shot('tasks');
 process.exit(0);

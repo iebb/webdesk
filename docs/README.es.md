@@ -31,6 +31,7 @@ webdesk es una puerta de acceso autoalojada a los equipos que usas. Inicia sesi�
 - **Pensado para equipos en los que no confías.** Aprueba el inicio de sesión en tu teléfono y no escribas contraseñas en un teclado compartido. En un equipo compartido, el portapapeles y la transferencia de archivos quedan desactivados y las sesiones inactivas terminan solas.
 - **Todo en un solo lugar.** Escritorios remotos, terminales, archivos, un editor de código con git y consolas de bases de datos, con tantas cuentas y servidores como quieras.
 - **Tu servidor, tus datos.** Un contenedor que ejecutas tú. Las contraseñas y claves se cifran allí y nunca llegan al navegador.
+- **De guardia cuando no estás.** Las terminales siguen en ejecución al cerrar la pestaña o perder la conexión. webdesk vigila tus servidores y te avisa cuando uno deja de responder o se llena.
 - **Listo para agentes de IA.** Da acceso solo a las conexiones que elijas, aprueba los pasos delicados en el chat y reproduce todo lo que hizo el agente.
 - **Hecho para ampliarse.** Cada protocolo es un plugin y puedes escribir los tuyos.
 
@@ -39,7 +40,7 @@ webdesk es una puerta de acceso autoalojada a los equipos que usas. Inicia sesi�
 | Tipo | Conexión | Qué ofrece |
 |---|---|---|
 | **Escritorios remotos** | UU Remote (网易UU远程), RustDesk, RDP, VNC | Escritorio. UU y RustDesk también tienen terminal; UU, transferencia de archivos. |
-| **Servidores** | Cualquier host SSH | Terminal, archivos SFTP, editor de código con git, monitor en vivo, vistas previas de aplicaciones web, agentes de programación en tmux. También con hosts de salto. |
+| **Servidores** | Cualquier host SSH | Terminal, archivos SFTP, editor de código con git, monitor en vivo, contenedores Docker, vistas previas de aplicaciones web, agentes de programación en tmux. También con hosts de salto. |
 | **Bases de datos** | MySQL, MariaDB, PostgreSQL, MongoDB, Redis, SQLite | Consola de consultas, explorador de esquemas, exportación a CSV y JSON. Solo lectura salvo que permitas cambios. |
 | **Redes** | Tailscale | Tus dispositivos y su estado. Agrega cualquiera con un clic. |
 | **Navegadores** | Chromium sin interfaz o cualquier endpoint de DevTools | Un navegador en vivo que compartes con tus agentes |
@@ -55,6 +56,10 @@ webdesk es una puerta de acceso autoalojada a los equipos que usas. Inicia sesi�
 <tr>
 <td width="50%"><img src="images/monitor.webp" alt="Mira cómo va un servidor sin instalar nada en él"><br><sub>Mira cómo va un servidor sin instalar nada en él</sub></td>
 <td width="50%"><img src="images/preview.webp" alt="Abre aplicaciones web que solo se ejecutan en el servidor, como un servidor de desarrollo"><br><sub>Abre aplicaciones web que solo se ejecutan en el servidor, como un servidor de desarrollo</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="images/containers.webp" alt="Mira tus contenedores, lee sus registros y abre una consola dentro"><br><sub>Mira tus contenedores, lee sus registros y abre una consola dentro</sub></td>
+<td width="50%"><img src="images/tasks.webp" alt="Haz que un agente revise tus servidores cada mañana"><br><sub>Haz que un agente revise tus servidores cada mañana</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="images/database.webp" alt="Consulta bases de datos, solo lectura por defecto"><br><sub>Consulta bases de datos, solo lectura por defecto</sub></td>
@@ -94,7 +99,7 @@ webdesk es un servidor MCP, así que Claude Code, Codex o cualquier otro cliente
 claude mcp add --transport http webdesk https://desk.example.com/mcp --header "Authorization: Bearer wd_…"
 ```
 
-Los comandos que ejecuta un agente quedan registrados y su trabajo se puede reproducir después. webdesk también incluye un asistente, que pide permiso antes de ejecutar un comando o modificar un archivo.
+Los comandos que ejecuta un agente quedan registrados y su trabajo se puede reproducir después. webdesk también incluye un asistente, que pide permiso antes de ejecutar un comando o modificar un archivo. También puede trabajar con horario, por ejemplo revisar los registros cada mañana, y avisarte solo cuando algo requiera atención.
 
 ## Seguridad
 

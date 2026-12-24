@@ -83,12 +83,15 @@ break the gateway.
 | `session.open` | `{ user, owner, upstream: { id, kind, name }, deviceId, action }`. `owner` differs from `user` on shared connections. |
 | `session.close` | same as `session.open`, plus `durationMs` |
 | `upstream.create` / `upstream.update` / `upstream.delete` | `{ user, upstream }` |
+| `alert` | `{ user, state: 'open' \| 'over', upstream, rule, subject, value, limit, text }`: a watched server has a problem, or it is over |
+| `task.done` | `{ user, task: { id, name }, status, text, run }`: a scheduled task has something to report |
+| `agent.message` | `{ user, text }`: an agent used `notify_user` |
 | `agent.approval` | `{ user, tool, connection?, input, via }`: an agent is waiting for the user to approve a step |
 | `agent.run.start` | `{ user, title, agent, via, id }` |
 | `agent.run.end` | `{ user, title, agent, via, id, tools, errors, approvals, declined, connections, started, ended }` |
 
 These are enough for an audit log, notifications, usage metering, and similar. The built-in
-[`plugins/notify`](../plugins/notify) posts approvals and finished runs to Slack, Discord or any webhook in about 60 lines.
+[`plugins/notify`](../plugins/notify) posts them to Slack, Discord, ntfy or any webhook in under 100 lines.
 
 ### Agent tools (MCP)
 
@@ -205,6 +208,9 @@ webdesk.protocol({
   async wsProxy(ctx, ws, { name, query }) { /* raw proxies at /ws/proxy/<upstream>/<name> */ },
   async action(ctx, name, body) { /* POST /api/upstreams/<id>/x/<name> */ },
 
+  probes: true,                         // optional: listDevices() really checks `online`, so alerts can watch it
+  async watch(ctx) { return { async sample() { /* { disks, mem, load, cores } */ }, close() {} }; },  // optional: figures for alerts
+
   login: {                              // optional QR sign-in (see the UU plugin)
     async start(ctx) { return { qr: 'text to encode', state: {} }; },
     async poll(ctx, state) { return { status: 'pending' | 'scanned' | 'done' | 'expired' | 'error', secrets, config }; },
@@ -248,6 +254,8 @@ export async function mount(container, { upstream, device, viewerConfig, wsUrl, 
     ctrlAltDel() {},       // optional: shows the Ctrl+Alt+Del button
     stats: async () => ({ rttMs, fps, bytes, width, height, route }),  // optional: live readout in the toolbar
     typeText(text) {},     // optional: phone soft keyboard support (or expose keyTarget: element)
+    keeps: () => false,    // optional: does its program go on when the tab is closed? Then implement end() too
+    end() {},              // optional: the End button was pressed (dispose() follows)
     tools: [],             // optional: extra buttons in the session bar: { id, icon, label, run }. Pass on a terminal's own (term.tools)
   };
 }

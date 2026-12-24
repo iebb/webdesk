@@ -5,6 +5,11 @@ Notable changes, newest first. Versions follow [Semantic Versioning](https://sem
 ## Unreleased
 
 ### Added
+- Terminals that survive a disconnect: they reconnect by themselves, and keep running after you close the tab, so you can continue on another computer.
+- Alerts: a message when a server goes down, a disk is nearly full, or memory or load is high.
+- Scheduled tasks: the assistant works at set times and tells you when something needs attention.
+- Containers: Docker containers of an SSH host, with figures, logs, a shell inside, and start, stop and restart.
+- Agents can send you a message with the new `notify_user` tool, and messages can go to the ntfy phone app.
 - App previews: open web apps that run on your SSH hosts, inside webdesk or in a new tab. They need a wildcard address, set on the Admin page.
 - Jump hosts: an SSH connection can go through another one. Importing an SSH config keeps `ProxyJump` when the jump host is in the same file.
 - A live monitor for SSH hosts: CPU, memory, load, network, disks and processes, with nothing to install.
@@ -13,6 +18,8 @@ Notable changes, newest first. Versions follow [Semantic Versioning](https://sem
 - The host's name is shown when you are asked to trust its key.
 
 ### Changed
+- Closing an SSH terminal's tab no longer ends its programs. Use the End button, or set the time to 0 under Admin → Plugins → SSH.
+- Lists and headings in the assistant's replies are shown as such.
 - The Docker Compose file now uses a `Caddyfile` next to it.
 - Cards show at most four buttons. The other actions are in the ⋯ menu.
 - For SQLite, you pick the SSH connection from a list instead of typing its name.

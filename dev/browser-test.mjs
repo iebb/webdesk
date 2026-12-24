@@ -22,6 +22,7 @@ const shows = (re) => until(`${re}.test(${screen})`);
 const focusTerm = () => js(q('.xterm-helper-textarea') + '.focus()');
 const terminal = async (u, mode = 'terminal') => { await open(`/open/${u.id}/shell/${mode}`, q('.xterm-rows')); await shows(/web-1/); await focusTerm(); };
 
+await page.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__ws = []; window.WebSocket = class extends WebSocket { constructor(...a) { super(...a); __ws.push(this); } };' }); // to cut connections
 await size(1280, 800);
 await look('mint');
 const bastion = await ssh('Bastion', 'bastion');
@@ -65,6 +66,46 @@ await step('a snippet can be saved, put at the prompt, and run', async () => {
   await focusTerm(); await type(''); await shows(/hello-2/);
   await type('clear'); await click('.snip-item .snip-acts button'); await shows(/hello-2/);
   assert.equal((await api('snippets')).length, 1);
+});
+
+await step('a terminal survives a lost connection, a closed tab and a reload, and ends when asked to', async () => {
+  await terminal(inner); await type('clear; X=kept; echo before-$((40+2))'); await shows(/before-42/);
+  await js('window.__n = __ws.length; __ws.at(-1).close()'); await type('echo $X-$((1+1))'); // typed while it reconnects
+  await until('__ws.length > __n'); await shows(/before-42[^]*kept-2/);
+  await js("window.__n = __ws.length; __ws.at(-1).onmessage = () => {}; document.dispatchEvent(new Event('visibilitychange'))"); // a connection that is dead without knowing it
+  await until('__ws.length > __n', 20000); await focusTerm(); await type('echo $X-$((2+2))'); await shows(/kept-4/);
+  await click('.stab .x:last-child'); await until("/still running/i.test(document.querySelector('#toast').textContent)");
+  await until("[...document.querySelectorAll('.rcard')].some((c) => /Inner/.test(c.textContent) && /terminals? running/.test(c.textContent))");
+  await terminal(inner); await shows(/kept-2/);
+  const before = (await api(`upstreams/${inner.id}/devices`))[0].running; await click('.capsule .end');
+  for (let i = 0; i < 50 && (await api(`upstreams/${inner.id}/devices`))[0].running >= before; i++) await sleep(100);
+  assert.equal((await api(`upstreams/${inner.id}/devices`))[0].running, before - 1);
+});
+
+await step('containers: figures, logs that go on, a shell inside, stop and start', async () => {
+  const row = (n) => `[...document.querySelectorAll('.dk-row')].find((r) => r.querySelector('b').textContent === '${n}')`, press = (n, i) => js(`${row(n)}.querySelectorAll('.acts button')[${i}].click()`);
+  await open(`/open/${inner.id}/shell/docker`, `${row('worker')} && /98%/.test(${row('worker')}.textContent) && /unhealthy/.test(${row('worker')}.textContent)`);
+  await press('worker', 0); await shows(/ECONNREFUSED/); await shows(/heartbeat/);
+  await click('.dk-bar .filters button:last-child'); await shows(/container/); await focusTerm(); await type('echo in-$((20+3))'); await shows(/in-23/);
+  await click('.dk-bar .ghost'); await until(row('web')); await js('window.confirm = () => true'); await press('web', 3); await until(`/Exited/.test(${row('web')}.textContent)`);
+  await press('web', 1); await until(`/Up/.test(${row('web')}.textContent) && document.querySelector('.dk-head .muted').textContent.startsWith('7')`);
+});
+
+await step('alerts: a watched server shows its figures and what is wrong', async () => {
+  await open('/automation', "document.querySelectorAll('.auto .switch').length > 1"); const row = "[...document.querySelectorAll('.auto .row')].find((r) => /Inner/.test(r.textContent) && r.querySelector('.switch'))";
+  await js(`${row}.querySelector('.switch input').click()`); await until(`/Memory \\d+%/.test(${row}.textContent)`);
+  await js(`${row}.querySelector('.iconbtn').click()`); await fill('#dlg [name=disk]', '1'); await click('#dlg .btn.primary');
+  await until("/Inner: disk .* full/.test(document.querySelector('.auto-open')?.textContent || '')", 20000);
+  await js(`${row}.querySelector('.switch input').click()`); await until("!document.querySelector('.auto-open')");
+});
+
+await step('a scheduled task is set up, runs, and says what needs attention', async () => {
+  await api('admin/assistant', 'PUT', { enabled: true, apiKey: 'sk-ant-demo' });
+  await open('/automation/tasks', q('.auto-examples')); await click('.auto-examples button'); await until(q('#dlg [name=conn]'));
+  await js(`[...document.querySelectorAll('#dlg [name=conn]')].find((c) => c.parentNode.textContent === 'Inner').click()`); await fill('#dlg [name=at]', '07:30'); await click('#dlg .btn.primary');
+  await until("/Every day at 07:30/.test(document.querySelector('.auto-task')?.textContent || '')"); await click('.auto-task .acts button');
+  await until("/Needs attention/.test(document.querySelector('.auto-task').textContent)", 20000); await click('.auto-task .grow'); await until("/worker is unhealthy/.test(document.querySelector('.auto-run').textContent) && document.querySelectorAll('.auto-run li').length === 2");
+  await click('.auto-run .btn'); await until("/ssh_exec/.test(document.querySelector('.timeline')?.textContent || '')");
 });
 
 await step('the monitor shows the host, live', async () => {
@@ -126,7 +167,7 @@ await step('an SSH config is imported with its jump host', async () => {
 
 await step('every main screen opens on a phone without sideways scrolling', async () => {
   await size(390, 844, true);
-  for (const [p, ready] of [['/resources', '.rcard'], ['/connections', '.row, .ccard, .card'], ['/activity', '.actpage'], ['/settings/appearance', '.tcard'], ['/admin', '#prevcard input']]) {
+  for (const [p, ready] of [['/resources', '.rcard'], ['/connections', '.row, .ccard, .card'], ['/activity', '.actpage'], ['/automation', '.auto .card'], ['/automation/tasks', '.auto .card'], ['/settings/appearance', '.tcard'], ['/admin', '#prevcard input']]) {
     await open(p, q(ready)); assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), p);
   }
 });

@@ -9,6 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import otplib from 'otplib';
 import { startHost } from './host.mjs';
+import { startModel } from './fake-model.mjs';
 import { startShopApp } from './shop-app.mjs';
 import { CDP } from '../../plugins/browser/server/cdp.js';
 
@@ -60,7 +61,7 @@ const { Users } = await import('../../server/core/store.js');
 const { hashPassword } = await import('../../server/auth/sessions.js');
 const secret = otplib.authenticator.generateSecret(), password = crypto.randomBytes(18).toString('hex');
 Users.set('ann', { password: hashPassword(password), totp: secret, role: 'admin', createdAt: Date.now() });
-const srv = spawn(process.execPath, ['--import', new URL('preload.mjs', import.meta.url).href, path.join(root, 'server/index.js')], { env: { ...process.env, DEMO_PORT: String(hostPort), WEBREMOTE_PORT: String(port), WEBREMOTE_PUBLIC_URL: B, WEBDESK_PREVIEW_URL: `http://*.preview.localhost:${port}`, WEBREMOTE_INSECURE_COOKIE: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const srv = spawn(process.execPath, ['--import', new URL('preload.mjs', import.meta.url).href, path.join(root, 'server/index.js')], { env: { ...process.env, DEMO_PORT: String(hostPort), WEBREMOTE_PORT: String(port), ANTHROPIC_BASE_URL: await startModel(), WEBDESK_ALERT_EVERY_MS: '1000', WEBREMOTE_PUBLIC_URL: B, WEBDESK_PREVIEW_URL: `http://*.preview.localhost:${port}`, WEBREMOTE_INSECURE_COOKIE: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
 children.push(srv);
 await new Promise((r) => srv.stdout.on('data', (d) => { if (String(d).includes('[webdesk] http')) r(); }));
 const login = await fetch(B + '/api/login', { method: 'POST', headers: { origin: B, 'Content-Type': 'application/json' }, body: JSON.stringify({ user: 'ann', password, totp: otplib.authenticator.generate(secret) }) });

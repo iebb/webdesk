@@ -31,6 +31,7 @@ webdesk 是一个自托管的网关，通往你使用的每一台机器。在任
 - **为不可信的电脑而设计。** 在手机上确认登录，不必在公用键盘上输入密码。在公用电脑上，剪贴板和文件传输保持关闭，闲置的会话会自动结束。
 - **一切集中在一处。** 远程桌面、终端、文件、带 git 的代码编辑器和数据库控制台，账号和服务器数量不限。
 - **你的服务器，你的数据。** 只需运行一个容器。密码和密钥在服务器上加密保存，绝不发送到浏览器。
+- **离开时也在值守。** 关闭标签页或断开连接后，终端仍会继续运行。webdesk 会监控你的服务器，在服务器无法连接或磁盘将满时发消息给你。
 - **为 AI 智能体做好准备。** 只开放你选定的连接，在对话中批准有风险的操作，并可回放它做过的每一步。
 - **易于扩展。** 每种协议都是插件，你也可以编写自己的插件。
 
@@ -39,7 +40,7 @@ webdesk 是一个自托管的网关，通往你使用的每一台机器。在任
 | 类型 | 连接到 | 提供的功能 |
 |---|---|---|
 | **远程桌面** | UU 远程、RustDesk、RDP、VNC | 桌面。UU 和 RustDesk 还有终端，UU 支持文件传输。 |
-| **服务器** | 任意 SSH 主机 | 终端、SFTP 文件、带 git 的代码编辑器、实时监控、Web 应用预览、tmux 中的编程智能体。支持跳板机。 |
+| **服务器** | 任意 SSH 主机 | 终端、SFTP 文件、带 git 的代码编辑器、实时监控、Docker 容器、Web 应用预览、tmux 中的编程智能体。支持跳板机。 |
 | **数据库** | MySQL、MariaDB、PostgreSQL、MongoDB、Redis、SQLite | 查询控制台、结构浏览、CSV 和 JSON 导出。默认只读，除非你允许修改。 |
 | **网络** | Tailscale | 查看设备及其状态，一键添加。 |
 | **浏览器** | 无头 Chromium，或任意 DevTools 端点 | 你和智能体共用的实时浏览器 |
@@ -55,6 +56,10 @@ webdesk 是一个自托管的网关，通往你使用的每一台机器。在任
 <tr>
 <td width="50%"><img src="images/monitor.webp" alt="实时查看服务器状态，服务器上无需安装任何东西"><br><sub>实时查看服务器状态，服务器上无需安装任何东西</sub></td>
 <td width="50%"><img src="images/preview.webp" alt="打开只在服务器上运行的 Web 应用，例如开发服务器"><br><sub>打开只在服务器上运行的 Web 应用，例如开发服务器</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="images/containers.webp" alt="查看容器、阅读日志，并在容器内打开 Shell"><br><sub>查看容器、阅读日志，并在容器内打开 Shell</sub></td>
+<td width="50%"><img src="images/tasks.webp" alt="让智能体每天早上检查你的服务器"><br><sub>让智能体每天早上检查你的服务器</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="images/database.webp" alt="查询数据库，默认只读"><br><sub>查询数据库，默认只读</sub></td>
@@ -94,7 +99,7 @@ webdesk 是 MCP 服务器，Claude Code、Codex 或其他 MCP 客户端都可以
 claude mcp add --transport http webdesk https://desk.example.com/mcp --header "Authorization: Bearer wd_…"
 ```
 
-智能体执行的命令都有记录，运行过程可以回放。webdesk 内也有一个助手，执行命令或修改文件前会先征求你的同意。
+智能体执行的命令都有记录，运行过程可以回放。webdesk 内也有一个助手，执行命令或修改文件前会先征求你的同意。它还能按计划工作，例如每天早上检查日志，只在需要关注时给你发消息。
 
 ## 安全
 

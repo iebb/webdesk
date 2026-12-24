@@ -2,7 +2,7 @@
 
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org): a new major version can need changes on your side, and says so here.
 
-## Unreleased
+## 1.1.0 (2026-12-24)
 
 ### Added
 - Terminals that survive a disconnect: they reconnect by themselves, and keep running after you close the tab, so you can continue on another computer.

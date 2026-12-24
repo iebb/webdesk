@@ -11,6 +11,7 @@ import { JsonFile, Upstreams, Users } from '../core/store.js';
 import * as plugins from '../plugins/host.js';
 import * as hooks from '../core/hooks.js';
 import * as record from '../core/record.js';
+import { VERSION } from '../services/updates.js';
 
 export const PERMS = { read: 'List connections, devices and status', exec: 'Run commands on hosts', files: 'Read and write files on hosts' };
 const tokens = new JsonFile('tokens.json', {});
@@ -165,7 +166,7 @@ async function handleRpc(rec, msg, req) {
   const isNotification = id === undefined;
   if (method === 'initialize') {
     const v = PROTOCOL_VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOL_VERSIONS[0];
-    return { jsonrpc: '2.0', id, result: { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'webdesk', version: '1.0.0' },
+    return { jsonrpc: '2.0', id, result: { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'webdesk', version: VERSION },
       instructions: 'webdesk gives you controlled access to the user\'s remote computers and servers. Start with list_connections. Prefer read-only commands; explain risky actions before running them.' } };
   }
   if (method.startsWith('notifications/')) return isNotification ? null : { jsonrpc: '2.0', id, result: {} };

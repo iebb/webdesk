@@ -63,7 +63,7 @@ test('agent tokens and MCP', async () => {
     assert.equal((await fetch(B + '/mcp')).status, 405);
 
     const init = await mcp(full.token, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-    assert.equal(init.body.result.serverInfo.name, 'webdesk');
+    assert.deepEqual(init.body.result.serverInfo, { name: 'webdesk', version: JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version });
     assert.equal((await mcp(full.token, 'notifications/initialized')).status, 200);
     const names = (await mcp(full.token, 'tools/list', {})).body.result.tools.map((t) => t.name);
     for (const n of ['list_connections', 'list_devices', 'ssh_exec', 'ssh_list', 'ssh_read_file', 'ssh_write_file']) assert.ok(names.includes(n), n);

@@ -5,6 +5,8 @@ import path from 'node:path';
 
 const ROOT = process.env.WEBDESK_UPDATES_DIR || '/updates';
 const IN = path.join(ROOT, 'inbox'), OUT = path.join(ROOT, 'outbox');
+/** The release this is, from package.json. REVISION is the exact commit. */
+export const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 export const REVISION = process.env.WEBDESK_REVISION || 'dev';
 const readJson = (f) => { try { const s = fs.readFileSync(path.join(OUT, f), 'utf8'); return s.length < 64 << 10 ? JSON.parse(s) : null; } catch { return null; } };
 export const available = () => fs.existsSync(IN) && fs.existsSync(OUT);

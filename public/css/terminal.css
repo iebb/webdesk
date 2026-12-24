@@ -21,3 +21,4 @@
 .snip-use b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .snip-use code { font: 12px "Google Sans Code", ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .snip-acts { display: flex; align-items: center; gap: 4px; } .snip-item .snip-acts { padding-right: 5px; gap: 0; } .snip form .grow { flex: 1; } .snip form textarea { font-family: "Google Sans Code", ui-monospace, monospace; }
 @media (max-width: 560px) { .snip { padding-top: 48px; } }
+.snip-item.on { border-color: var(--accent); } .snip-use:disabled { cursor: default; }

@@ -7,7 +7,7 @@ import net from 'node:net';
 import { originOf } from '#server/previews/address.js';
 import { register } from '#server/previews/gateway.js';
 import { send } from './connect.js';
-import { sq } from './terminal.js';
+import { sq } from './quote.js';
 import { exec } from './tools.js';
 
 const PORTS = `: webdesk-ports

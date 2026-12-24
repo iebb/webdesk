@@ -108,7 +108,7 @@ function allTools() {
     inputSchema: { type: 'object', ...t.inputSchema, properties: { connection: connectionArg, ...(t.inputSchema?.properties || {}) }, required: ['connection', ...(t.inputSchema?.required || [])] },
     async run(rec, args, call) { const { ctx } = resolveConnection(rec, args.connection, a.kind); call.owner = ctx.owner; return t.handler(ctx, args, call); },
   })));
-  const standalone = plugins.standaloneTools().map((t) => ({ ...t, perm: t.perm || 'exec', run: (rec, args, call) => t.handler({ user: rec.user, token: rec.id, connections: [...rec.connections], perms: [...rec.perms], role: Users.isAdmin(Users.get(rec.user)) ? 'admin' : 'user' }, args, call) }));
+  const standalone = plugins.standaloneTools().map((t) => ({ ...t, perm: t.perm || 'exec', run: (rec, args, call) => t.handler({ user: rec.user, token: rec.id, via: (rec.run || runsByToken.get(rec.id))?.via || 'mcp', connections: [...rec.connections], perms: [...rec.perms], role: Users.isAdmin(Users.get(rec.user)) ? 'admin' : 'user' }, args, call) }));
   return [...core, ...fromProtocols, ...standalone];
 }
 

@@ -13,17 +13,18 @@ export async function turn(ws, s, st, text, scope, send, cfg) {
   const mine = Upstreams.listFor(s.user).map((u) => u.id);
   const conns = Array.isArray(scope.connections) ? scope.connections.filter((id) => mine.includes(id)) : mine;
   const perms = ['read', ...(scope.exec ? ['exec'] : []), ...(scope.files ? ['files'] : [])];
-  const grant = { id: 'chat:' + s.sid.slice(0, 8), user: s.user, connections: conns, perms, expires: Infinity, run: st.run };
+  const grant = { id: `${s.via || 'chat'}:${s.sid.slice(0, 8)}`, user: s.user, connections: conns, perms, expires: Infinity, run: st.run };
   const autoApprove = !!scope.autoApprove && !s.publicMode;
   const reg = agents.toolsFor(grant);
   const tools = [
     ...reg.map((t) => ({ name: t.name, description: t.description, input_schema: { type: 'object', ...t.inputSchema }, eager_input_streaming: true })),
-    ...ORG_TOOLS.map((t) => ({ ...t, eager_input_streaming: true })), ...UI_TOOLS.map((t) => ({ ...t, eager_input_streaming: true })),
+    ...(st.unattended ? [] : [...ORG_TOOLS, ...UI_TOOLS]).map((t) => ({ ...t, eager_input_streaming: true })),
   ];
   const schemaOf = Object.fromEntries(tools.map((t) => [t.name, t.input_schema]));
   st.messages.push({ role: 'user', content: text });
 
   for (let step = 0; step < 40; step++) {
+    if (st.stopped) throw Object.assign(new Error('Stopped'), { name: 'AbortError' }); // while a tool was running
     st.abort = new AbortController();
     const stream = client.beta.messages.stream({
       model: cfg.model, max_tokens: 16000,
@@ -64,7 +65,7 @@ export async function turn(ws, s, st, text, scope, send, cfg) {
         try { r = { text: orgTool(s.user, b.name, input), isError: false }; } catch (e) { r = { text: e.message, isError: true }; }
         st.run?.event({ t: 'tool', tool: b.name, perm: 'organizer', input, ok: !r.isError, approval: 'none', output: r.text });
       } else {
-        r = await agents.callTool(grant, b.name, input, { via: 'chat', approval: needsApproval ? 'user' : perm === 'read' ? 'none' : 'auto' });
+        r = await agents.callTool(grant, b.name, input, { via: s.via || 'chat', approval: needsApproval ? 'user' : perm === 'read' ? 'none' : 'auto' });
       }
       const clipped = r.text.length > 60_000 ? r.text.slice(0, 60_000) + '\n[truncated]' : r.text;
       send({ t: 'tool_result', id: b.id, text: clipped.slice(0, 8000), isError: r.isError });

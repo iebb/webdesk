@@ -1,6 +1,7 @@
 // What plugins add for signed-in users: connection types, sidebar pages, and their own JSON routes.
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
+import * as auth from '../auth/sessions.js';
 import * as plugins from '../plugins/host.js';
 import * as record from '../core/record.js';
 import { Upstreams } from '../core/store.js';
@@ -10,7 +11,7 @@ async function pluginRoute({ req, res, url, s, user, role, params, rest, body })
   const r = plugins.findRoute(params.id, req.method, '/' + rest);
   if (!r) throw httpError(404, 'Not found');
   const input = req.method === 'GET' || req.method === 'DELETE' ? Object.fromEntries(url.searchParams) : await body();
-  return r.handler({ user, role, publicMode: s.publicMode, params: r.params, upstreams: () => Upstreams.listFor(user).map((x) => ({ id: x.id, kind: x.kind, name: x.name, owner: x.owner })) }, input, req, res);
+  return r.handler({ user, role, publicMode: s.publicMode, fresh: auth.isFresh(s), params: r.params, upstreams: () => Upstreams.listFor(user).map((x) => ({ id: x.id, kind: x.kind, name: x.name, owner: x.owner })) }, input, req, res);
 }
 
 export default [

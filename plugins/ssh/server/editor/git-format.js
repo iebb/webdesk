@@ -1,11 +1,12 @@
 // Pure helpers for the editor: checking paths and refs, building git commands, reading git's output.
+import { sq } from '../quote.js';
 import path from 'node:path';
 
 export const MAX_READ = 2 * 1024 * 1024;
 export const MAX_DIFF = 1024 * 1024;
 
 // Single-quote for a POSIX shell.
-export const sq = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`;
+export { sq };
 
 export function checkPath(x, what = 'Path') {
   if (typeof x !== 'string' || !x.startsWith('/')) throw new Error(`${what} must be absolute`);

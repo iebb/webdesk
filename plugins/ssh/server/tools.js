@@ -1,6 +1,6 @@
 // Running commands, and the agent (MCP) tools.
 import { connect } from './connect.js';
-import { sq } from './terminal.js';
+import { sq } from './quote.js';
 
 const CAP = 200 * 1024;
 export async function withConn(ctx, fn) {

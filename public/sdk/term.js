@@ -2,7 +2,7 @@
 // for phones (Esc, Tab, Ctrl, Alt, arrows, symbols iOS keyboards hide), sized to the visual
 // viewport so the on-screen keyboard never covers the prompt.
 //   createTerminal(container, { onData, onResize, onBinary?, publicMode, title })
-//     -> { write, focus, fit, cols, rows, dispose, setStatus, tools }   tools: hand them on in the viewer's handle
+//     -> { write, restore, focus, fit, cols, rows, dispose, setStatus, tools }   tools: hand them on in the viewer's handle
 import { t, register } from '/i18n/index.js';
 import strings from './i18n.js';
 import { snippetPanel } from './snippets.js';
@@ -130,6 +130,8 @@ export async function createTerminal(container, { onData, onResize, onBinary, pu
 
   return {
     write: (d) => term.write(typeof d === 'string' ? d : new Uint8Array(d)),
+    /** Clear everything, then show a saved screen. (One from the serialize addon: raw output could ask the terminal things again.) */
+    restore(d) { term.reset(); term.write(d); },
     focus: () => term.focus(),
     fit,
     get cols() { return term.cols; },

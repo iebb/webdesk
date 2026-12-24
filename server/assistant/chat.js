@@ -17,14 +17,15 @@
 //              agent workspaces; each turn runs the CLI there with only webdesk's MCP tools allowed, and
 //              exec/file tools still wait for approval in the chat (agents.hooksByToken).
 import crypto from 'node:crypto';
-import Anthropic from '@anthropic-ai/sdk';
 import * as record from '../core/record.js';
 import * as plugins from '../plugins/host.js';
 import { resolve } from './config.js';
+import { agentName, errorText } from './errors.js';
 import { turn } from './turn-api.js';
 import { turnCli } from './turn-cli.js';
 
-function stopTurn(st) {
+export function stopTurn(st) {
+  st.stopped = true;
   st.abort?.abort();
   try { st.child?.kill('SIGTERM'); } catch {}
   if (st.child && st.cliWs) try { plugins.service('workspace').stopAgent(st.cliWs); } catch {}
@@ -46,19 +47,16 @@ export async function handleSocket(ws, s, { origin }) {
     if (m.t !== 'send' || st.busy) return;
     const text = String(m.text || '').trim().slice(0, 20000);
     if (!text) return;
-    st.busy = true;
+    st.busy = true; st.stopped = false;
     const r = resolve(s.user);
     // Record the turn: prompt, every tool call (in agents.callTool) and the reply.
     let reply = '';
-    st.run = record.agentRun('chat:' + crypto.randomBytes(8).toString('hex'), { title: text, user: s.user, agent: r.kind === 'cli' ? (r.agent === 'claude' ? 'Claude Code' : 'Codex') : r.model || 'assistant', via: 'chat' });
+    st.run = record.agentRun('chat:' + crypto.randomBytes(8).toString('hex'), { title: text, user: s.user, agent: agentName(r), via: 'chat' });
     st.run.event({ t: 'prompt', text: text.slice(0, 20000), scope: { exec: !!m.scope?.exec, files: !!m.scope?.files, autoApprove: !!m.scope?.autoApprove } });
     const sendRec = (o) => { if (o.t === 'text' && typeof o.d === 'string') reply += o.d; if (o.t === 'error') st.run?.event({ t: 'note', text: o.message }); send(o); };
     try { if (r.error) throw new Error(r.error); await (r.kind === 'cli' ? turnCli : turn)(ws, s, st, text, m.scope || {}, sendRec, r); }
     catch (e) {
-      const msg = e instanceof Anthropic.AuthenticationError ? (r.own ? 'Your API key was rejected. Update it under Sign-in & security → Assistant.' : 'The Anthropic API key was rejected. An admin can update it under Admin.')
-        : e instanceof Anthropic.RateLimitError ? 'Rate limited by the Anthropic API. Try again shortly.'
-        : e?.name === 'AbortError' || e instanceof Anthropic.APIUserAbortError ? null
-        : e instanceof Anthropic.APIError ? (r.own && r.baseURL ? `The API server answered with an error (${e.status ?? 'no response'}).` : `Anthropic API error ${e.status}: ${e.message}`) : e.message;
+      const msg = errorText(e, r);
       if (msg) send({ t: 'error', message: msg });
       send({ t: 'done', stop: 'error' });
     } finally {

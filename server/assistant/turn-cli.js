@@ -20,7 +20,7 @@ export async function turnCli(ws, s, st, text, scope, send, r) {
   const mine = Upstreams.listFor(s.user).filter((u) => u.kind !== 'workspace').map((u) => u.id);
   const conns = Array.isArray(scope.connections) ? scope.connections.filter((id) => mine.includes(id)) : mine;
   const perms = ['read', ...(conns.length && scope.exec ? ['exec'] : []), ...(conns.length && scope.files ? ['files'] : [])];
-  const tok = agents.createToken(s.user, { name: 'Assistant chat (CLI)', connections: conns, perms, days: 1, ephemeral: true });
+  const tok = agents.createToken(s.user, { name: st.unattended ? 'Scheduled task (CLI)' : 'Assistant chat (CLI)', connections: conns, perms, days: 1, ephemeral: true });
   const autoApprove = !!scope.autoApprove && !s.publicMode;
   if (st.run) agents.runsByToken.set(tok.id, st.run);
   agents.hooksByToken.set(tok.id, async (name, input, perm) => {

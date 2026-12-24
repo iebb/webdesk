@@ -36,7 +36,7 @@ export function renderShell() {
   const strip = h('div', { class: 'sesstrip' }, [...state.sessions.entries()].map(([key, s]) =>
     h('div', { class: 'stab' + (state.view === key ? ' active' : ''), onclick: () => go(key), ...pressable(() => go(key), s.title) }, s.dot, s.title,
       h('button', { class: 'x re', title: t('sess.reconnect'), 'aria-label': t('sess.reconnect'), onclick: (e) => { e.stopPropagation(); s.reconnect(); } }, icon('refresh')),
-      h('button', { class: 'x', title: t('sess.disconnect'), onclick: (e) => { e.stopPropagation(); s.close(); } }, '×'))));
+      h('button', { class: 'x', title: t('sess.disconnect'), onclick: (e) => { e.stopPropagation(); s.leave(); } }, '×'))));
   const main = h('main', { class: 'main', id: 'main' }, strip);
   const sess = activeSession();
   if (sess) main.append(sess.el);

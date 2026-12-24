@@ -77,3 +77,4 @@
 .rbadge.thumb svg { display: none; }
 .kicon svg { stroke-width: 1.7; }
 .brand-accent { color: #25e5c3; } :root[data-scheme="light"] .brand-accent { color: #087b83; } :root[data-theme="contrast"] .brand-accent { color: inherit; }
+.rmeta .runs { font-style: normal; color: var(--accent); margin-right: 6px; } .rmeta .runs::after { content: " ·"; color: var(--muted); }

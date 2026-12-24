@@ -91,7 +91,7 @@ function deviceCard(u, d) {
       !thumb && kindMark(u.kind), h('i', { class: 'dot ' + (d.online === false ? 'off' : d.online ? 'on' : ''), title: d.online === false ? t('dev.offline') : null })),
     h('div', { class: 'rmeta' },
       h('b', { title: d.address ? `${d.name} · ${d.address}` : d.name }, d.name),
-      h('span', {}, memo ? [icon('note'), ' ', memo.split('\n')[0]] : `${label} · ${d.address || u.name}`)),
+      h('span', {}, d.running > 0 && h('em', { class: 'runs' }, d.running === 1 ? t('dev.runningOne') : t('dev.running', { n: d.running })), memo ? [icon('note'), ' ', memo.split('\n')[0]] : `${label} · ${d.address || u.name}`)),
     h('div', { class: 'racts' },
       // the rest are in the menu, so the name stays readable
       !off && acts.slice(1, 5).map((a) => h('button', { class: 'icon-act', title: a.label, onclick: (e) => { e.stopPropagation(); openSession(u, d, a.id); } }, icon(P[a.icon] ? a.icon : 'monitor'))),
@@ -105,18 +105,19 @@ export async function loadUpstreams() {
   state.upstreams = (await api('upstreams')).sort(byKind);
   for (const id of [...state.devices.keys()]) if (!state.upstreams.some((u) => u.id === id)) state.devices.delete(id);
   refreshLists();
-  await Promise.all(state.upstreams.filter((u) => u.available && u.signedIn !== false).map(async (u) => {
-    // Every device gets a string id and name, whatever the plugin returned (sorting, search and cards rely on it).
-    try {
-      const list = await api(`upstreams/${u.id}/devices`, { bg: true });
-      if (!Array.isArray(list)) throw new Error(t('dev.badList'));
-      // Where a connection is one machine, it goes by the name you gave it, with its address underneath.
-      const single = kindOf(u.kind)?.single && list.length === 1;
-      state.devices.set(u.id, list.filter((d) => d && typeof d === 'object').map((d) => {
-        const name = String(d.name || d.id || u.name || '—');
-        return { ...d, id: String(d.id ?? ''), name: single ? u.name : name, address: single ? name : '' };
-      }));
-    } catch (e) { state.devices.set(u.id, e); }
-    refreshLists();
-  }));
+  await Promise.all(state.upstreams.filter((u) => u.available && u.signedIn !== false).map(loadDevices));
+}
+export async function loadDevices(u) {
+  // Every device gets a string id and name, whatever the plugin returned (sorting, search and cards rely on it).
+  try {
+    const list = await api(`upstreams/${u.id}/devices`, { bg: true });
+    if (!Array.isArray(list)) throw new Error(t('dev.badList'));
+    // Where a connection is one machine, it goes by the name you gave it, with its address underneath.
+    const single = kindOf(u.kind)?.single && list.length === 1;
+    state.devices.set(u.id, list.filter((d) => d && typeof d === 'object').map((d) => {
+      const name = String(d.name || d.id || u.name || '—');
+      return { ...d, id: String(d.id ?? ''), name: single ? u.name : name, address: single ? name : '' };
+    }));
+  } catch (e) { state.devices.set(u.id, e); }
+  refreshLists();
 }

@@ -173,6 +173,8 @@ export function deviceLabel(ua = '') {
   return `${br} on ${os}`;
 }
 
+/** Is the web session with this secret (its CSRF token) still signed in? For things that must not outlive it. */
+export const sessionAlive = (csrf) => [...sessions.values()].some((s) => s.csrf === csrf && !expired(s));
 export function logout(req) { const sid = sidFrom(req); if (sid) { sessions.delete(keyOf(sid)); persist(true); } }
 export function logoutAllFor(user) { for (const [k, s] of sessions) if (s.user === user) sessions.delete(k); persist(true); }
 

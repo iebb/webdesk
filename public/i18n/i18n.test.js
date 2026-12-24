@@ -32,7 +32,7 @@ for (const [code, dict] of Object.entries(DICTS)) {
 
 test("every t('…') key used in the app and plugin pages exists in en", () => {
   const pagesDir = path.join(here, '..', '..', 'plugins');
-  const pages = fs.readdirSync(pagesDir).map((d) => path.join(pagesDir, d, 'public', 'page.js')).filter((f) => fs.existsSync(f));
+  const pages = fs.readdirSync(pagesDir).map((d) => path.join(pagesDir, d, 'public', 'page.js')).filter((f) => fs.existsSync(f) && !fs.existsSync(path.join(path.dirname(f), 'i18n.js'))); // those with texts of their own are checked below
   const appDir = path.join(here, '..', 'app');
   const appFiles = fs.readdirSync(appDir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? fs.readdirSync(path.join(appDir, e.name)).map((f) => path.join(appDir, e.name, f)) : [path.join(appDir, e.name)]));
   const src = [...appFiles, ...pages].map((f) => fs.readFileSync(f, 'utf8')).join('\n');

@@ -6,10 +6,13 @@
 //   session.close     { user, upstream: { id, kind, name }, deviceId, action, durationMs }
 //   agent.call        { user, owner?, token, tool, connection, ok }
 //   upstream.create   { user, upstream }      upstream.update   { user, upstream }      upstream.delete   { user, upstream }
+//   agent.message     { user, text }                               an agent has something to tell the user
+//   alert             { user, state: 'open' | 'over', upstream, rule, subject, value, limit, text }   a watched server has a problem
+//   task.done         { user, task: { id, name }, status, text, run }   a scheduled task has something to report
 //   agent.approval    { user, tool, connection?, input, via }   an agent is waiting for the user to approve a step
 //   agent.run.start   { user, title, agent, via, id }
 //   agent.run.end     { user, title, agent, via, id, tools, errors, approvals, declined, connections, started, ended }
-export const EVENTS = ['agent.approval', 'agent.run.start', 'agent.run.end', 'agent.call', 'auth.login', 'auth.logout', 'session.open', 'session.close', 'upstream.create', 'upstream.update', 'upstream.delete'];
+export const EVENTS = ['alert', 'task.done', 'agent.message', 'agent.approval', 'agent.run.start', 'agent.run.end', 'agent.call', 'auth.login', 'auth.logout', 'session.open', 'session.close', 'upstream.create', 'upstream.update', 'upstream.delete'];
 const handlers = new Map();
 
 export function on(event, fn, owner = 'core') {

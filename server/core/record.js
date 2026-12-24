@@ -29,7 +29,7 @@ export function agentRun(key, meta) {
   const sum = { user: meta.user, title: meta.title, agent: meta.agent, via: meta.via, tools: 0, errors: 0, approvals: 0, declined: 0, connections: [], started: Date.now() };
   let timer = null, closed = false;
   const run = {
-    hs, id: hs[0]?.id || null,
+    hs, id: hs[0]?.id || null, via: meta.via,
     event(e) {
       if (e.t === 'tool') {
         sum.tools++; if (e.ok === false) sum.errors++; if (e.approval === 'user') sum.approvals++; if (e.approval === 'declined') sum.declined++;

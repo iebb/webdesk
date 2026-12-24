@@ -4,19 +4,21 @@ import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { kindOf } from '../core/kinds.js';
+import { loadDevices } from '../views/devices.js';
 import { orgKey } from '../views/organizer.js';
 import { go } from '../core/router.js';
 import { pathLabel, pathOf, setPath } from './session-path.js';
 import { renderShell } from '../views/shell.js';
 import { softKeyboard } from './soft-keyboard.js';
 import { state } from '../core/state.js';
+import { toast } from '../core/ui.js';
 
 // Is this kind of session recorded right now (admin policy)? Shown as ● REC in the session bar.
 function recordedNow(u, mode) {
   const p = state.recording; if (!p) return false;
   if (u.kind === 'rdp' || u.kind === 'vnc') return p.desktop;
   if (u.kind === 'workspace') return p.terminal && mode !== 'login';
-  if (u.kind === 'ssh') return p.terminal && ['terminal', 'agent', ''].includes(mode);
+  if (u.kind === 'ssh') return p.terminal && ['terminal', 'agent', 'docker', ''].includes(mode);
   return false;
 }
 
@@ -46,7 +48,7 @@ export async function openSession(u, d, mode = '') {
     btn('expand', '', t('sess.fullscreen'), () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())),
     btn('refresh', '', t('sess.reconnect'), () => sess.reconnect()),
     h('span', { class: 'sep' }),
-    btn('x', t('sess.end'), t('sess.disconnect'), () => sess.close(), 'end'));
+    btn('x', t('sess.end'), t('sess.disconnect'), () => { handle?.end?.(); sess.close(); }, 'end'));
   const el = h('section', { class: 'session' + (mode && mode !== 'desktop' ? ' term' : '') + (mode === 'files' ? ' files' : '') }, stage, overlay, capsule, kbd.el);
   let handle = null, statTimer = null, snapTimer = null, firstSnap = null;
   let attempt = 0; // each (re)connect gets a number; callbacks from an older one are ignored
@@ -71,6 +73,8 @@ export async function openSession(u, d, mode = '') {
     el, dot, link: 'connecting', title: mode && mode !== 'desktop' ? `${d.name} · ${(kindOf(u.kind)?.actions || []).find((x) => x.id === mode)?.label.toLowerCase() || mode}` : d.name, mode,
     get tools() { return handle?.tools || []; },
     focus() { handle?.focus?.(); },
+    /** Close the tab. Some viewers, such as terminals, leave their program running. */
+    leave() { const kept = handle?.keeps?.(); sess.close(); if (kept) { toast(t('sess.kept', { name: d.name })); setTimeout(() => loadDevices(u), 300); } },
     close() {
       drop(); kbd.dispose(); el.remove(); state.sessions.delete(key);
       if (state.view === key) state.view = 'devices';

@@ -26,15 +26,17 @@ export function waitFor(ws, type, ms = 120_000) {
 export async function connect(ctx, ws) {
   const open = [], end = () => { for (const c of open.splice(0).reverse()) { try { c.end(); } catch { /* already closed */ } } };
   for (const hop of [...jumpContexts(ctx), ctx]) {
+    if (ws?.readyState > 1) { end(); throw new Error('Browser closed'); }
     try { open.push(await connectOne(hop, ws, open.length ? await tunnel(open.at(-1), hop.upstream.config) : undefined)); }
-    catch (e) { end(); throw hop === ctx ? e : new Error(`Jump host "${hop.upstream.name}": ${e.message}`); }
+    catch (e) { end(); throw hop === ctx ? e : Object.assign(new Error(`Jump host "${hop.upstream.name}": ${e.message}`), { unreachable: e.unreachable }); }
   }
   const target = open.pop();
+  target.asked = target.asked || open.some((c) => c.asked); // the user typed something to sign in
   target.once('close', end);
   return target;
 }
 const tunnel = (conn, { host, port }) => new Promise((resolve, reject) => {
-  conn.forwardOut('127.0.0.1', 0, host, Number(port) || 22, (e, stream) => (e ? reject(new Error(`The jump host could not reach ${host}:${Number(port) || 22} (${e.message}).`)) : resolve(stream)));
+  conn.forwardOut('127.0.0.1', 0, host, Number(port) || 22, (e, stream) => (e ? reject(Object.assign(new Error(`The jump host could not reach ${host}:${Number(port) || 22} (${e.message}).`), { unreachable: true })) : resolve(stream)));
 });
 
 function connectOne(ctx, ws, sock) {
@@ -50,9 +52,10 @@ function connectOne(ctx, ws, sock) {
     const conn = new Client();
     let hostKeyOk = false, settled = false;
     const done = (err) => { if (settled) return; settled = true; if (err) { try { conn.end(); } catch {} reject(err); } else resolve(conn); };
-    ws?.on('close', () => { try { conn.end(); } catch {} done(new Error('Browser closed')); });
+    ws?.on('close', () => done(new Error('Browser closed'))); // once connected, the caller decides
     const askBrowser = async (prompts, name = '', instructions = '') => {
       if (!ws) throw new Error('This connection needs an interactive sign-in; store a password or key for agent use.');
+      conn.asked = true;
       send(ws, { t: 'prompt', name, instructions, prompts });
       const m = await waitFor(ws, 'answers');
       return Array.isArray(m.answers) ? m.answers.map((a) => String(a ?? '').slice(0, 4096)) : [];
@@ -69,8 +72,10 @@ function connectOne(ctx, ws, sock) {
     conn.on('ready', () => done());
     conn.on('error', (e) => {
       ctx.log('ssh error', e.level || e.code || '');
-      done(new Error(!hostKeyOk && /host key|verification/i.test(e.message) ? (cfg.hostKey ? 'The server’s host key changed. If that is expected, clear the pinned key in the connection settings.' : 'Host key not trusted.')
-        : e.level === 'client-authentication' ? 'Authentication failed.' : e.code === 'ECONNREFUSED' ? 'Connection refused.' : e.code === 'ENOTFOUND' ? 'Host not found.' : e.code === 'ETIMEDOUT' ? 'Connection timed out.' : 'SSH error: ' + e.message));
+      // unreachable: it's the network or the host, not the sign-in or this connection's settings
+      const unreachable = ['client-socket', 'client-timeout'].includes(e.level) || /before handshake|handshake timeout/i.test(e.message);
+      done(Object.assign(new Error(!hostKeyOk && /host key|verification/i.test(e.message) ? (cfg.hostKey ? 'The server’s host key changed. If that is expected, clear the pinned key in the connection settings.' : 'Host key not trusted.')
+        : e.level === 'client-authentication' ? 'Authentication failed.' : e.code === 'ECONNREFUSED' ? 'Connection refused.' : e.code === 'ENOTFOUND' ? 'Host not found.' : e.code === 'ETIMEDOUT' || e.level === 'client-timeout' ? 'Connection timed out.' : 'SSH error: ' + e.message), { unreachable }));
     });
     conn.connect({
       sock, host: cfg.host, port: Number(cfg.port) || 22, username: cfg.username,

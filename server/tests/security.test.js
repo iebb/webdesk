@@ -30,3 +30,10 @@ test('user lookups ignore prototype keys; admin checks fail closed', () => {
   assert.equal(Users.isAdmin({ role: 'admin' }), true);
 });
 
+
+test('a page on a sibling address (a preview) gets nothing from the API, even with the cookie', async () => {
+  const { api } = await import('../api/index.js'), { call } = await import('./call.js');
+  Users.set('ann', { role: 'admin' });
+  const ask = (site) => call((req, res, url) => api(req, res, url, { user: 'ann', csrf: 'x', ref: {} }), { method: 'GET', path: '/api/about', headers: { 'sec-fetch-site': site } }).then((r) => r.code);
+  assert.deepEqual([await ask('same-site'), await ask('same-origin'), await ask('none')], [403, 200, 200]);
+});

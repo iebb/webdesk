@@ -18,11 +18,16 @@ import { json, readJson } from './http/io.js';
 import { secHeaders, TLS } from './http/security.js';
 import { serveStatic } from './http/static.js';
 import { attachSockets } from './http/sockets.js';
+import { idOf as previewOf } from './previews/address.js';
+import * as previews from './previews/gateway.js';
 
 async function handler(req, res) {
+  if (previewOf(req) !== null) return previews.serve(req, res); // an app's own address: nothing of webdesk is served there
   const url = new URL(req.url, 'http://x');
   secHeaders(res, url.pathname);
   try {
+    // For proxies that fetch certificates on demand: may this name have one?
+    if (url.pathname === '/.webdesk/cert') { res.writeHead(previews.isLive(String(url.searchParams.get('domain'))) ? 200 : 404); return res.end(); }
     if (url.pathname === '/mcp') return await agents.mcpHandler(req, res, { readJson, publicOrigin: originOf });
     if (url.pathname.startsWith('/auth/google')) { if ((await googleRoute(req, res, url)) !== false) return; }
     if (url.pathname.startsWith('/api/')) {

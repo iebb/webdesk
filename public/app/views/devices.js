@@ -93,7 +93,8 @@ function deviceCard(u, d) {
       h('b', { title: d.address ? `${d.name} · ${d.address}` : d.name }, d.name),
       h('span', {}, memo ? [icon('note'), ' ', memo.split('\n')[0]] : `${label} · ${d.address || u.name}`)),
     h('div', { class: 'racts' },
-      !off && acts.slice(1).map((a) => h('button', { class: 'icon-act', title: a.label, onclick: (e) => { e.stopPropagation(); openSession(u, d, a.id); } }, icon(P[a.icon] ? a.icon : 'monitor'))),
+      // the rest are in the menu, so the name stays readable
+      !off && acts.slice(1, 5).map((a) => h('button', { class: 'icon-act', title: a.label, onclick: (e) => { e.stopPropagation(); openSession(u, d, a.id); } }, icon(P[a.icon] ? a.icon : 'monitor'))),
       h('button', { class: 'icon-act', title: t('org.more'), onclick: (e) => { e.stopPropagation(); deviceMenu(u, d); } }, icon('dots'))));
 }
 

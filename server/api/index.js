@@ -12,12 +12,15 @@ import assistant from './assistant.js';
 import admin from './admin.js';
 import agents from './agents.js';
 import plugins from './plugins.js';
+import previews from './previews.js';
 import imports from './import.js';
 import upstreams from './upstreams.js';
 
-export const routes = [...session, ...account, ...users, ...personal, ...assistant, ...admin, ...agents, ...plugins, ...imports, ...upstreams];
+export const routes = [...session, ...account, ...users, ...personal, ...assistant, ...admin, ...agents, ...plugins, ...previews, ...imports, ...upstreams];
 
 export async function api(req, res, url, s) {
+  // Previewed apps can live under the same domain as webdesk, where even a Strict cookie is sent. They have no business here.
+  if (req.headers['sec-fetch-site'] === 'same-site') return json(res, 403, { error: 'Not from another site' });
   if (req.method !== 'GET' && !(auth.originOk(req) && auth.csrfOk(req, s))) return json(res, 403, { error: 'CSRF check failed' });
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after "api"
   const rec = Users.get(s.user), isAdmin = Users.isAdmin(rec);

@@ -1,0 +1,18 @@
+# HTTPS for docker-compose.yml. DOMAIN and PREVIEW_DOMAIN come from .env.
+{
+	on_demand_tls {
+		ask http://webdesk:8080/.webdesk/cert
+	}
+}
+
+{$DOMAIN} {
+	reverse_proxy webdesk:8080
+}
+
+# App previews. An app gets a certificate the first time it is opened, if webdesk says it is one of its own.
+https://*.{$PREVIEW_DOMAIN:preview.invalid} {
+	tls {
+		on_demand
+	}
+	reverse_proxy webdesk:8080
+}

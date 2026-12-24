@@ -85,3 +85,4 @@ svg { color: var(--muted); }
 .keypick > .btn { margin-left: -1px; border-radius: 0 calc(5px * var(--round, 1)) calc(5px * var(--round, 1)) 0; }
 .keystatus .iconbtn { width: 28px; height: 28px; }
 .warn-text { color: var(--warn); margin: 0; }
+.ok-text { color: var(--accent); }

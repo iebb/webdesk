@@ -1,7 +1,8 @@
-// Admin: users, updates, add-ons, plugins, session policy.
+// Admin: users, updates, add-ons, plugins, session policy, the address for app previews.
 import { lang, t } from '../../i18n/index.js';
 import { api } from '../core/api.js';
 import { fieldInput } from './connection-form.js';
+import { loadUpstreams } from './devices.js';
 import { $, h } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { renderShell } from './shell.js';
@@ -59,6 +60,26 @@ async function loadSessionPolicy() {
       h('p', { class: 'muted small' }, t('sess2.note')),
       h('button', { class: 'btn sm primary', type: 'submit' }, t('common.save'))));
 }
+// Admin → App previews: the wildcard address they live at, and whether it leads here.
+async function loadPreviews(checkNow = false) {
+  const card = $('#prevcard'); if (!card) return;
+  let p; try { p = await api('admin/previews'); } catch (e) { card.replaceChildren(h('h3', {}, t('prev.title')), h('p', { class: 'desc' }, e.message)); return; }
+  const result = h('p', { class: 'small', role: 'status' });
+  const check = async () => {
+    result.className = 'small muted'; result.textContent = t('common.loading');
+    try { const r = await api('admin/previews/check', { method: 'POST', body: {} }); result.className = 'small ' + (r.ok ? 'ok-text' : 'err'); result.textContent = r.ok ? t('prev.ok') : `${t({ dns: 'prev.dns', cert: 'prev.cert', connect: 'prev.connect', other: 'prev.other' }[r.problem])} (${r.detail})`; }
+    catch (e) { result.className = 'small err'; result.textContent = e.message; }
+  };
+  card.replaceChildren(h('h3', {}, t('prev.title')), h('p', { class: 'desc' }, t('prev.desc')),
+    p.needsPublicUrl ? h('p', { class: 'small warn-text' }, t('prev.needsUrl')) : h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      try { await api('admin/previews', { method: 'PUT', body: { address: new FormData(e.target).get('address') } }); toast(t('common.saved')); loadPreviews(true); loadUpstreams(); } catch (x) { result.className = 'small err'; result.textContent = x.message; }
+    } },
+      h('label', { class: 'field' }, t('prev.address'), h('input', { name: 'address', value: p.address, placeholder: 'https://*.preview.example.com', readonly: p.fromEnv, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' })),
+      h('p', { class: 'muted small' }, t(p.fromEnv ? 'prev.env' : 'prev.off')), result,
+      h('div', { class: 'acts' }, !p.fromEnv && h('button', { class: 'btn sm primary', type: 'submit' }, t('common.save')), p.on && h('button', { class: 'btn sm', type: 'button', onclick: check }, t('prev.check')))));
+  if (checkNow && p.on) check();
+}
 export async function loadAdmin() {
   const el = $('#admin'); if (!el) return;
   let users, st, pls, ai, ad, up;
@@ -87,6 +108,7 @@ export async function loadAdmin() {
           h('label', { class: 'field' }, t('chat.effort'), h('select', { name: 'effort' }, ai.efforts.map((x) => h('option', { value: x, selected: x === ai.effort }, x))))),
         h('button', { class: 'btn primary sm', type: 'submit' }, t('common.save')))),
     h('div', { class: 'card', id: 'sesscard' }, h('h3', {}, t('sess2.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
+    h('div', { class: 'card', id: 'prevcard' }, h('h3', {}, t('prev.title')), h('div', { class: 'skeleton', style: 'height:60px' })),
     h('div', { class: 'card', id: 'updates' }, updatesBody(up)),
     h('div', { class: 'card', id: 'addons' }, addonsBody(ad)),
     h('div', { class: 'card' }, h('h3', {}, t('admin.plugins')), h('p', { class: 'desc' }, t('admin.pluginsDesc')),
@@ -96,7 +118,7 @@ export async function loadAdmin() {
         h('div', { class: 'acts' },
           p.settings && h('button', { class: 'btn sm', onclick: () => pluginSettings(p) }, t('admin.settings')),
           !p.error && h('button', { class: 'btn sm' + (p.enabled ? ' danger' : ''), onclick: async () => { await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { enabled: !p.enabled } }); state.kinds = await api('kinds'); loadAdmin(); } }, p.enabled ? t('common.turnOff') : t('common.turnOn'))))))));
-  loadSessionPolicy();
+  loadSessionPolicy(); loadPreviews();
 }
 function pluginSettings(p) {
   dialog(t('admin.pluginSettings', { name: p.name }), p.settings.map((f) => fieldInput(f, p.values?.[f.key], p.secretsSet.includes(f.key))),

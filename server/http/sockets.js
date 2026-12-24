@@ -5,6 +5,8 @@ import * as hooks from '../core/hooks.js';
 import * as assistant from '../assistant/index.js';
 import * as auth from '../auth/sessions.js';
 import * as live from './live.js';
+import { idOf as previewOf } from '../previews/address.js';
+import { serveUpgrade } from '../previews/gateway.js';
 import { ctxFor } from '../core/connections.js';
 import { Upstreams } from '../core/store.js';
 
@@ -18,6 +20,7 @@ export function attachSockets(server) {
 }
 
 function onUpgrade(req, socket, head) {
+  if (previewOf(req) !== null) return serveUpgrade(req, socket, head);
   const url = new URL(req.url, 'http://x');
   const [, ws0, type, id, rest] = url.pathname.split('/');
   const s = auth.sessionOf(req);

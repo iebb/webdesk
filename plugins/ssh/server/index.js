@@ -10,13 +10,15 @@
 //   terminal: binary frames = terminal bytes both ways; {t:'resize', cols, rows}; gateway sends {t:'exit', code, signal}
 //   agent: like terminal, but runs the connection's agent command inside a named tmux session
 //          (so Claude Code, Codex, Orca, Goose, Aider... keep running after the tab closes)
-//   files: see sftp.js; monitor: see monitor.js
+//   files: see sftp.js; monitor: see monitor.js; preview: see preview.js
+import * as previews from '#server/previews/address.js';
 import { reachable } from '#server/services/probe.js';
 import { connect, send } from './connect.js';
 import { serveEditor } from './editor/index.js';
 import { checkJump, jumpContexts } from './jump.js';
 import { generateKey, inspectKey } from './keys.js';
 import { serveMonitor } from './monitor.js';
+import { servePreview } from './preview.js';
 import { serveSftp } from './sftp.js';
 import { agentCommand, terminal } from './terminal.js';
 import { exec, tools, withConn } from './tools.js';
@@ -31,7 +33,7 @@ const adapter = {
   tools,
   label: 'SSH host',
   description: 'A real terminal and an SFTP file browser on any SSH server.',
-  actions: { terminal: 'terminal.js', editor: { viewer: 'editor.js', label: 'Editor', icon: 'code' }, files: 'files.js', monitor: { viewer: 'monitor.js', label: 'Monitor', icon: 'activity' }, agent: { viewer: 'terminal.js', label: 'Agent', icon: 'agent' } },
+  actions: { terminal: 'terminal.js', editor: { viewer: 'editor.js', label: 'Editor', icon: 'code' }, files: 'files.js', agent: { viewer: 'terminal.js', label: 'Agent', icon: 'agent' }, monitor: { viewer: 'monitor.js', label: 'Monitor', icon: 'activity' }, preview: { viewer: 'preview.js', label: 'Preview', icon: 'globe' } },
   fields: [
     { key: 'host', label: 'Host', type: 'text', required: true },
     { key: 'port', label: 'Port', type: 'number', default: 22 },
@@ -51,7 +53,7 @@ const adapter = {
     // Behind a jump host only the first hop can be probed from here.
     let first = c; try { first = jumpContexts(ctx)[0]?.upstream.config || c; } catch { first = {}; }
     const online = first.host ? await reachable(first.host, Number(first.port) || 22) : false;
-    return [{ id: 'shell', online, probed: true, name: c.host ? `${c.username ? c.username + '@' : ''}${c.host}${c.port && c.port !== 22 ? ':' + c.port : ''}` : '(no host)', platform: 'SSH', actions: ['terminal', 'editor', 'files', 'monitor', ...(c.agentCommand ? ['agent'] : [])] }];
+    return [{ id: 'shell', online, probed: true, name: c.host ? `${c.username ? c.username + '@' : ''}${c.host}${c.port && c.port !== 22 ? ':' + c.port : ''}` : '(no host)', platform: 'SSH', actions: ['terminal', 'editor', 'files', 'monitor', ...(previews.current() || ctx.session.role === 'admin' ? ['preview'] : []), ...(c.agentCommand ? ['agent'] : [])] }];
   },
   // Runs on every create/update: a submitted key must be a real, strong private key that the
   // passphrase opens. Only its type and fingerprint are kept in (non-secret) config.
@@ -87,7 +89,7 @@ const adapter = {
     }
     throw Object.assign(new Error('Unknown action'), { status: 404 });
   },
-  async viewerConfig(ctx, deviceId, req, action) { return { publicMode: ctx.session.publicMode, mode: action }; },
+  async viewerConfig(ctx, deviceId, req, action) { return { publicMode: ctx.session.publicMode, mode: action, ...(action === 'preview' ? { previews: !!previews.current() } : {}) }; },
   async wsSession(ctx, ws, { query, action }) {
     if (action === 'files' && ctx.session.publicMode) {
       send(ws, { t: 'error', message: 'File transfer is off on shared computers. Sign in on your own device to browse files.' });
@@ -101,6 +103,7 @@ const adapter = {
     if (action === 'files') return serveSftp(ctx, ws, conn);
     if (action === 'editor') return serveEditor(ctx, ws, conn);
     if (action === 'monitor') return serveMonitor(ctx, ws, conn);
+    if (action === 'preview') return servePreview(ctx, ws, conn);
     if (action === 'agent') {
       const cmd = agentCommand(ctx.upstream.config);
       if (!cmd) { send(ws, { t: 'error', message: 'No agent command is set for this connection.' }); return ws.close(1000); }

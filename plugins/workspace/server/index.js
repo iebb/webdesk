@@ -138,4 +138,6 @@ export default function setup(webdesk) {
   webdesk.settings([{ key: 'adminsOnly', label: 'Only admins may run workspaces (all workspaces share one OS user)', type: 'checkbox' }]);
   settings = () => { const v = webdesk.getSettings(); return { adminsOnly: v.adminsOnly === undefined ? true : !!v.adminsOnly }; };
   webdesk.protocol(adapter);
+  // Agents at work go on in tmux when nobody is looking, so they have to be told.
+  webdesk.onTurnOff(() => { for (const u of Upstreams.ofKind('workspace')) run(['end', u.id.replace(/[^A-Za-z0-9_-]/g, '')], {}).on('error', () => {}); });
 }

@@ -380,6 +380,7 @@ export default {
   'prev.off': "비워 두면 미리보기가 꺼집니다.",
   'admin.plugins': '플러그인',
   'admin.pluginsDesc': '모든 프로토콜은 플러그인입니다. /data/plugins에 추가하고 다시 시작하세요(PLUGINS.md 참고). 플러그인을 끄면 해당 연결이 즉시 숨겨집니다.',
+  'admin.pluginOffConfirm': "“{name}”을(를) 끌까요? 열린 세션이 닫히고 실행 중인 작업이 중지됩니다.",
   'admin.external': '외부',
   'admin.failed': '로드 실패',
   'admin.protocols': '프로토콜: {list}',

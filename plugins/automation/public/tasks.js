@@ -19,10 +19,10 @@ export function tasksView(ctx, data, id) {
   const post = (task, what, body = {}) => act(() => api(`tasks/${task.id}/${what}`, { method: 'POST', body }));
   const mayEdit = data.may && !me.publicMode;
   const button = (ic, label, run, cls = '') => h('button', { type: 'button', class: 'btn sm ' + cls, title: label, 'aria-label': label, onclick: (e) => { e.stopPropagation(); run(); } }, icon(ic));
-  const buttons = (x) => mayEdit && h('div', { class: 'acts' }, button('play', t('automation.run'), () => post(x, 'run')), button('pencil', t('automation.edit'), () => form(ctx, data, x)),
+  const buttons = (x) => !me.publicMode && h('div', { class: 'acts' }, mayEdit && [button('play', t('automation.run'), () => post(x, 'run')), button('pencil', t('automation.edit'), () => form(ctx, data, x))],
     button('trash', t('automation.remove'), () => confirm(t('automation.removeConfirm', { name: x.name })) && act(async () => { await api('tasks/' + x.id, { method: 'DELETE' }); if (id) navigate('tasks'); }), 'danger'));
-  const onOff = (x) => h('label', { class: 'switch', title: t(x.on ? 'automation.turnOff' : 'automation.turnOn'), onclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', role: 'switch', checked: x.on, disabled: !mayEdit, 'aria-label': t(x.on ? 'automation.turnOff' : 'automation.turnOn'), onchange: (e) => post(x, 'turn', { on: e.target.checked }) }), h('i'));
-  const state = (x) => [plan(x.when), x.running ? t('automation.running') : x.on ? t('automation.next', { when: time(x.next) }) : t('automation.paused')].join(' · ');
+  const onOff = (x) => h('label', { class: 'switch', title: t(x.on ? 'automation.turnOff' : 'automation.turnOn'), onclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', role: 'switch', checked: x.on && data.may, disabled: !mayEdit, 'aria-label': t(x.on ? 'automation.turnOff' : 'automation.turnOn'), onchange: (e) => post(x, 'turn', { on: e.target.checked }) }), h('i'));
+  const state = (x) => [plan(x.when), x.running ? t('automation.running') : x.on && data.may ? t('automation.next', { when: time(x.next) }) : t('automation.paused')].join(' · ');
 
   const task = id && data.tasks.find((x) => x.id === id);
   if (task) {

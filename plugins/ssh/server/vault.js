@@ -4,7 +4,8 @@
 // the key used is always the connection owner's, so sharing a connection never shares the key itself.
 import crypto from 'node:crypto';
 import ssh2 from 'ssh2';
-import { JsonFile, seal, unseal } from '#server/core/store.js';
+import * as hooks from '#server/core/hooks.js';
+import { JsonFile, seal, unseal, Users } from '#server/core/store.js';
 import { inspectKey, generateKey } from './keys.js';
 
 const store = new JsonFile('sshkeys.json', {}); // user -> [{ id, name, type, bits, fingerprint, encrypted, publicKey, generated, createdAt, lastUsed, sealed }]
@@ -14,6 +15,21 @@ const aad = (user, id) => `sshkey:${user}:${id}`;
 const own = (user) => (Object.hasOwn(store.data, user) ? store.data[user] : []);
 const cleanName = (n, fallback) => String(n || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60) || fallback;
 const view = ({ sealed, ...k }) => k;
+
+// Keys go with their user, also when the plugin is turned off. Before 1.1.1 they stayed behind for the next
+// person with the same name: remove those now.
+hooks.on('user.remove', ({ user }) => { if (Object.hasOwn(store.data, user)) { delete store.data[user]; store.save(); } }, 'ssh');
+export function dropOrphans() {
+  if (!Users.list().length) return; // no user file at all: don't conclude anything from that
+  let gone = 0;
+  for (const [user, keys] of Object.entries(store.data)) {
+    const left = Users.get(user) ? keys.filter((k) => k.createdAt >= Users.since(user)) : [];
+    gone += keys.length - left.length;
+    if (left.length) store.data[user] = left; else delete store.data[user];
+  }
+  if (gone) { store.save(); console.log(`[ssh] deleted ${gone} SSH key(s) of removed users`); }
+}
+dropOrphans();
 
 function publicOf(pem, passphrase) {
   const p = ssh2.utils.parseKey(pem, passphrase || undefined);

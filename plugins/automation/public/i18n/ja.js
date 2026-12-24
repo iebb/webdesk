@@ -2,6 +2,7 @@ export default {
   tabAlerts: "アラート",
   tabTasks: "スケジュールされたタスク",
   goesTo: "メッセージの送信先：{target}",
+  notArriving: "メッセージが {target} に届いていません：{why}。1 日の間、再送を続けます。",
   test: "テスト送信",
   testSent: "テストメッセージを送信しました",
   notSetUp: "アラートと結果は今のところこのページにだけ表示されます。送信先を設定するとメッセージで届きます。",

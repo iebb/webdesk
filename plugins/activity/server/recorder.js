@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { JsonFile, Settings, DATA, subKey } from '#server/core/store.js';
+import { JsonFile, Settings, DATA, subKey, Users } from '#server/core/store.js';
 
 const DIR = path.join(DATA, 'recordings');
 fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
@@ -149,8 +149,9 @@ export function agentRun(key, meta) {
 }
 
 // ---- reading ----
+/** Admins see everything. Others: what they did, or what was done on their connections, since they got their account. */
 export function canSee(m, user, isAdmin) {
-  return isAdmin || m.user === user || m.owner === user || (m.owners || []).includes(user);
+  return isAdmin || ((m.user === user || m.owner === user || (m.owners || []).includes(user)) && m.started >= Users.since(user));
 }
 export function list(user, isAdmin, { kind, q, since = 0, limit = 200 } = {}) {
   const ql = String(q || '').toLowerCase();

@@ -92,7 +92,7 @@ export async function loadAdmin() {
           u.name !== state.me.user && h('button', { class: 'btn sm danger', onclick: async () => { if (confirm(t('admin.removeConfirm', { name: u.name }))) { await api(`admin/users/${encodeURIComponent(u.name)}`, { method: 'DELETE' }); loadAdmin(); } } }, t('common.remove'))))),
       h('div', { class: 'row' }, h('button', { class: 'btn primary sm', onclick: () => invite() }, icon('plus'), t('admin.invite')))),
     h('div', { class: 'card' }, h('h3', {}, t('admin.google')), h('p', { class: 'desc' }, t('admin.googleDesc')),
-      h('div', { class: 'linkbox' }, h('input', { readonly: true, value: st.redirectUri }), h('button', { class: 'btn sm', onclick: () => copy(st.redirectUri) }, t('common.copy'))),
+      h('div', { class: 'linkbox' }, h('input', { readonly: true, value: st.redirectUri, 'aria-label': t('admin.google') }), h('button', { class: 'btn sm', onclick: () => copy(st.redirectUri) }, t('common.copy'))),
       st.googleFromEnv ? h('p', { class: 'desc', style: 'margin-top:12px' }, t('admin.googleEnv')) :
         h('form', { onsubmit: async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('admin/settings', { method: 'PUT', body: { googleClientId: f.get('id'), googleClientSecret: f.get('secret') } }); toast(t('admin.googleSaved')); state.methods.google = !!f.get('id'); loadAdmin(); } catch (x) { toast(x.message, true); } } },
           h('label', { class: 'field' }, t('admin.clientId'), h('input', { name: 'id', value: st.googleClientId, autocomplete: 'off', spellcheck: 'false' })),
@@ -117,7 +117,7 @@ export async function loadAdmin() {
           h('span', {}, p.error || [p.description, p.protocols.length && t('admin.protocols', { list: p.protocols.join(', ') }), p.license].filter(Boolean).join(' · '))),
         h('div', { class: 'acts' },
           p.settings && h('button', { class: 'btn sm', onclick: () => pluginSettings(p) }, t('admin.settings')),
-          !p.error && h('button', { class: 'btn sm' + (p.enabled ? ' danger' : ''), onclick: async () => { await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { enabled: !p.enabled } }); state.kinds = await api('kinds'); loadAdmin(); } }, p.enabled ? t('common.turnOff') : t('common.turnOn'))))))));
+          !p.error && h('button', { class: 'btn sm' + (p.enabled ? ' danger' : ''), onclick: async () => { if (p.enabled && !confirm(t('admin.pluginOffConfirm', { name: p.name }))) return; await api(`admin/plugins/${p.id}`, { method: 'PUT', body: { enabled: !p.enabled } }); state.kinds = await api('kinds'); loadAdmin(); } }, p.enabled ? t('common.turnOff') : t('common.turnOn'))))))));
   loadSessionPolicy(); loadPreviews();
 }
 function pluginSettings(p) {
@@ -131,7 +131,7 @@ function invite(name = '', role = 'user', recover = false) {
   ], { submit: t('admin.createLink'), onSubmit: async (fd) => {
     const r = await api('admin/users', { method: 'POST', body: { name: fd.get('name'), role: fd.get('admin') === 'on' ? 'admin' : 'user', recover } });
     setTimeout(() => dialog(t('admin.inviteLink'), [h('p', { class: 'muted' }, t('admin.sendThis', { name: fd.get('name'), hours: r.expiresInHours })),
-      h('div', { class: 'linkbox' }, h('input', { readonly: true, value: r.link }), h('button', { type: 'button', class: 'btn sm', onclick: () => copy(r.link) }, t('common.copy')))], { cancel: t('common.done') }), 0);
+      h('div', { class: 'linkbox' }, h('input', { readonly: true, value: r.link, 'aria-label': t('admin.inviteLink') }), h('button', { type: 'button', class: 'btn sm', onclick: () => copy(r.link) }, t('common.copy')))], { cancel: t('common.done') }), 0);
     loadAdmin();
   } });
 }

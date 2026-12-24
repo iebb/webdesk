@@ -17,8 +17,8 @@ const intro = (name) => `This is a scheduled task called "${name}". Nobody is wa
 The task:
 `;
 
-/** -> { text, messages, error, run }. messages: what the agent asked to tell the user. run: the recording's id. */
-export async function runUnattended(user, { name, prompt, connections, exec, files, timeoutMs }) {
+/** -> { text, messages, error, run }. messages: what the agent asked to tell the user. run: the recording's id. signal stops it. */
+export async function runUnattended(user, { name, prompt, connections, exec, files, timeoutMs, signal }) {
   const r = resolve(user);
   if (r.error) return { text: '', messages: [], error: r.error, run: null };
   const s = { user, sid: crypto.randomBytes(6).toString('hex'), publicMode: false, via: 'schedule' };
@@ -32,7 +32,9 @@ export async function runUnattended(user, { name, prompt, connections, exec, fil
     if (o.t === 'error' || o.t === 'notice') { notice = o.message; st.run.event({ t: 'note', text: o.message }); }
     if (o.t === 'error' || (o.t === 'done' && ['refusal', 'max_tokens', 'step_limit'].includes(o.stop))) error ||= notice;
   };
-  const timer = setTimeout(() => { error = `Stopped after ${Math.round(timeoutMs / 60_000)} minutes.`; stopTurn(st); }, timeoutMs);
+  const stop = (why) => { error = why; stopTurn(st); };
+  const timer = setTimeout(() => stop(`Stopped after ${Math.round(timeoutMs / 60_000)} minutes.`), timeoutMs);
+  signal?.addEventListener('abort', () => stop('Stopped.'), { once: true });
   try { await (r.kind === 'cli' ? turnCli : turn)(null, s, st, intro(name) + prompt, { connections, exec, files, autoApprove: true }, send, r); }
   catch (e) { error ||= errorText(e, r); }
   clearTimeout(timer);

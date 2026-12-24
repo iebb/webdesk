@@ -7,7 +7,7 @@
 .checks label.check { margin: 4px 0; }
 .audit { font-size: 12px; }
 .audit .row { padding: 6px 0; }
-.audit .ok { color: var(--accent); } .audit .bad { color: var(--danger); }
+.audit .ok { color: var(--accent-text); } .audit .bad { color: var(--danger); }
 
 /* Google Sans Code for anything monospace */
 .mono, code, .codeline, .tokbox code, textarea { font-family: "Google Sans Code", ui-monospace, Menlo, monospace; }

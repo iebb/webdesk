@@ -15,4 +15,4 @@ dialog img.qr { display: block; margin: 14px auto; width: 232px; height: 232px; 
 .choice:hover { border-color: var(--accent); }
 .choice.primary { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--bg2)); }
 .choice b { display: block; font-size: 14px; margin-bottom: 2px; } .choice span { font-size: 12.5px; color: var(--muted); }
-.linkish { border: 0; background: none; padding: 0; color: var(--muted); cursor: pointer; text-align: left; } .linkish:hover { color: var(--accent); text-decoration: underline; }
+.linkish { border: 0; background: none; padding: 0; color: var(--muted); cursor: pointer; text-align: left; } .linkish:hover { color: var(--accent-text); text-decoration: underline; }

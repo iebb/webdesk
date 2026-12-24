@@ -7,7 +7,10 @@
 //   agent.message    an agent used its notify_user tool
 //   auth.login       someone signed in
 // Formats: Slack (incoming webhook), Discord (webhook), ntfy (the phone app: a topic address) or plain JSON. Secrets in tool inputs are not
-// sent: only the tool name, connection and a short command preview.
+// sent: only the tool name, connection and a short command preview. outbox.js keeps a message until it got through.
+import { JsonFile, seal, unseal } from '#server/core/store.js';
+import { outbox } from './outbox.js';
+
 const FORMATS = { slack: 'Slack', discord: 'Discord', ntfy: 'ntfy (phone app)', json: 'Plain JSON' };
 
 export function format(kind, text, event) {
@@ -36,18 +39,22 @@ export default function setup(webdesk) {
   ]);
   const cfg = () => webdesk.getSettings();
   const base = () => String(cfg().baseUrl || process.env.WEBREMOTE_PUBLIC_URL || '').replace(/\/$/, '');
-  let last = 0, sent = 0;
   const kindOf = (c) => (Object.hasOwn(FORMATS, c.format) ? c.format : 'slack');
   async function deliver(text, event) {
     const c = cfg(), r = await fetch(c.url, { method: 'POST', ...request(kindOf(c), text, event), signal: AbortSignal.timeout(8000), redirect: 'error' });
-    if (!r.ok) throw new Error(`the address answered with ${r.status}`);
+    if (r.ok) return;
+    throw Object.assign(new Error(`it answered with ${r.status}`), { refused: [400, 413, 422].includes(r.status), after: Math.min(3600, Number(r.headers.get('retry-after')) || 0) * 1000 });
   }
-  async function post(text, event) {
-    if (!ADDRESS.test(cfg().url || '')) return;
-    const now = Date.now(); if (now - last > 60_000) { last = now; sent = 0; }
-    if (++sent > 30) return; // at most 30 messages a minute
-    try { await deliver(text, event); } catch (e) { webdesk.log('webhook failed:', e.message); }
-  }
+  const reason = (e) => (e.name === 'TimeoutError' ? 'no answer in time' : e.cause?.code || e.cause?.message || e.message);
+  // What waits is sealed on disk: messages name people, servers and commands.
+  const file = new JsonFile('notify.json', {});
+  const box = outbox({
+    deliver: (text, event) => deliver(text, event).catch((e) => { throw Object.assign(new Error(reason(e)), { refused: e.refused, after: e.after }); }),
+    load: () => { try { return file.data.waiting && webdesk.enabled() ? unseal(file.data.waiting, 'notify').list || [] : []; } catch { return []; } },
+    save: (list) => { file.data = list.length ? { waiting: seal({ list }, 'notify') } : {}; file.save(); },
+    log: webdesk.log, base: Number(process.env.WEBDESK_NOTIFY_RETRY_MS) || 5000,
+  });
+  const post = (text, event) => { if (ADDRESS.test(cfg().url || '')) box.push(text, event); };
   const preview = (i) => { const c = i && (i.command || i.path || i.url); return c ? ' `' + String(c).replace(/`/g, "'").slice(0, 120) + '`' : ''; };
   webdesk.on('agent.approval', (e) => { if (cfg().approvals) post(`⏳ ${e.user}: an agent wants to run ${e.tool}${e.connection ? ' on ' + e.connection : ''}${preview(e.input)}. Approve or decline in webdesk${base() ? ': ' + base() : ''}.`, { type: 'agent.approval', user: e.user, tool: e.tool, connection: e.connection }); });
   webdesk.on('agent.run.end', (e) => {
@@ -59,6 +66,7 @@ export default function setup(webdesk) {
   });
   // Several servers at once (a network that went away) make one message.
   let batch = [], timer = null;
+  webdesk.onTurnOff(() => { clearTimeout(timer); batch = []; box.clear(); });
   webdesk.on('alert', (e) => {
     if (!cfg().alerts) return;
     batch.push(e); clearTimeout(timer);
@@ -71,8 +79,11 @@ export default function setup(webdesk) {
   webdesk.on('agent.message', (e) => post(`💬 ${e.user}'s agent: ${e.text}`, { type: 'agent.message', ...e }));
   webdesk.on('auth.login', (e) => { if (cfg().logins) post(`🔑 ${e.user} signed in (${e.method}).`, { type: 'auth.login', user: e.user, method: e.method }); });
   webdesk.provide('notify', {
-    /** Is there somewhere to send messages, and what is it? */
-    status: () => ({ on: ADDRESS.test(cfg().url || ''), target: FORMATS[kindOf(cfg())] }),
-    test: (user) => deliver(`👋 Test message from webdesk, sent by ${user}.`, { type: 'test', user }).catch((e) => { throw Object.assign(new Error(`The message could not be sent: ${e.message}`), { status: 502 }); }),
+    /** Is there somewhere to send messages, what is it, and why does it not work right now ('' if it does)? */
+    status: () => ({ on: ADDRESS.test(cfg().url || ''), target: FORMATS[kindOf(cfg())], problem: box.status().problem }),
+    async test(user) {
+      try { await deliver(`👋 Test message from webdesk, sent by ${user}.`, { type: 'test', user }); } catch (e) { throw Object.assign(new Error(`The message could not be sent: ${reason(e)}`), { status: 502 }); }
+      box.now(); // it works again: send what is waiting
+    },
   });
 }

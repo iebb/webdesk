@@ -2,6 +2,7 @@ export default {
   tabAlerts: "알림",
   tabTasks: "예약 작업",
   goesTo: "메시지는 {target}(으)로 전송됩니다.",
+  notArriving: "메시지가 {target}에 전달되지 않습니다: {why}. 하루 동안 계속 다시 시도합니다.",
   test: "테스트 보내기",
   testSent: "테스트 메시지를 보냈습니다",
   notSetUp: "알림과 결과가 지금은 이 페이지에만 표시됩니다. 채널을 설정하면 메시지로 받을 수 있습니다.",

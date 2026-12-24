@@ -2,6 +2,7 @@
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
 import * as auth from '../auth/sessions.js';
+import * as live from '../http/live.js';
 import * as addons from '../services/addons.js';
 import * as plugins from '../plugins/host.js';
 import * as updates from '../services/updates.js';
@@ -30,7 +31,7 @@ export default [
   route('PUT', '/admin/plugins/:id', async ({ params: { id }, body }) => {
     const b = await body(64 << 10);
     if (!plugins.plugins.has(id)) throw httpError(404, 'No such plugin');
-    if (typeof b.enabled === 'boolean') plugins.setEnabled(id, b.enabled);
+    if (typeof b.enabled === 'boolean') { plugins.setEnabled(id, b.enabled); if (!b.enabled) live.closePlugin(id, 4403, 'This plugin was turned off'); }
     if (b.values) plugins.saveSettings(id, b.values);
     return plugins.adminList().find((p) => p.id === id);
   }, admin),

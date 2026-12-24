@@ -20,7 +20,7 @@ export function mount(container, sdk, { rest, navigate }) {
 
   // Where messages go, or how to set that up.
   function delivery(d) {
-    if (d.on) return h('div', { class: 'auto-to' }, icon('bell'), h('span', {}, t('automation.goesTo', { target: d.target })), !me.publicMode && h('button', { type: 'button', class: 'btn sm', onclick: () => act(() => api('test', { method: 'POST', body: {} }), t('automation.testSent')) }, t('automation.test')));
+    if (d.on) return h('div', { class: 'auto-to' + (d.problem ? ' off' : '') }, icon('bell'), h('span', {}, d.problem ? t('automation.notArriving', { target: d.target, why: d.problem }) : t('automation.goesTo', { target: d.target })), !me.publicMode && h('button', { type: 'button', class: 'btn sm', onclick: () => act(() => api('test', { method: 'POST', body: {} }), t('automation.testSent')) }, t('automation.test')));
     return h('div', { class: 'auto-to off' }, icon('bell'), h('span', {}, t(me.role === 'admin' ? 'automation.notSetUp' : 'automation.askAdmin')), me.role === 'admin' && h('button', { type: 'button', class: 'btn sm primary', onclick: setUp }, t('automation.setUp')));
   }
   async function setUp() {

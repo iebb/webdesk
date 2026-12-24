@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanCss, cleanLook, cleanTheme, cleanThemes, contrast, derive, fromAccent, readableOn } from '../../public/app/core/theme-schema.js';
+import { cleanCss, cleanLook, cleanTheme, cleanThemes, contrast, derive, fromAccent, legible, readableOn } from '../../public/app/core/theme-schema.js';
 import { PRESETS } from '../../public/app/core/theme-presets.js';
 
 const good = { id: 'my-abcd1234', name: 'Mine', base: 'dark', colors: { bg: '#000000', panel: '#111111', line: '#222222', ink: '#FFFFFF', muted: '#999999', accent: '#ff00aa' } };
@@ -35,7 +35,8 @@ test('every built-in theme is valid and readable', () => {
     if (p.style === 'modern') assert.ok(contrast(c.ink, c.bg) >= 7, `${p.id}: text on background ${contrast(c.ink, c.bg)}`);
     else assert.ok(contrast(c.ink, c.panel) >= 7 && contrast(readableOn(c.bg), c.bg) >= 4.5, `${p.id}: text on windows and desktop`);
     assert.ok(contrast(c.muted, c.panel) >= 3, `${p.id}: muted text ${contrast(c.muted, c.panel)}`);
-    assert.ok(contrast(c.accentInk, c.accent) >= 3, `${p.id}: accent text ${contrast(c.accentInk, c.accent)}`);
+    assert.ok(contrast(c.accentInk, c.accent) >= 4.5, `${p.id}: text on buttons ${contrast(c.accentInk, c.accent)}`);
+    for (const k of ['accent', 'danger', 'warn']) for (const bg of [c.panel, c.panel2]) { const text = legible(c[k], c.panel, c.panel2); assert.ok(contrast(text, bg) >= 4.5, `${p.id}: ${k} as text ${contrast(text, bg)}`); }
   }
   for (const base of ['dark', 'light']) { const c = derive({ base, colors: fromAccent('#3b82f6', base) }); assert.ok(contrast(c.ink, c.bg) >= 7, base); }
 });

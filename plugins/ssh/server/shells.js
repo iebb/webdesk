@@ -135,7 +135,9 @@ export function sweep(now = Date.now()) {
     if (!access || (!s.ws && now - s.used > keep) || (s.session && !sessionAlive(s.session))) s.end();
   }
 }
+export function endAll() { for (const s of [...shells.values()]) s.end(); }
 setInterval(sweep, 30_000).unref();
 hooks.on('auth.logout', ({ user, all }) => { for (const s of [...shells.values()]) if (s.user === user && (all || (s.session && !sessionAlive(s.session)))) s.end(); }, 'ssh');
 hooks.on('upstream.delete', () => sweep(), 'ssh');
+hooks.on('user.remove', () => sweep(), 'ssh');
 hooks.on('upstream.update', () => sweep(), 'ssh');

@@ -18,14 +18,15 @@ import { activeSession, state } from '../core/state.js';
 import { pressable } from '../core/ui.js';
 
 export function renderShell() {
-  const nav = (id, ic, label, count) => h('button', { class: 'nav' + (state.view === id && !activeSession() ? ' active' : ''), onclick: () => go(id) }, icon(ic), h('span', { class: 'label' }, label), count != null && h('span', { class: 'count' }, count));
+  const named = (label) => (activeSession() ? { title: label, 'aria-label': label } : {}); // inside a session only the icons show
+  const nav = (id, ic, label, count) => h('button', { ...named(label), class: 'nav' + (state.view === id && !activeSession() ? ' active' : ''), onclick: () => go(id) }, icon(ic), h('span', { class: 'label' }, label), count != null && h('span', { class: 'count' }, count));
   const total = [...state.devices.values()].filter(Array.isArray).reduce((n, l) => n + l.length, 0);
   const side = h('aside', { class: 'side' }, brand(),
-    h('button', { class: 'nav palbtn', title: `${t('pal.title')} (${PAL_KEY})`, onclick: () => openPalette() }, icon('search'), h('span', { class: 'label' }, t('pal.short')), h('kbd', {}, PAL_KEY)),
+    h('button', { ...named(t('pal.title')), class: 'nav palbtn', title: `${t('pal.title')} (${PAL_KEY})`, onclick: () => openPalette() }, icon('search'), h('span', { class: 'label' }, t('pal.short')), h('kbd', {}, PAL_KEY)),
     nav('devices', 'devices', t('nav.devices'), total || null),
     nav('connections', 'links', t('nav.connections'), state.upstreams.length || null),
     ...state.pages.filter((pg) => !pg.adminOnly).map((pg) => nav('pg:' + pg.path, pg.icon || 'plug', pageLabel(pg))),
-    state.assistant?.enabled && h('button', { class: 'nav' + (chat.open ? ' active' : ''), onclick: () => toggleChat() }, icon('agent'), h('span', { class: 'label' }, t('chat.title'))),
+    state.assistant?.enabled && h('button', { ...named(t('chat.title')), class: 'nav' + (chat.open ? ' active' : ''), onclick: () => toggleChat() }, icon('agent'), h('span', { class: 'label' }, t('chat.title'))),
     h('div', { class: 'sect' }, t('nav.account')),
     nav('security', 'gear', t('nav.settings')),
     state.me.role === 'admin' && nav('admin', 'users', t('nav.admin')),

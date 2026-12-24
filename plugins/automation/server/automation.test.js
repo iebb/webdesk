@@ -32,7 +32,7 @@ const mock = http.createServer(async (q, s) => {
   ev('message_delta', { delta: { stop_reason: out.some((c) => c.type === 'tool_use') ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 2 } }); ev('message_stop', {}); s.end();
 });
 // ---- the webhook ----
-const got = []; const hook = http.createServer(async (q, s) => { let b = ''; for await (const c of q) b += c; got.push(JSON.parse(b)); s.end(); });
+const got = []; let refuse = 0; const hook = http.createServer(async (q, s) => { let b = ''; for await (const c of q) b += c; if (refuse) { s.writeHead(refuse); return s.end(); } got.push(JSON.parse(b)); s.end(); });
 const said = (re) => until(() => got.find((m) => re.test(m.text)), 'a message like ' + re);
 // ---- the server that is watched ----
 const box = { disk: 50, commands: [], clients: new Set() };
@@ -51,18 +51,22 @@ const [apiPort, hookPort, sshPort] = [await listen(mock), await listen(hook), aw
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-auto-')); process.env.WEBREMOTE_DATA_DIR = dir;
 const { Users } = await import('#server/core/store.js'), { hashPassword } = await import('#server/auth/sessions.js');
 const secret = otplib.authenticator.generateSecret();
-Users.set('ann', { password: hashPassword('pw-ann-123456789'), totp: secret, role: 'admin', createdAt: Date.now() });
+for (const [n, role] of [['ann', 'admin'], ['bob', 'user']]) Users.set(n, { password: hashPassword('pw-ann-123456789'), totp: secret, role, createdAt: Date.now() });
 const port = 20000 + crypto.randomInt(20000), B = `http://127.0.0.1:${port}`; let log = '', srv;
 async function gateway() {
-  const from = log.length; srv = spawn(process.execPath, [fileURLToPath(new URL('../../../server/index.js', import.meta.url))], { env: { ...process.env, WEBREMOTE_DATA_DIR: dir, WEBREMOTE_PORT: String(port), WEBREMOTE_INSECURE_COOKIE: '1', ANTHROPIC_BASE_URL: `http://127.0.0.1:${apiPort}`, WEBDESK_ALERT_EVERY_MS: '100', WEBDESK_TASK_EVERY_MS: '100' } });
+  const from = log.length; srv = spawn(process.execPath, [fileURLToPath(new URL('../../../server/index.js', import.meta.url))], { env: { ...process.env, WEBREMOTE_DATA_DIR: dir, WEBREMOTE_PORT: String(port), WEBREMOTE_INSECURE_COOKIE: '1', ANTHROPIC_BASE_URL: `http://127.0.0.1:${apiPort}`, WEBDESK_ALERT_EVERY_MS: '100', WEBDESK_TASK_EVERY_MS: '100', WEBDESK_NOTIFY_RETRY_MS: '100' } });
   for (const s of [srv.stdout, srv.stderr]) s.on('data', (d) => { log += d; });
   await until(() => log.slice(from).includes('[webdesk] http'), 'the gateway');
 }
 test.after(() => { srv.kill(); for (const s of [mock, hook, ssh]) s.close(); for (const c of box.clients) c.end(); });
 await gateway();
-const login = await fetch(B + '/api/login', { method: 'POST', headers: { origin: B, 'Content-Type': 'application/json' }, body: JSON.stringify({ user: 'ann', password: 'pw-ann-123456789', totp: otplib.authenticator.generate(secret) }) });
-const cookie = login.headers.get('set-cookie').split(';')[0], { csrf } = await (await fetch(B + '/api/me', { headers: { cookie } })).json();
-const call = async (p, method = 'GET', body) => { const r = await fetch(B + '/api/' + p, { method, headers: { origin: B, cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+async function signIn(user) {
+  const r = await fetch(B + '/api/login', { method: 'POST', headers: { origin: B, 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password: 'pw-ann-123456789', totp: otplib.authenticator.generate(secret) }) });
+  const cookie = r.headers.get('set-cookie').split(';')[0], { csrf } = await (await fetch(B + '/api/me', { headers: { cookie } })).json();
+  return { cookie, csrf };
+}
+const ann = await signIn('ann'), bob = await signIn('bob');
+const call = async (p, method = 'GET', body, { cookie, csrf } = ann) => { const r = await fetch(B + '/api/' + p, { method, headers: { origin: B, cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
 const api = async (...a) => { const r = await call(...a); assert.ok(r.status < 300, JSON.stringify(r.body)); return r.body; };
 const mine = (p, ...a) => api('plugins/automation/' + p, ...a);
 
@@ -75,7 +79,7 @@ test('on a shared computer nothing can be set up, and messages need a place to g
   await api('session/mode', 'POST', { publicMode: false });
   assert.equal((await mine('alerts')).delivery.on, false); assert.equal((await call('plugins/automation/test', 'POST', {})).status, 400);
   await api('admin/plugins/notify', 'PUT', { enabled: true, values: { url: `http://127.0.0.1:${hookPort}/`, format: 'json' } });
-  assert.deepEqual((await mine('alerts')).delivery, { on: true, target: 'Plain JSON' });
+  assert.deepEqual((await mine('alerts')).delivery, { on: true, target: 'Plain JSON', problem: '' });
   await mine('test', 'POST', {}); await said(/Test message/);
 });
 
@@ -124,4 +128,37 @@ test('the clock starts tasks: due ones once, turned-off ones never, long-missed 
   const list = Object.fromEntries((await mine('tasks')).tasks.map((t) => [t.name, t]));
   assert.deepEqual([list.Due.runs.length, list.Off.runs.length, list.Missed.runs[0].status], [1, 0, 'missed']); assert.ok(list.Due.next > Date.now() && list.Missed.next > Date.now());
   assert.equal(got.filter((m) => /Off|Missed/.test(m.text)).length, 0); void a;
+});
+
+test('a message channel that is down for a while loses nothing, and the page says so', async () => {
+  for (const status of [503, 404]) {
+    refuse = status; got.length = 0; const t = await mine('tasks', 'POST', { name: 'Late ' + status, prompt: 'say hello', when: { kind: 'hours', every: 1 }, send: 'always' });
+    await mine(`tasks/${t.id}/run`, 'POST', {}); await until(async () => (await mine('alerts')).delivery.problem === `it answered with ${status}`, 'the page says it');
+    assert.ok(!fs.readFileSync(path.join(dir, 'notify.json'), 'utf8').includes('Late'), 'sealed while it waits');
+    srv.kill(); await gateway(); refuse = 0; await said(new RegExp(`Late ${status}: Hello`)); assert.equal((await mine('alerts')).delivery.problem, '');
+    await mine('tasks/' + t.id, 'DELETE');
+  }
+});
+
+test('"only admins may schedule tasks" also holds for tasks that exist already', async () => {
+  const his = (p, method, body) => call('plugins/automation/' + p, method, body, bob); await call('session/mode', 'POST', { publicMode: false }, bob);
+  const t = (await his('tasks', 'POST', { name: 'Bob', prompt: 'say hello', when: { kind: 'hours', every: 1 } })).body, n = asked.length;
+  await api('admin/plugins/automation', 'PUT', { values: { tasksAdminsOnly: true } });
+  assert.deepEqual([(await his('tasks', 'GET')).body.may, (await his(`tasks/${t.id}/run`, 'POST', {})).status, (await his(`tasks/${t.id}/turn`, 'POST', { on: true })).status], [false, 403, 403]);
+  srv.kill(); await new Promise((r) => srv.on('close', r)); const store = await import('./store.js?bob'); store.of('bob').tasks[0].next = Date.now() - 60_000; store.save('bob'); await gateway(); // due now
+  const after = await until(async () => { const x = (await his('tasks', 'GET')).body.tasks[0]; return x.next > Date.now() && x; }, 'passed over'); assert.deepEqual([after.runs.length, asked.length - n], [0, 0]);
+  await api('admin/plugins/automation', 'PUT', { values: { tasksAdminsOnly: false } }); await his(`tasks/${t.id}/run`, 'POST', {}); await until(async () => (await his('tasks', 'GET')).body.tasks[0].runs.length === 1, 'allowed again');
+  assert.equal((await his('tasks/' + t.id, 'DELETE')).status, 200);
+});
+
+test('turned off, the plugins do nothing: no checks, no tasks, no messages', async () => {
+  const ssh2up = await api('upstreams', 'POST', { kind: 'ssh', name: 'Quiet', values: { host: '127.0.0.1', port: ssh.address().port, username: 'me', password: 'x', hostKey } });
+  await mine('alerts/' + ssh2up.id, 'PUT', { watch: { disk: 90 } }); await until(() => box.clients.size === 1, 'watched');
+  const t = await mine('tasks', 'POST', { name: 'Sleeper', prompt: 'say hello', when: { kind: 'hours', every: 1 }, send: 'always' });
+  got.length = 0; const n = asked.length; await api('admin/plugins/automation', 'PUT', { enabled: false });
+  await until(() => box.clients.size === 0, 'its connections are closed'); box.disk = 99; await new Promise((r) => setTimeout(r, 700));
+  assert.deepEqual([box.clients.size, asked.length - n, got.length], [0, 0, 0]); assert.equal((await call('plugins/automation/tasks')).status, 404);
+  await api('admin/plugins/automation', 'PUT', { enabled: true }); await said(/Quiet: disk .* 99% full/);
+  await api('admin/plugins/notify', 'PUT', { enabled: false }); got.length = 0; assert.equal((await mine('alerts')).delivery.on, false);
+  await mine(`tasks/${t.id}/run`, 'POST', {}); await until(async () => (await mine('tasks')).tasks.find((x) => x.id === t.id).runs.length, 'the task ran'); await new Promise((r) => setTimeout(r, 300)); assert.equal(got.length, 0);
 });

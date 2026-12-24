@@ -10,7 +10,7 @@ const EVERY = Number(process.env.WEBDESK_ALERT_EVERY_MS) || 60_000, ANSWER_MS = 
 const hosts = new Map();  // connection id -> an open watch from the plugin's adapter: { sample(), close() }
 const latest = new Map(); // connection id -> { at, ...result }, for the page
 const counts = new Map(); // "user|connection" -> what rules.step keeps
-let connection = null, busy = false;
+let webdesk = null, busy = false; // webdesk: the plugin's API, from start()
 
 /** Can this kind of connection be watched, and does it give figures or only up/down? */
 export const kindOfWatch = (adapter) => (typeof adapter?.watch === 'function' ? 'figures' : adapter?.probes ? 'port' : null);
@@ -54,7 +54,7 @@ export function forget(user, id) {
 }
 
 export async function tick() {
-  if (busy) return; busy = true;
+  if (busy || !webdesk.enabled()) return; busy = true;
   try {
     const jobs = new Map(); // connection id -> [user]
     for (const user of store.users()) for (const id of Object.keys(store.of(user).watches)) {
@@ -66,19 +66,24 @@ export async function tick() {
     for (const id of [...latest.keys()]) if (!jobs.has(id)) latest.delete(id);
     const list = [...jobs];
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-      for (let j; (j = list.shift());) {
+      for (let j; webdesk.enabled() && (j = list.shift());) {
         const [id, users] = j; let r, u;
-        try { const { ctx, adapter } = connection(users[0], id); u = ctx.upstream; if (!kindOfWatch(adapter)) continue; r = await look(ctx, adapter); }
+        try { const { ctx, adapter } = webdesk.connection(users[0], id); u = ctx.upstream; if (!kindOfWatch(adapter)) continue; r = await look(ctx, adapter); }
         catch (e) { if (e.status !== 503) console.warn('[automation] check failed:', e.message); continue; } // its plugin is turned off
+        if (!webdesk.enabled()) return;
         latest.set(id, { at: Date.now(), ...r });
         for (const user of users) if (store.of(user).watches[id]) report(user, u, r);
       }
     }));
-  } finally { busy = false; }
+  } finally { busy = false; if (!webdesk.enabled()) stop(); }
 }
+/** Close every connection this keeps open. */
+export function stop() { for (const id of [...hosts.keys()]) drop(id); latest.clear(); counts.clear(); }
 
-export function start(resolve) {
-  connection = resolve;
-  hooks.on('upstream.update', (e) => drop(e.upstream.id), 'automation'); // its address or key may be another one now
-  setInterval(() => tick().catch((e) => console.warn('[automation]', e.message)), EVERY).unref();
+export function start(api) {
+  webdesk = api;
+  webdesk.on('upstream.update', (e) => drop(e.upstream.id)); // its address or key may be another one now
+  webdesk.on('user.remove', (e) => { for (const k of [...counts.keys()]) if (k.startsWith(e.user + '|')) counts.delete(k); }, { always: true });
+  webdesk.every(EVERY, tick);
+  webdesk.onTurnOff(stop);
 }

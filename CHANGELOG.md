@@ -2,6 +2,16 @@
 
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org): a new major version can need changes on your side, and says so here.
 
+## 1.1.1 (2026-12-24)
+
+### Fixed
+- Turning off a plugin only hid it. Now it stops: no more messages, checks or scheduled tasks, and its open sessions and running agents end. You are asked first.
+- When a user was removed, their SSH keys stayed, and a new user with the same name got them. The same went for unused invite and recovery links, recordings and the activity log. Keys that an earlier version left behind are deleted when webdesk starts.
+- A message that could not be sent was lost. Now it is sent again for up to a day, and the Automation page says when messages aren't arriving.
+- "Only admins may schedule tasks" did not stop tasks that other users already had.
+- Inside a session, the sidebar's buttons had no names, only icons. They now have tooltips, and screen readers can read them.
+- Text on buttons was hard to read in the light theme and five others, and so were some red, amber and accent-colored texts. In every built-in theme these now meet the usual contrast standard (4.5:1). The light theme's green is darker.
+
 ## 1.1.0 (2026-12-24)
 
 ### Added

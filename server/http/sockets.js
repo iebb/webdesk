@@ -39,7 +39,7 @@ function onUpgrade(req, socket, head) {
   const fn = a && (type === 'session' ? a.wsSession : a.wsProxy);
   if (!fn) return reject(404, 'Not Found');
   wss.handleUpgrade(req, socket, head, (ws) => {
-    live.track(s, ws);
+    live.track(s, ws); ws._wrPlugin = a.plugin;
     let lastTouch = 0;
     ws.on('message', () => { if (Date.now() - lastTouch > 30_000) { lastTouch = Date.now(); auth.sessionOf(req); } }); // input keeps the web session alive
     const name = decodeURIComponent(rest || '');

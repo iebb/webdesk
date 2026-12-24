@@ -128,6 +128,7 @@ claude mcp add --transport http webdesk https://desk.example.com/mcp --header "A
 ## Multi-user
 
 - **Users:** admins invite people with one-time links. Lost a passkey? Send a recovery link.
+- **Removing a user** deletes their connections, SSH keys, tasks and unused links, and ends their sessions. Admins keep the activity log.
 - **Sharing:** share a connection with chosen users or everyone. **Can use** means connect only. **Can manage** also
   allows editing it and signing the account in again. Shared users connect with the owner's stored credentials but never
   see them.
@@ -157,7 +158,8 @@ claude mcp add --transport http webdesk https://desk.example.com/mcp --header "A
 
 ## Built-in plugins
 
-Turn each on or off under **Admin → Plugins**; settings are on the same page.
+Turn each on or off under **Admin → Plugins**; settings are on the same page. Turning one off ends its open sessions and
+stops everything it does in the background.
 
 | Plugin | Default | What it adds |
 |---|---|---|
@@ -168,7 +170,7 @@ Turn each on or off under **Admin → Plugins**; settings are on the same page.
 | Databases | on | MySQL/MariaDB, PostgreSQL, MongoDB, Redis and SQLite (a file on one of your SSH hosts): query console with schema browser, CSV/JSON export, and read-only-by-default agent tools |
 | Tailscale | on | Your tailnet's devices with live status and addresses; add any as an SSH/RDP/VNC connection; agent tools to list, inspect and approve devices and read the access policy. Install Tailscale on the webdesk server so it can reach 100.x addresses. |
 | Cloudflare | off | Cloudflare Access sign-in; agent tools for zones, DNS, cache purge, tunnels |
-| Notifications | off | Slack, Discord, ntfy or webhook messages: approvals, failed runs, alerts, scheduled tasks and sign-ins |
+| Notifications | off | Slack, Discord, ntfy or webhook messages: approvals, failed runs, alerts, scheduled tasks and sign-ins. A message that can't be sent is tried again for a day. |
 | Alerts & scheduled tasks | on | The Automation page. Nothing is watched or scheduled until you set it up. |
 
 Writing your own is described in [PLUGINS.md](PLUGINS.md): protocols, pages, agent tools, sign-in methods, recorders,

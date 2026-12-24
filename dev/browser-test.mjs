@@ -5,6 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { api, B, cdp, db, js, look, open, page, pageErrors, shop, signIn, size, sleep, ssh, type, until } from './demo/app.mjs';
 
+// Accessibility problems on the page: controls without a name, text that is hard to read, wrong roles.
+// Cards and tabs are buttons that hold more buttons, which axe reports: known, and usable with the keyboard.
+const axe = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
+const problems = async () => { await js(axe + ';0'); return js(`axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'], rules: { 'nested-interactive': { enabled: false } }, resultTypes: ['violations'] })
+  .then((r) => r.violations.map((v) => v.id + ': ' + v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' ' + (n.any[0]?.message || '')).join(' | ')))`); };
+
 let failed = 0;
 async function step(name, fn) {
   const t = Date.now(), before = pageErrors.length;
@@ -27,7 +33,12 @@ await size(1280, 800);
 await look('mint');
 const bastion = await ssh('Bastion', 'bastion');
 
-await step('the sign-in page offers its choices', () => open('/', `${q('.auth-card')} && document.querySelectorAll('.auth-card .btn').length > 1`));
+await step('the sign-in page offers its choices, readable in light and dark', async () => {
+  for (const value of ['light', 'dark']) {
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+    await open('/', `${q('.auth-card')} && document.querySelectorAll('.auth-card .btn').length > 1`); assert.deepEqual(await problems(), [], value);
+  }
+});
 await signIn();
 
 let inner;
@@ -170,6 +181,19 @@ await step('every main screen opens on a phone without sideways scrolling', asyn
   for (const [p, ready] of [['/resources', '.rcard'], ['/connections', '.row, .ccard, .card'], ['/activity', '.actpage'], ['/automation', '.auto .card'], ['/automation/tasks', '.auto .card'], ['/settings/appearance', '.tcard'], ['/admin', '#prevcard input']]) {
     await open(p, q(ready)); assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), p);
   }
+});
+
+await step('buttons and fields have names, and text can be read, on every main screen', async () => {
+  const bad = [], seen = async (theme, pages) => {
+    await look(theme);
+    for (const [p, ready] of pages) { await open(p, q(ready)); bad.push(...(await problems()).map((x) => `${theme} ${p.replace(inner.id, 'x')}: ${x}`)); }
+  };
+  const tool = (m) => `/open/${inner.id}/shell/${m}`, some = [['/resources', '.rcard .dot.on'], ['/automation/tasks', '.auto-task .chip'], [tool('docker'), '.dk-row']];
+  await size(1280, 800);
+  await seen('light', [...some, ['/connections', '.card'], ['/activity', '.actrow'], ['/automation', '.auto .card'], ['/settings/account', '.card .row'], ['/settings/appearance', '.tcard'],
+    ['/admin', '#prevcard input'], [tool('monitor'), '.mon-table td'], [tool('files'), '.fb-row[tabindex]'], [tool('preview'), '.pv-app']]);
+  await seen('mint', some);
+  assert.deepEqual(bad, []);
 });
 
 await step('on a shared computer a preview stays inside webdesk, and is forgotten when it closes', async () => {

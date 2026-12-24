@@ -21,7 +21,8 @@ export const seen = [];
 export default function setup(w) {
   w.protocol({ kind: 'hello', label: 'Hello', fields: [], actions: { desktop: 'view.js', files: { viewer: 'view.js', label: 'Browse' } }, listDevices: async () => [{ id: 'a', name: 'A' }] });
   w.route('GET', '/ping', async (ctx, q) => ({ pong: q.x, user: ctx.user }));
-  w.on('session.open', (e) => seen.push(e));
+  w.on('session.open', (e) => seen.push(e)); w.on('session.close', () => seen.push('always'), { always: true });
+  w.every(5, () => { seen.ticks = (seen.ticks || 0) + 1; }); w.onTurnOff(() => seen.push('off')); w.provide('greeter', { hi: () => 'hi' });
   w.settings([{ key: 'greeting', label: 'Greeting', type: 'text' }, { key: 'token', label: 'Token', type: 'password', secret: true }]);
 }`);
 const bad = path.join(data, 'plugins', 'broken');
@@ -72,6 +73,11 @@ test('routes, hooks and settings work; disabling hides the protocol', async () =
   assert.equal(plugins.protocol('hello'), undefined);
   assert.equal(plugins.findRoute('hello', 'GET', '/ping'), null);
   assert.equal(plugins.staticFile('hello', 'view.js'), null);
-  plugins.setEnabled('hello', true);
+  // Turned off means off: no events (except those it needs to clean up), no regular work, no services.
+  const wait = () => new Promise((res) => setTimeout(res, 40)); await wait(); const ticks = mod.seen.ticks; assert.ok(ticks > 0); mod.seen.length = 0;
+  hooks.emit('session.open', { user: 'u' }); hooks.emit('session.close', { user: 'u' }); plugins.setEnabled('hello', false); await wait();
+  assert.deepEqual([[...mod.seen], mod.seen.ticks], [['always'], ticks], 'told once, not again when it was off already');
+  assert.throws(() => plugins.service('greeter'), { status: 503, message: 'The “Hello” plugin is turned off.' });
+  plugins.setEnabled('hello', true); await wait(); assert.ok(mod.seen.ticks > ticks); assert.equal(plugins.service('greeter').hi(), 'hi');
   assert.ok(plugins.protocol('hello'));
 });

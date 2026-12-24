@@ -82,7 +82,8 @@ export default function setup(webdesk) {
       const p = sandbox.enabled() ? sandbox.wipeBrowser(id) : spawn('sh', [RUNNER, 'wipe', id], { env, stdio: 'ignore' });
       p?.on('error', () => {});
     });
-  });
+  }, { always: true });
+  webdesk.onTurnOff(() => Promise.all([...browsers.values()].map((b) => b.close('The browser plugin was turned off.'))));
   webdesk.on('upstream.update', (e) => { const b = browsers.get(e.upstream?.id); if (b) b.touch(); });
 }
 

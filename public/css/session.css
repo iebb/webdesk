@@ -18,13 +18,13 @@
 .capsule .tools { display: contents; }
 .capsule .sep { width: 1px; height: 18px; background: rgba(255,255,255,.14); margin: 0 4px; }
 .capsule .stat { font: 11.5px ui-monospace, Menlo, monospace; color: #aab3c5; padding: 0 8px; white-space: nowrap; }
-.capsule .stat b { color: var(--accent); font-weight: 600; }
+.capsule .stat b { color: color-mix(in srgb, var(--accent) 50%, #fff); font-weight: 600; }
 
 /* ---- reconnect ---- */
 .stab .re { display: grid; place-items: center; padding: 2px 4px; margin-right: -6px; } .stab .re svg { width: 13px; height: 13px; }
-.stab .re:hover { color: var(--accent); }
+.stab .re:hover { color: var(--accent-text); }
 .stab .dot.lost { background: var(--danger); }
-.stab:has(.dot.lost) .re { color: var(--accent); }
+.stab:has(.dot.lost) .re { color: var(--accent-text); }
 .session .overlay .ovacts { display: flex; justify-content: center; gap: 8px; margin-top: 16px; } .session .overlay .ovacts[hidden] { display: none; }
 .session .overlay .ovacts .btn { margin-top: 0; }
 

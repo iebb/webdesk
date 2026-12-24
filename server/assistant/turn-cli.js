@@ -37,7 +37,7 @@ export async function turnCli(ws, s, st, text, scope, send, r) {
   try {
     await new Promise((resolve) => {
       const child = wmod.runAgent(['run', id, r.agent, text, st.cliSession || ''], env);
-      st.child = child; st.cliWs = id;
+      st.child = child; st.stopAgent = () => wmod.stopAgent(id);
       child.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
       child.on('error', (e) => { failed = e.message; resolve(); });
       readline.createInterface({ input: child.stdout }).on('line', (line) => {

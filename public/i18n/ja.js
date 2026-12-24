@@ -380,6 +380,7 @@ export default {
   'prev.off': "空にするとプレビューがオフになります。",
   'admin.plugins': 'プラグイン',
   'admin.pluginsDesc': 'すべてのプロトコルはプラグインです。/data/plugins に追加して再起動してください（詳しくは PLUGINS.md を参照）。オフにすると、その接続はすぐに非表示になります。',
+  'admin.pluginOffConfirm': "「{name}」をオフにしますか？開いているセッションは閉じ、実行中のものは停止します。",
   'admin.external': '外部',
   'admin.failed': '読み込み失敗',
   'admin.protocols': 'プロトコル：{list}',

@@ -2,6 +2,7 @@ export default {
   tabAlerts: "Alerts",
   tabTasks: "Scheduled tasks",
   goesTo: "Messages go to {target}.",
+  notArriving: "Messages are not reaching {target}: {why}. webdesk keeps trying for a day.",
   test: "Send a test",
   testSent: "Test message sent",
   notSetUp: "Alerts and results only show up on this page. Set up a channel to get them as messages.",

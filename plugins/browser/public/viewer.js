@@ -12,7 +12,7 @@ const CSS = `
 .wdb-grp svg{width:15px;height:15px}
 .wdb-addr{flex:1;min-width:0;height:28px;padding:3px 10px;border-radius:8px;font-size:12.5px;background:var(--bg);border:1px solid var(--line2)}
 .wdb-tabs{width:auto;max-width:180px;height:28px;padding:2px 6px;border-radius:8px;font-size:12px;background:var(--panel2)}
-.wdb-agent{font-size:11.5px;padding:2px 9px;border-radius:99px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent);white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis;flex:none}
+.wdb-agent{font-size:11.5px;padding:2px 9px;border-radius:99px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent-text);white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis;flex:none}
 .wdb-stage{position:relative;flex:1;min-height:0;overflow:hidden;display:grid;place-items:center;outline:none}
 .wdb-stage canvas{display:block;cursor:default;touch-action:none;image-rendering:auto}
 .wdb-kbd{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;padding:0;border:0;resize:none;pointer-events:none;min-height:0}

@@ -46,7 +46,7 @@ textarea.ed-input { height: auto; min-height: 58px; resize: vertical; font: 12.5
 .ed-stab + .ed-stab { border-left: 1px solid var(--line); }
 .ed-stab:hover { color: var(--ink); }
 .ed-stab.ed-active { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); background: var(--panel); }
-.ed-badge { font-size: 10.5px; line-height: 15px; min-width: 16px; padding: 0 4px; border-radius: calc(3px * var(--round, 1)); background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+.ed-badge { font-size: 10.5px; line-height: 15px; min-width: 16px; padding: 0 4px; border-radius: calc(3px * var(--round, 1)); background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--ink); }
 .ed-drawer-x { display: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; height: auto; width: 40px; background: none; }
 .ed-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ed-pathbar { display: flex; gap: 6px; padding: 6px; border-bottom: 1px solid var(--line); flex: none; }
@@ -83,7 +83,7 @@ textarea.ed-input { height: auto; min-height: 58px; resize: vertical; font: 12.5
 .ed-git { overflow: hidden; }
 .ed-ghead { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-bottom: 1px solid var(--line); flex: none; }
 .ed-repo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
-.ed-repo .ed-i { color: var(--accent); }
+.ed-repo .ed-i { color: var(--accent-text); }
 .ed-repo b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
 .ed-repo span { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
 .ed-gscroll { flex: 1; min-height: 0; overflow: auto; padding-bottom: 24px; scrollbar-width: thin; }
@@ -169,7 +169,7 @@ textarea.ed-input { height: auto; min-height: 58px; resize: vertical; font: 12.5
 .ed-st-branch:hover { color: var(--ink); background: var(--panel); }
 .ed-st-branch .ed-i { width: 13px; height: 13px; }
 .ed-st-branch .ed-ab { border: 0; height: auto; padding: 0; color: var(--muted); }
-.ed-st-save.ed-ok { color: var(--accent); } .ed-st-save.ed-warn { color: var(--warn); } .ed-st-save.ed-bad { color: var(--danger); font-weight: 600; } .ed-st-save.ed-busy { color: var(--ink2); }
+.ed-st-save.ed-ok { color: var(--accent-text); } .ed-st-save.ed-warn { color: var(--warn); } .ed-st-save.ed-bad { color: var(--danger); font-weight: 600; } .ed-st-save.ed-busy { color: var(--ink2); }
 
 /* ---------- menus, quick open, dialogs, toasts ---------- */
 .ed-menu { position: absolute; z-index: 30; min-width: 170px; padding: 4px; background: var(--panel); border: 1px solid var(--line2); border-radius: calc(6px * var(--round, 1)); box-shadow: var(--shadow); display: grid; }
@@ -183,7 +183,7 @@ textarea.ed-input { height: auto; min-height: 58px; resize: vertical; font: 12.5
 .ed-qo-item { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: calc(4px * var(--round, 1)); cursor: pointer; white-space: nowrap; }
 .ed-qo-item b { font-weight: 500; }
 .ed-qo-item span { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
-.ed-qo-item i { font-style: normal; font-size: 10.5px; color: var(--accent); }
+.ed-qo-item i { font-style: normal; font-size: 10.5px; color: var(--accent-text); }
 .ed-qo-item:hover { background: var(--panel2); }
 .ed-qo-item.ed-active { background: color-mix(in srgb, var(--accent) 14%, var(--panel2)); }
 .ed-qo-empty { padding: 10px 8px; color: var(--muted); font-size: 12.5px; }

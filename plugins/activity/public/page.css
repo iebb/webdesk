@@ -3,7 +3,7 @@
 .actday { padding-top: 10px; }
 .actdate { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); padding-bottom: 4px; }
 .actrow { cursor: pointer; }
-.actrow:hover .grow b { color: var(--accent); }
+.actrow:hover .grow b { color: var(--accent-text); }
 .actchips { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .chip.rec, .recdot { color: #e5484d; font-weight: 600; }
 .chip.bad { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }

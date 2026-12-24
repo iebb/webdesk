@@ -93,6 +93,12 @@ export function luminance(h) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 export function contrast(a, b) { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }
+/** The color itself if text in it can be read on every one of the backgrounds, else the nearest darker or lighter one that can. */
+export function legible(color, ...bgs) {
+  const to = readableOn(bgs[0]); let c = color;
+  for (let i = 1; i <= 20 && bgs.some((bg) => contrast(c, bg) < 4.5); i++) c = mix(color, to, i / 20);
+  return c;
+}
 export const readableOn = (bg) => (contrast(bg, '#ffffff') >= contrast(bg, '#0b0d12') ? '#ffffff' : '#0b0d12');
 
 export function toHsl(h) {
@@ -118,14 +124,14 @@ export function derive(t) {
   c.ink2 ??= mix(c.ink, c.muted, 0.45);
   c.accent2 ??= rotate(c.accent, 40);
   c.accentInk ??= readableOn(c.accent);
-  c.danger ??= dark ? '#f05d5d' : '#d43c3c';
-  c.warn ??= dark ? '#f0b14a' : '#b7791f';
+  c.danger ??= dark ? '#f05d5d' : '#c62f2f';
+  c.warn ??= dark ? '#f0b14a' : '#946012';
   return c;
 }
 
 /** Contrast problems worth showing: [{ what, ratio, min }]. */
 export function contrastIssues(c) {
-  return [['textOnBg', c.ink, c.bg, 4.5], ['textOnCards', c.ink, c.panel, 4.5], ['mutedOnCards', c.muted, c.panel, 3], ['textOnAccent', c.accentInk, c.accent, 3]]
+  return [['textOnBg', c.ink, c.bg, 4.5], ['textOnCards', c.ink, c.panel, 4.5], ['mutedOnCards', c.muted, c.panel, 3], ['textOnAccent', c.accentInk, c.accent, 4.5]]
     .map(([what, a, b, min]) => ({ what, ratio: Math.round(contrast(a, b) * 10) / 10, min })).filter((x) => x.ratio < x.min);
 }
 

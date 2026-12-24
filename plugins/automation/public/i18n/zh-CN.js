@@ -2,6 +2,7 @@ export default {
   tabAlerts: "警报",
   tabTasks: "定时任务",
   goesTo: "消息发送到 {target}。",
+  notArriving: "消息无法送达 {target}：{why}。webdesk 会在一天内继续重试。",
   test: "发送测试消息",
   testSent: "测试消息已发送",
   notSetUp: "警报和结果目前只显示在此页面。设置一个渠道即可收到消息。",

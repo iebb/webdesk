@@ -2,10 +2,12 @@
 import { route } from '../http/router.js';
 import { httpError } from '../http/io.js';
 import { revokeAllFor } from '../agents/agents.js';
-import { createInvite } from '../auth/invites.js';
+import { createInvite, forgetInvites } from '../auth/invites.js';
 import { originOf } from '../auth/origin.js';
 import * as auth from '../auth/sessions.js';
-import { Settings, Users, UsersAdmin } from '../core/store.js';
+import * as hooks from '../core/hooks.js';
+import { Settings, Upstreams, Users, UsersAdmin } from '../core/store.js';
+import * as live from '../http/live.js';
 
 const admin = { admin: true };
 
@@ -30,6 +32,10 @@ export default [
   }, admin),
   route('DELETE', '/admin/users/:name', ({ user, params: { name } }) => {
     if (name === user) throw httpError(400, 'You cannot remove yourself.');
-    UsersAdmin.remove(name); auth.logoutAllFor(name); revokeAllFor(name);
+    // Someone else may get this name later: nothing of the old account may be left for them.
+    const gone = Upstreams.listFor(name).filter((u) => u.owner === name).map((u) => ({ id: u.id, kind: u.kind, name: u.name }));
+    UsersAdmin.remove(name); auth.logoutAllFor(name); revokeAllFor(name); forgetInvites(name); live.closeUser(name, 4401, 'This account was removed');
+    for (const upstream of gone) hooks.emit('upstream.delete', { user: name, upstream });
+    hooks.emit('user.remove', { user: name });
   }, admin),
 ];

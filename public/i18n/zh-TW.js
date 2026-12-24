@@ -380,6 +380,7 @@ export default {
   'prev.off': "留空即可關閉預覽。",
   'admin.plugins': '外掛程式',
   'admin.pluginsDesc': '每種通訊協定都是一個外掛程式。將更多外掛放入 /data/plugins 並重新啟動即可，詳見 PLUGINS.md。關閉外掛會立即隱藏它的所有連線。',
+  'admin.pluginOffConfirm': "要關閉「{name}」嗎？它開啟的工作階段會關閉，正在執行的內容會停止。",
   'admin.external': '外部',
   'admin.failed': '載入失敗',
   'admin.protocols': '通訊協定：{list}',

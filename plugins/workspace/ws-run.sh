@@ -4,6 +4,7 @@
 #   ws-run attach <workspace-id> <agent>      attach to (or start) the workspace's tmux session
 #   ws-run resize <workspace-id> <cols> <rows>
 #   ws-run stop <workspace-id>                 stop a running one-turn `run`
+#   ws-run end <workspace-id>                  stop everything that runs in the workspace
 #   ws-run status <workspace-id> <claude|codex>   is the CLI signed in here? prints signed-in|signed-out
 #   ws-run signout <workspace-id> <claude|codex>  forget the CLI login stored in this workspace
 #   ws-run run <workspace-id> <claude|codex> <prompt> [resume-id]   one non-interactive turn, JSON lines on stdout
@@ -16,7 +17,8 @@ home="$root/$id"
 sess="ws-$id"
 
 # The gateway cannot signal sudo'd processes; it asks the sandbox user to stop its own run instead.
-if [ "$cmd" = stop ]; then
+if [ "$cmd" = stop ] || [ "$cmd" = end ]; then
+  if [ "$cmd" = end ]; then for s in "$sess" "$sess-login"; do tmux kill-session -t "=$s" 2>/dev/null || true; done; fi
   pid="$(cat "$home/.webdesk-run.pid" 2>/dev/null || true)"
   case "$pid" in *[!0-9]*|"") exit 0;; esac
   kill -TERM "$pid" 2>/dev/null || true; rm -f "$home/.webdesk-run.pid"; exit 0

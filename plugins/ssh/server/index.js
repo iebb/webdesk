@@ -21,7 +21,7 @@ import { generateKey, inspectKey } from './keys.js';
 import { serveMonitor, watchHost } from './monitor.js';
 import { servePreview } from './preview.js';
 import { serveSftp } from './sftp.js';
-import { running, setKeepHours } from './shells.js';
+import { endAll, running, setKeepHours } from './shells.js';
 import { terminal } from './terminal.js';
 import { exec, tools, withConn } from './tools.js';
 import * as vault from './vault.js';
@@ -120,6 +120,7 @@ export default function setup(webdesk) {
   webdesk.settings([{ key: 'keepHours', label: 'Keep a terminal running after its tab is closed or the connection drops, for (hours; 0 = end it at once)', type: 'number', default: 24 }]);
   keepHours = () => { const n = Number(webdesk.getSettings().keepHours); return Number.isFinite(n) && n >= 0 ? Math.min(n, 24 * 30) : 24; };
   setKeepHours(() => keepHours());
+  webdesk.onTurnOff(endAll);
   // Key manager: /api/plugins/ssh/keys[...] (the signed-in user's own keys only).
   const noShared = (c) => { if (c.publicMode) throw Object.assign(new Error('Manage SSH keys on your own device, not a shared computer.'), { status: 403 }); };
   webdesk.route('GET', '/keys', (c) => vault.list(c.user));

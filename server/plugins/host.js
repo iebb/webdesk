@@ -24,14 +24,18 @@ export const plugins = new Map();   // id -> { manifest, dir, publicDir, protoco
 const protocols = new Map();        // kind -> adapter (with .plugin)
 const tools = [];                   // standalone agent tools from webdesk.tool()
 const pages = [];                   // sidebar pages from webdesk.page()
-const services = new Map();         // name -> functions from webdesk.provide()
+const services = new Map();         // name -> { api, plugin } from webdesk.provide()
 const signins = [];                 // sign-in providers from webdesk.signin()
 // Top-level paths the app already uses; plugin pages cannot take them.
 const RESERVED = new Set(['api', 'auth', 'ws', 'mcp', 'plugins', 'vendor', 'sdk', 'i18n', 'app', 'resources', 'connections', 'settings', 'admin', 'open', 'index.html', 'app.js', 'css', 'icon.svg', 'manifest.webmanifest']);
 
 const enabledMap = () => Settings.get().plugins || {};
 export const isEnabled = (id) => { const v = enabledMap()[id]; return v === undefined ? plugins.get(id)?.manifest?.defaultEnabled !== false : v !== false; };
-export function setEnabled(id, on) { Settings.update({ config: { plugins: { ...enabledMap(), [id]: !!on } } }); }
+export function setEnabled(id, on) {
+  const was = isEnabled(id);
+  Settings.update({ config: { plugins: { ...enabledMap(), [id]: !!on } } });
+  if (was && !on) for (const fn of plugins.get(id)?.offs || []) Promise.resolve().then(fn).catch((e) => console.warn(`[plugin:${id}] while turning off: ${e.message}`));
+}
 
 function pluginApi(p) {
   const log = (...a) => console.log(`[plugin:${p.manifest.id}]`, ...a);
@@ -102,12 +106,18 @@ function pluginApi(p) {
     /** Offer functions to the gateway or other plugins under a name: plugins.service(name). */
     provide(name, api) {
       if (services.has(name)) throw new Error(`service "${name}" is already provided`);
-      services.set(name, api);
+      services.set(name, { api, plugin: p.manifest.id });
     },
     /** Receive what happens in sessions and agent runs to store or forward it (see core/record.js). */
     recorder(sink) { record.register(p.manifest.id, sink, () => isEnabled(p.manifest.id)); },
-    /** Subscribe to gateway events (see core/hooks.js for names). */
-    on: (event, fn) => hooks.on(event, fn, p.manifest.id),
+    /** Subscribe to gateway events (see core/hooks.js for names). always: also while this plugin is turned off, for cleaning up. */
+    on: (event, fn, { always = false } = {}) => hooks.on(event, fn, p.manifest.id, always ? undefined : () => isEnabled(p.manifest.id)),
+    /** Do something regularly while this plugin is turned on. Use this instead of setInterval. */
+    every(ms, fn) { setInterval(() => { if (isEnabled(p.manifest.id)) Promise.resolve().then(fn).catch((e) => log(e.message)); }, ms).unref(); },
+    /** Is this plugin turned on right now? */
+    enabled: () => isEnabled(p.manifest.id),
+    /** An admin turned this plugin off: stop what it still has running. (Its open sessions are closed for you.) */
+    onTurnOff(fn) { p.offs.push(fn); },
     /** Admin-editable settings for this plugin; secret fields are encrypted at rest. */
     settings(fields) { p.settings = fields; },
     getSettings() {
@@ -129,7 +139,7 @@ export async function loadAll() {
       const pdir = path.join(dir, name);
       const mf = path.join(pdir, 'plugin.json');
       if (!fs.existsSync(mf)) continue;
-      const p = { dir: pdir, publicDir: path.join(pdir, 'public'), protocols: [], routes: [], settings: null, builtin: dir === DIRS[0] };
+      const p = { dir: pdir, publicDir: path.join(pdir, 'public'), protocols: [], routes: [], offs: [], settings: null, builtin: dir === DIRS[0] };
       try {
         p.manifest = JSON.parse(fs.readFileSync(mf, 'utf8'));
         if (!ID.test(p.manifest.id || '')) throw new Error('invalid id in plugin.json');
@@ -198,7 +208,8 @@ export const pageByPath = (seg) => pages.find((x) => x.path === seg && isEnabled
 export function service(name) {
   const s = services.get(name);
   if (!s) throw Object.assign(new Error(`The ${name} plugin is not available.`), { status: 503 });
-  return s;
+  if (!isEnabled(s.plugin)) throw Object.assign(new Error(`The “${plugins.get(s.plugin).manifest.name || name}” plugin is turned off.`), { status: 503 });
+  return s.api;
 }
 /** Enabled sign-in providers. */
 export const signinProviders = () => signins.filter((x) => isEnabled(x.plugin));

@@ -18,7 +18,7 @@
 .settabs { margin: 0 0 14px; max-width: 860px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .settabs .btn { padding: 7px 14px; font-size: 13px; }
 .settabs .btn.on { background: var(--panel); color: var(--ink); border-color: var(--accent); position: relative; z-index: 2; }
-.settabs .btn.on svg { color: var(--accent) !important; }
+.settabs .btn.on svg { color: var(--accent-text) !important; }
 @media (max-width: 560px) { .settabs .btn { flex: 1; padding: 7px 8px; } .settabs .btn span { display: none; } }
 .cardhead { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 4px; }
 .cardhead .grow { flex: 1; min-width: 220px; }
@@ -45,4 +45,4 @@
 
 /* ---- version and help links ---- */
 .aboutline { display: flex; flex-wrap: wrap; gap: 6px 16px; max-width: 860px; margin: 22px 0 4px; font-size: 12px; color: var(--muted); }
-.aboutline a { color: inherit; } .aboutline a:hover { color: var(--accent); }
+.aboutline a { color: inherit; } .aboutline a:hover { color: var(--accent-text); }

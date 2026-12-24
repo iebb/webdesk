@@ -2,6 +2,7 @@ export default {
   tabAlerts: "警示",
   tabTasks: "排程工作",
   goesTo: "訊息會傳送到 {target}。",
+  notArriving: "訊息無法送達 {target}：{why}。webdesk 會在一天內繼續重試。",
   test: "傳送測試訊息",
   testSent: "測試訊息已傳送",
   notSetUp: "警示和結果目前只顯示在此頁面。設定一個管道即可收到訊息。",

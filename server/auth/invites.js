@@ -13,6 +13,8 @@ export function createInvite(user, role, by, ttlMs = 72 * 3_600_000) {
   invites.save();
   return token;
 }
+/** Links for a removed user, and links they made for others, stop working. */
+export function forgetInvites(user) { for (const [k, v] of Object.entries(invites.data)) if (v.user === user || v.by === user) delete invites.data[k]; invites.save(); }
 export function bootstrap(log = console.log) {
   if (Users.list().length) return;
   const token = createInvite('admin', 'admin', 'setup', 24 * 3_600_000);

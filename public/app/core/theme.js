@@ -1,7 +1,7 @@
 // Applies the look: the chosen theme (built in or the user's own), adjusted by the user's fine-tuning.
 // Everything becomes CSS variables and data-* attributes on <html>; css/themes.css draws the effects.
 import { t } from '../../i18n/index.js';
-import { alpha, cleanCss, cleanLook, derive, luminance, mix, readableOn } from './theme-schema.js';
+import { alpha, cleanCss, cleanLook, derive, legible, luminance, mix, readableOn } from './theme-schema.js';
 import { PRESETS } from './theme-presets.js';
 import { state } from './state.js';
 
@@ -65,11 +65,11 @@ export function resolve(theme, look) {
   const light = theme.base === 'light';
   const font = look.font || theme.font, round = look.round ?? theme.round, backdrop = look.backdrop || theme.backdrop;
   const glass = look.glass ?? theme.glass, glow = look.glow ?? theme.glow, style = look.style || theme.style || 'modern';
-  const solid = luminance(c.panel) > 0.35;
+  const solid = luminance(c.panel) > 0.35, text = (color) => legible(color, c.panel, c.panel2);
   const vars = {
     '--bg': c.bg, '--bg2': c.bg2, '--panel': c.panel, '--panel2': c.panel2, '--line': c.line, '--line2': c.line2,
     '--ink': c.ink, '--ink2': c.ink2, '--muted': c.muted, '--accent': c.accent, '--accent2': c.accent2, '--accent-ink': c.accentInk,
-    '--danger': c.danger, '--warn': c.warn,
+    '--accent-text': text(c.accent), '--danger': text(c.danger), '--warn': text(c.warn), // these are read as text, so they must stand out
     '--shadow': light ? '0 10px 30px rgba(20,30,60,.12)' : '0 10px 30px rgba(0,0,0,.35)',
     '--font-ui': FONT_STACK[font] || FONT_STACK.sans, '--round': String(round), '--ui-scale': String(look.scale),
     '--backdrop': backdropCss(backdrop, c), '--term-ansi': (theme.ansi || ANSI[light ? 'light' : 'dark']).join(','),

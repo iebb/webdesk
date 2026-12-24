@@ -56,9 +56,20 @@ export default function setup(webdesk) {
   webdesk.on('session.open', (e) => { ... });  // gateway events (below)
   webdesk.settings([{ key: 'apiKey', label: 'API key', type: 'password', secret: true }]);
   const { apiKey } = webdesk.getSettings();    // admin-edited values; secrets are decrypted for you
+  webdesk.every(60_000, () => { ... });        // a timer that rests while the plugin is turned off
+  webdesk.onTurnOff(() => { ... });            // stop what is still running
   webdesk.log('hello');
 }
 ```
+
+### Turning off
+
+An admin can turn a plugin off at any time. The gateway then closes its sessions and answers no requests for it. Its
+event handlers, `every` timers and services rest until it is turned on again.
+- **Work in progress:** end it in `webdesk.onTurnOff(fn)`, such as connections, child processes and queues.
+- **Long work of your own:** `webdesk.enabled()` tells you whether to go on. Don't use `setInterval`, which never rests.
+- **Cleaning up:** `webdesk.on(event, fn, { always: true })` also runs while the plugin is off. Use it only to delete
+  data, for `user.remove` and `upstream.delete`.
 
 ### Routes
 
@@ -83,6 +94,7 @@ break the gateway.
 | `session.open` | `{ user, owner, upstream: { id, kind, name }, deviceId, action }`. `owner` differs from `user` on shared connections. |
 | `session.close` | same as `session.open`, plus `durationMs` |
 | `upstream.create` / `upstream.update` / `upstream.delete` | `{ user, upstream }` |
+| `user.remove` | `{ user }`: an account was deleted. Delete what you store for it, or a new user with that name gets it. |
 | `alert` | `{ user, state: 'open' \| 'over', upstream, rule, subject, value, limit, text }`: a watched server has a problem, or it is over |
 | `task.done` | `{ user, task: { id, name }, status, text, run }`: a scheduled task has something to report |
 | `agent.message` | `{ user, text }`: an agent used `notify_user` |
@@ -91,7 +103,7 @@ break the gateway.
 | `agent.run.end` | `{ user, title, agent, via, id, tools, errors, approvals, declined, connections, started, ended }` |
 
 These are enough for an audit log, notifications, usage metering, and similar. The built-in
-[`plugins/notify`](../plugins/notify) posts them to Slack, Discord, ntfy or any webhook in under 100 lines.
+[`plugins/notify`](../plugins/notify) posts them to Slack, Discord, ntfy or any webhook in about 100 lines.
 
 ### Agent tools (MCP)
 
@@ -148,7 +160,8 @@ the login screen offers **Continue with <label>**. It never creates accounts. Se
 ### Recording
 
 `webdesk.provide(name, functions)` offers functions to the gateway under a name. The core uses them through
-`plugins.service(name)` instead of importing a plugin; the workspace plugin does this for the assistant.
+`plugins.service(name)` instead of importing a plugin; the workspace plugin does this for the assistant. While the plugin
+is turned off, asking for one of its services fails with a clear message.
 
 `webdesk.recorder(sink)` receives what happens in sessions and agent runs. With no enabled recorder, nothing is
 recorded at all.

@@ -56,6 +56,8 @@ export const Users = {
   // Fail closed: only a real record counts. Records from before roles existed (no role) were admins.
   isAdmin: (r) => !!r && typeof r === 'object' && (r.role === 'admin' || r.role === undefined),
   set(name, rec) { users.data[name] = rec; users.save(); },
+  /** When this account was made. What is older belonged to someone else who had the same name. */
+  since: (name) => Users.get(name)?.createdAt || 0,
   list: () => Object.keys(users.data),
   all: () => Object.entries(users.data).map(([name, r]) => ({ name, ...r })),
   update(name, fn) { const r = Users.get(name); if (!r) return; fn(r); users.save(); return r; },
@@ -71,6 +73,8 @@ const aadOf = (u) => `upstream:${u.id}:${u.owner}`;
 export const Upstreams = {
   // Own connections plus those shared with this user (or with everyone).
   listFor: (user) => Object.values(upstreams.data).filter((u) => Upstreams.access(u, user)),
+  /** Everyone's connections of one kind, for a plugin that has to clean up. */
+  ofKind: (kind) => Object.values(upstreams.data).filter((u) => u.kind === kind),
   get(id, user) { const u = upstreams.data[id]; return u && Upstreams.access(u, user) ? u : undefined; },
   // 'owner' | 'manage' | 'use' | null. Shares: [{ to: 'user:<name>' | 'everyone', role: 'use' | 'manage' }]
   access(u, user) {
@@ -114,7 +118,7 @@ export const Settings = {
 };
 
 export const UsersAdmin = {
-  remove(name) { delete users.data[name]; users.save(); for (const u of Object.values(upstreams.data)) if (u.owner === name) Upstreams.remove(u); Upstreams.forgetUser(name); },
+  remove(name) { delete users.data[name]; users.save(); for (const u of Object.values(upstreams.data)) if (u.owner === name) Upstreams.remove(u); Upstreams.forgetUser(name); Thumbs.forgetUser(name); },
 };
 
 // Last-screen snapshots of remote desktops, per user and device. Sealed like secrets (they show the user's screen).
@@ -128,6 +132,7 @@ export const Thumbs = {
     for (const [x] of mine.slice(0, Math.max(0, mine.length - 199))) delete thumbs.data[x];
     thumbs.data[k] = { at: Date.now(), sealed: seal({ image }, 'thumb:' + k) }; thumbs.save();
   },
+  forgetUser(user) { for (const k of Object.keys(thumbs.data)) if (k.startsWith(user + '\n')) delete thumbs.data[k]; thumbs.save(); },
   forUser(user) {
     const out = {};
     for (const [k, v] of Object.entries(thumbs.data)) {

@@ -380,6 +380,7 @@ export default {
   'prev.off': "留空即可关闭预览。",
   'admin.plugins': '插件',
   'admin.pluginsDesc': '每种协议都是一个插件。将更多插件放入 /data/plugins 并重启即可，详见 PLUGINS.md。关闭插件会立即隐藏其所有连接。',
+  'admin.pluginOffConfirm': "关闭“{name}”？它打开的会话会关闭，正在运行的内容会停止。",
   'admin.external': '外部',
   'admin.failed': '加载失败',
   'admin.protocols': '协议：{list}',

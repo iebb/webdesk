@@ -398,6 +398,7 @@ export default {
   'prev.off': "Leave it empty to turn previews off.",
   'admin.plugins': 'Plugins',
   'admin.pluginsDesc': 'Every protocol is a plugin. Drop more into /data/plugins and restart; see PLUGINS.md. Turning one off hides its connections at once.',
+  'admin.pluginOffConfirm': "Turn off “{name}”? Its open sessions close, and what it is running stops.",
   'admin.external': 'external',
   'admin.failed': 'failed',
   'admin.protocols': 'protocols: {list}',

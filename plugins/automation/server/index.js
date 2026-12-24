@@ -13,16 +13,14 @@ import * as watch from './watch.js';
 const LABELS = { en: 'Automation', 'zh-CN': '自动化', 'zh-TW': '自動化', ja: '自動化', ko: '자동화', es: 'Automatización' };
 const err = (status, message, extra) => Object.assign(new Error(message), { status, extra });
 
-/** Where messages go: { on, target }, for the page. */
+/** Where messages go: { on, target, problem }, for the page. */
 function delivery() {
-  if (!plugins.isEnabled('notify')) return { on: false, target: '' };
-  try { return plugins.service('notify').status(); } catch { return { on: false, target: '' }; }
+  try { return plugins.service('notify').status(); } catch { return { on: false, target: '', problem: '' }; } // the plugin is turned off
 }
 
 export default function setup(webdesk) {
   webdesk.page({ id: 'automation', path: 'automation', label: 'Automation', labels: LABELS, icon: 'bell', module: 'page.js' });
   webdesk.settings([{ key: 'tasksAdminsOnly', label: 'Only admins may schedule agent tasks', type: 'checkbox', default: false }]);
-  const mayPlan = (c) => c.role === 'admin' || !webdesk.getSettings().tasksAdminsOnly;
   const ownDevice = (c) => { if (c.publicMode) throw err(403, 'Change this on your own device, not a shared computer.'); };
 
   // ---- alerts ----
@@ -47,12 +45,11 @@ export default function setup(webdesk) {
   // ---- tasks ----
   webdesk.route('GET', '/tasks', (c) => {
     const r = resolve(c.user);
-    return { tasks: tasks.list(c.user), may: mayPlan(c), fresh: c.fresh, problem: r.error || '', delivery: delivery(),
+    return { tasks: tasks.list(c.user), may: tasks.may(c.user), fresh: c.fresh, problem: r.error || '', delivery: delivery(),
       connections: Upstreams.listFor(c.user).map((u) => ({ id: u.id, name: u.name, kind: u.kind, tools: (plugins.protocol(u.kind)?.tools || []).length > 0 })).filter((u) => u.tools) };
   });
   webdesk.route('POST', '/tasks', (c, b) => {
     ownDevice(c);
-    if (!mayPlan(c)) throw err(403, 'Only admins may schedule tasks on this gateway.');
     // Like an agent token, a task goes on acting after this sign-in ends: ask for a recent one.
     if ((b.exec || b.files) && !c.fresh) throw err(403, 'For safety, sign out and sign in again (within 10 minutes) to save a task that may run commands or change files.', { reauth: true });
     return tasks.save(c.user, b);
@@ -81,6 +78,6 @@ export default function setup(webdesk) {
     },
   });
 
-  watch.start((user, id) => webdesk.connection(user, id));
-  tasks.start();
+  watch.start(webdesk);
+  tasks.start(webdesk);
 }

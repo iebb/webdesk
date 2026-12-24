@@ -59,7 +59,7 @@ function log(e) {
   if (audit.data.entries.length > AUDIT_MAX) audit.data.entries.splice(0, audit.data.entries.length - AUDIT_MAX);
   audit.save();
 }
-export const auditFor = (user, n = 100) => audit.data.entries.filter((e) => e.user === user || e.owner === user).slice(-n).reverse();
+export const auditFor = (user, n = 100) => audit.data.entries.filter((e) => (e.user === user || e.owner === user) && e.at >= Users.since(user)).slice(-n).reverse();
 
 // ---------------- rate limit: 120 calls / minute / token ----------------
 const buckets = new Map();

@@ -70,10 +70,10 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
     head.indeterminate = !all && selected.size > 0;
     drawSel();
     list.replaceChildren(
-      el('div', { className: 'fb-row fb-head' },
+      el('div', { className: 'fb-row fb-head', role: 'listitem' },
         el('span', { className: 'fb-name' }, head, el('button', { type: 'button', className: 'fb-name' + (sortBy === 'name' ? ' on' : ''), textContent: t('sdk.files.name'), onclick: () => { sortBy = 'name'; render(); } })),
         ...[['size', t('sdk.files.size')], ['mtime', t('sdk.files.modified')]].map(([k, l]) => el('button', { type: 'button', className: 'fb-' + k + (sortBy === k ? ' on' : ''), textContent: l, onclick: () => { sortBy = k; render(); } })), el('span')),
-      ...(shown.length ? shown.map(row) : [el('div', { className: 'fb-empty', textContent: t('sdk.files.empty') })]));
+      ...(shown.length ? shown.map(row) : [el('div', { className: 'fb-empty', role: 'listitem', textContent: t('sdk.files.empty') })]));
   }
   function row(x) {
     const full = x.path || join(cwd, x.name);

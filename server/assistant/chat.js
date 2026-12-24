@@ -18,7 +18,6 @@
 //              exec/file tools still wait for approval in the chat (agents.hooksByToken).
 import crypto from 'node:crypto';
 import * as record from '../core/record.js';
-import * as plugins from '../plugins/host.js';
 import { resolve } from './config.js';
 import { agentName, errorText } from './errors.js';
 import { turn } from './turn-api.js';
@@ -28,7 +27,7 @@ export function stopTurn(st) {
   st.stopped = true;
   st.abort?.abort();
   try { st.child?.kill('SIGTERM'); } catch {}
-  if (st.child && st.cliWs) try { plugins.service('workspace').stopAgent(st.cliWs); } catch {}
+  if (st.child) st.stopAgent?.();
 }
 
 export async function handleSocket(ws, s, { origin }) {

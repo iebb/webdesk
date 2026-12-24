@@ -15,9 +15,12 @@ export function of(user) {
   }
   return cache.get(user);
 }
+/** Does the user still have this task? */
+export const has = (user, task) => !!Users.get(user) && of(user).tasks.includes(task);
 export function save(user) { file.data[user] = seal(of(user), aad(user)); file.save(); }
+export function remove(user) { cache.delete(user); if (Object.hasOwn(file.data, user)) { delete file.data[user]; file.save(); } }
 /** Every user with something set up. Forgets users that no longer exist. */
 export function users() {
-  for (const u of Object.keys(file.data)) if (!Users.get(u)) { delete file.data[u]; cache.delete(u); file.save(); }
+  for (const u of Object.keys(file.data)) if (!Users.get(u)) remove(u);
   return Object.keys(file.data);
 }

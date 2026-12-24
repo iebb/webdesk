@@ -398,6 +398,7 @@ export default {
   'prev.off': "Déjala vacía para desactivar las vistas previas.",
   'admin.plugins': 'Plugins',
   'admin.pluginsDesc': 'Cada protocolo es un plugin. Agrega más en /data/plugins y reinicia; consulta PLUGINS.md. Al desactivar uno, sus conexiones se ocultan de inmediato.',
+  'admin.pluginOffConfirm': "¿Desactivar “{name}”? Se cierran sus sesiones abiertas y se detiene lo que esté ejecutando.",
   'admin.external': 'externo',
   'admin.failed': 'falló',
   'admin.protocols': 'protocolos: {list}',

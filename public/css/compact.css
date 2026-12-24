@@ -55,8 +55,10 @@ dialog .buttons .btn.ghost { border-color: var(--line2); }
 @media (max-width: 560px) {
   .capsule, .capsule.tucked { top: auto !important; bottom: 0 !important; left: 0 !important; right: 0; translate: none !important; border-radius: 0; justify-content: stretch; padding-bottom: env(safe-area-inset-bottom); }
   .capsule button { flex: 1; }
-  .session.term .capsule, .session.term .capsule.tucked { top: 0 !important; bottom: auto !important; left: auto !important; right: 0; border-radius: 0 0 0 calc(6px * var(--round, 1)); padding: 0; }
+  /* top right; files keep theirs at the bottom right (files.css), out of the way of their own toolbar */
+  .session.term:not(.files) .capsule, .session.term:not(.files) .capsule.tucked { top: 0 !important; bottom: auto !important; left: auto !important; right: 0; border-radius: 0 0 0 calc(6px * var(--round, 1)); padding: 0; }
   .session.term .capsule button { flex: none; }
+  .session.files .capsule, .session.files .capsule.tucked { padding: 0 0 env(safe-area-inset-bottom); }
 }
 
 /* Cards stay soft: rounded and spaced apart. The device card's action strip follows its bottom radius. */

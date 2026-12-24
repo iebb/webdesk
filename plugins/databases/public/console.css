@@ -37,3 +37,5 @@
 .dbc-num { text-align: right; }
 .dbc-json { margin: 0; padding: 12px 14px; font: 12.5px/1.45 "Google Sans Code", ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
 @media (max-width: 720px) { .dbc { grid-template-columns: 1fr; grid-template-rows: 180px minmax(0, 1fr); } .dbc-side { border-right: 0; border-bottom: 1px solid var(--line); } }
+/* On phones the session's buttons are at the top right: start below them. */
+@media (max-width: 560px) { .dbc { grid-template-rows: 220px minmax(0, 1fr); } .dbc-side { padding-top: 40px; } }

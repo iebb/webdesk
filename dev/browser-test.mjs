@@ -211,6 +211,31 @@ await step('every main screen opens on a phone without sideways scrolling', asyn
   }
 });
 
+await step("on a phone, the session's own buttons cover nothing you need", async () => {
+  const lite = (await api('upstreams')).find((u) => u.name === 'Shop data'), tool = (m) => `/open/${inner.id}/shell/${m}`, bad = [];
+  for (let n = 0; n < 40; n++) fs.writeFileSync(path.join(home, `z-${n}.log`), '');
+  // What a tap in the middle of each control would hit: the control, or the session's buttons on top of it? Files can be scrolled clear, so only the last one counts.
+  const covered = () => js(`(() => { const bar = [...document.querySelectorAll('.capsule')].find((x) => x.offsetWidth);
+    return [...bar.closest('.session').querySelectorAll('button, input, select, textarea, a')].filter((e) => { if (bar.contains(e) || !e.offsetWidth || e.closest('.fb-row:not(.fb-head):not(:last-child)')) return false;
+      const r = e.getBoundingClientRect(); return bar.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }).map((e) => e.title || e.ariaLabel || e.textContent); })()`);
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); // the buttons are larger for a finger
+  for (const [w, h] of [[390, 844], [320, 568]]) {
+    await size(w, h, true);
+    for (const [name, p, ready] of [['files', tool('files'), '.fb-row[tabindex]'], ['editor', tool('editor'), '.ed-row'], ['containers', tool('docker'), '.dk-row'], ['monitor', tool('monitor'), '.mon-table td'], ['preview', tool('preview'), '.pv-app'], ['database', `/open/${lite.id}/db/query`, '.dbc-editor']]) {
+      await open(p, q(ready));
+      if (name === 'editor') { // with a file open, and the list of files closed
+        const file = "[...document.querySelectorAll('.ed-row')].find((r) => r.querySelector('.ed-name')?.textContent === 'z-1.log')";
+        await js(`(()=>{const i=${q('.ed-path')};i.value='~';i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()`);
+        await until(file); await js(file + '.click()'); await until(q('.ed-tab')); await sleep(500);
+      }
+      if (name === 'files') { await js(q('.fb-list') + '.scrollTop = 1e6'); await sleep(200); }
+      bad.push(...(await covered()).map((x) => `${w} ${name}: ${x}`));
+    }
+  }
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false }); for (let n = 0; n < 40; n++) fs.unlinkSync(path.join(home, `z-${n}.log`));
+  assert.deepEqual(bad, []);
+});
+
 await step('buttons and fields have names, and text can be read, on every main screen', async () => {
   const bad = [], seen = async (theme, pages) => {
     await look(theme);

@@ -284,8 +284,8 @@ textarea.ed-input { height: auto; min-height: 58px; resize: vertical; font: 12.5
   .ed-drawer-btn, .ed-drawer-x { display: inline-grid; }
   .ed-drawer-btn { order: -2; }
   .ed-main { grid-column: 1; }
-  /* the session toolbar (Back / Fullscreen / End) is docked at the top-right on phones */
-  .ed-tabs { padding-right: 156px; padding-top: env(safe-area-inset-top); box-sizing: content-box; }
+  /* the session toolbar (Back / Fullscreen / End) is docked at the top right on phones: the file tabs go below it */
+  .ed-main { padding-top: 40px; }
   .ed-tabacts { order: -1; padding: 0 4px; border-right: 1px solid var(--line); }
   .ed-tab { max-width: 160px; padding-left: 10px; }
   .ed-st-lang, .ed-st-pos { display: none !important; }

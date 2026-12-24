@@ -6,7 +6,7 @@
 .fb-crumbs button { border: 0; background: none; color: var(--ink2); padding: 4px 6px; border-radius: calc(6px * var(--round, 1)); cursor: pointer; } .fb-crumbs button:hover { background: var(--panel2); color: var(--ink); }
 .fb-crumbs span { color: var(--muted); }
 .fb-tools { display: flex; gap: 6px; flex-wrap: wrap; }
-.fb-list { flex: 1; overflow: auto; padding: 4px 0 30px; }
+.fb-list { flex: 1; overflow: auto; padding: 4px 0 calc(48px + env(safe-area-inset-bottom)); }
 .fb-row { display: grid; grid-template-columns: 1fr 90px 170px 36px; align-items: center; gap: 8px; padding: 0 14px; min-height: 38px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); cursor: default; font-size: 13px; }
 .fb-row:not(.fb-head):hover, .fb-row:focus { background: var(--panel); outline: none; }
 .fb-row.dir .fb-name { font-weight: 600; cursor: pointer; }

@@ -39,7 +39,7 @@ webdesk is a self-hosted gateway to the machines you use. Sign in with a passkey
 | Type | Connect to | What you get |
 |---|---|---|
 | **Remote desktops** | UU Remote (网易UU远程), RustDesk, RDP, VNC | Desktop. UU and RustDesk also have a terminal; UU has file transfer. |
-| **Servers** | Any SSH host | Terminal, SFTP files, code editor with git, live monitor, coding agents in tmux. Jump hosts work too. |
+| **Servers** | Any SSH host | Terminal, SFTP files, code editor with git, live monitor, previews of web apps, coding agents in tmux. Jump hosts work too. |
 | **Databases** | MySQL, MariaDB, PostgreSQL, MongoDB, Redis, SQLite | Query console, schema browser, CSV and JSON export. Read-only unless you allow changes. |
 | **Networks** | Tailscale | Your devices and their status. Add any of them in a click. |
 | **Browsers** | Headless Chromium, or any DevTools endpoint | A live browser that you and your agents share |
@@ -54,7 +54,7 @@ webdesk is a self-hosted gateway to the machines you use. Sign in with a passkey
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/monitor.webp" alt="See how a server is doing, with nothing to install on it"><br><sub>See how a server is doing, with nothing to install on it</sub></td>
-<td width="50%"><img src="docs/images/snippets.webp" alt="Keep the commands you use often, and spot errors by color"><br><sub>Keep the commands you use often, and spot errors by color</sub></td>
+<td width="50%"><img src="docs/images/preview.webp" alt="Open web apps that only run on the server, such as a development server"><br><sub>Open web apps that only run on the server, such as a development server</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/database.webp" alt="Query databases, read-only by default"><br><sub>Query databases, read-only by default</sub></td>

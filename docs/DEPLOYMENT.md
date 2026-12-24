@@ -60,6 +60,7 @@ Set these as environment variables on the container. Most other settings are on 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | none | Google sign-in. Can also be set on the Admin page. |
 | `ANTHROPIC_API_KEY` | none | The assistant's default key. Can also be set on the Admin page. |
 | `WEBDESK_TURN_URLS`, `WEBDESK_TURN_SECRET` | none | Your relay for "Via server" connections. The relay installer writes them. |
+| `WEBDESK_PREVIEW_URL` | none | The wildcard address for [app previews](#app-previews), such as `https://*.preview.example.com`. Can also be set on the Admin page. |
 | `WEBDESK_PLUGIN_DIRS` | `/data/plugins` | Extra plugin folders, separated by colons. |
 | `WEBDESK_SFTP_MAX_UPLOAD_MB` | 2048 | Largest SFTP upload. |
 
@@ -78,6 +79,31 @@ UU needs a relay for **Via server**. Install one with `sudo sh deploy/relay/inst
 Some networks block TURN. To get through those, add a DNS name that points straight at the server (not through a CDN) and has a Let's Encrypt certificate: `install.sh <public-ip> /opt/webdesk relay.example.com`. That adds TURN over TLS on TCP 5349, which you also need to allow. The certificate is copied again after each renewal.
 
 Browsers get credentials that expire after 24 hours. The relay refuses private, loopback and link-local addresses; it can still send UDP to the server's own public address, so treat UDP services listening there as reachable by signed-in users. Media stays end-to-end encrypted, so the relay only sees ciphertext.
+
+## App previews
+
+Previews show web apps that run on your SSH hosts, such as a development server on port 3000. Those pages can contain anything, so webdesk never serves them from its own address. Each app gets a name of its own under a wildcard address, and webdesk checks your sign-in there too. Previews are off until you set one up.
+
+**With the Docker Compose file:** point a wildcard DNS record, such as `*.preview.example.com`, at the server. Then add this line to `.env` and run `docker compose up -d`:
+
+```
+PREVIEW_DOMAIN=preview.example.com
+```
+
+Caddy gets a certificate for each app the first time you open it. Let's Encrypt allows about 50 new ones a week for a domain.
+
+**Behind your own proxy or CDN:**
+
+1. Add a wildcard DNS record that leads to the proxy. Cloudflare's free certificate covers one level only, so use `*.example.com` there, not `*.preview.example.com`.
+2. Give the proxy a wildcard certificate for it.
+3. Pass those names on to webdesk like webdesk's own, with the `Host` header, WebSockets and the path unchanged. For nginx, use `proxy_pass` without a path, `proxy_buffering off` and `client_max_body_size 0`. For Apache, use `ProxyPreserveHost On`, `AllowEncodedSlashes NoDecode`, and `ProxyPass` with `nocanon upgrade=websocket`.
+4. Enter the address, such as `https://*.example.com`, under **Admin → App previews**. **Check** tells you whether it leads to webdesk.
+
+Good to know:
+
+- `WEBREMOTE_PUBLIC_URL` must be set. Under the wildcard, webdesk itself only answers at that address.
+- A domain you use for nothing else is the safest choice. An app can set cookies for the whole domain it is on, and your other sites there would receive them.
+- If a sign-in page such as Cloudflare Access protects webdesk, leave the wildcard out of it. It can keep apps from loading inside webdesk.
 
 ## Backups
 

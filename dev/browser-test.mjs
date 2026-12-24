@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { api, db, js, look, open, page, pageErrors, shop, signIn, size, sleep, ssh, type, until } from './demo/app.mjs';
+import { api, B, cdp, db, js, look, open, page, pageErrors, shop, signIn, size, sleep, ssh, type, until } from './demo/app.mjs';
 
 let failed = 0;
 async function step(name, fn) {
@@ -50,8 +50,8 @@ await step('plain output is colored, and the setting turns it off', async () => 
   // The color of a word's first letter, on the last row that has it.
   const color = (word) => js(`(()=>{const r=[...document.querySelectorAll('.xterm-rows > div')].filter((x)=>x.textContent.includes(${JSON.stringify(word)})).pop();if(!r)return null;let n=r.textContent.indexOf(${JSON.stringify(word)});for(const s of r.children){if(n<s.textContent.length)return getComputedStyle(s).color;n-=s.textContent.length}})()`);
   const colors = async () => new Set([await color('ERROR db'), await color('10.0.0.5'), await color('/var/log'), await color('WARN x')]);
-  for (let i = 0; i < 100 && (await colors()).size < 4; i++) await sleep(100);
-  assert.equal((await colors()).size, 4);
+  let n = 0; for (let i = 0; i < 100 && n < 4; i++) { n = (await colors()).size; await sleep(100); }
+  assert.equal(n, 4); await sleep(500);
   await js("document.documentElement.dataset.termhl='off';dispatchEvent(new Event('webdesk:look'))"); await sleep(300);
   assert.equal((await colors()).size, 1);
   await js("delete document.documentElement.dataset.termhl;dispatchEvent(new Event('webdesk:look'))");
@@ -71,6 +71,29 @@ await step('the monitor shows the host, live', async () => {
   await open(`/open/${inner.id}/shell/monitor`, "document.querySelectorAll('.mon-table tbody tr').length > 5 && /%/.test(document.querySelector('.mon-value').textContent)");
   await until("/%/.test(document.querySelectorAll('.mon-value')[1].textContent) && document.querySelector('.mon-disk') && /\\/s/.test(document.querySelectorAll('.mon-value')[3].textContent)");
   await fill('.mon-search', 'bash'); await until("[...document.querySelectorAll('.mon-table .cmd')].every((c) => /bash/.test(c.textContent)) && / \\/ /.test(document.querySelector('.mon-bar .muted').textContent)");
+});
+
+await step('a web app on the host opens in a preview, and stays out of webdesk', async () => {
+  await open(`/open/${inner.id}/shell/preview`, "[...document.querySelectorAll('.pv-app')].some((a) => /grafana/.test(a.textContent))");
+  await fill('.pv-bar input', '3000'); await js(`${q('.pv-bar')}.requestSubmit()`); await until(q('.pv-stage iframe'));
+  // The frame is on another site, so it is a target of its own.
+  let frame; for (let i = 0; i < 100 && !frame; i++) { const t = (await cdp.send('Target.getTargets')).targetInfos.find((x) => x.type === 'iframe' && /preview\.localhost/.test(x.url) && !/\.webdesk/.test(x.url)); if (t) frame = await cdp.attach(t.targetId); else await sleep(100); }
+  assert.ok(frame, 'the app is shown');
+  const inApp = async (expression) => { const r = await frame.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
+  const untilApp = async (e) => { for (let i = 0; i < 100; i++) { if (await inApp(e).catch(() => false)) return; await sleep(100); } throw new Error('timed out in the app: ' + e); };
+  await untilApp("!!document.querySelector('form')"); await inApp("document.querySelector('form').requestSubmit()");
+  await untilApp("document.querySelector('#who')?.textContent === 'ann' && Number(document.querySelector('#live')?.textContent) > 24"); // its cookie, redirect and WebSocket work
+  await inApp("document.querySelector('a[href=\"/products\"]').click()"); await until(`${q('.pv-bar input')}.value.endsWith('/products')`);
+  // What a hostile app would try.
+  assert.equal(await inApp("(()=>{try{return String(parent.document.title)}catch{return 'blocked'}})()"), 'blocked');
+  assert.equal(await inApp("(()=>{try{top.location.href='https://example.com/';return 'left'}catch{return 'blocked'}})()"), 'blocked');
+  assert.equal(await inApp(`fetch('${B}/api/me',{credentials:'include'}).then((r)=>r.text(),()=>'blocked')`), 'blocked');
+  assert.equal(await inApp("document.cookie"), '');
+  // The same app in a tab of its own.
+  const link = await js(`${q('.pv-bar a')}.href`), { targetId } = await cdp.send('Target.createTarget', { url: link }), tab = await cdp.attach(targetId);
+  let seen = ''; for (let i = 0; i < 100 && !/Teahouse/.test(seen); i++) { await sleep(100); seen = (await tab.send('Runtime.evaluate', { expression: 'location.host + " " + document.body?.innerText', returnByValue: true }).catch(() => ({}))).result?.value || ''; }
+  assert.match(seen, /^p[a-z2-7]{25}\.preview\.localhost:\d+ Teahouse/); await cdp.send('Target.closeTarget', { targetId });
+  await fill('.pv-bar input', '1'); await js(`${q('.pv-bar')}.requestSubmit()`); await sleep(1500);
 });
 
 await step('the editor opens and saves a file on the host', async () => {
@@ -103,9 +126,20 @@ await step('an SSH config is imported with its jump host', async () => {
 
 await step('every main screen opens on a phone without sideways scrolling', async () => {
   await size(390, 844, true);
-  for (const [p, ready] of [['/resources', '.rcard'], ['/connections', '.row, .ccard, .card'], ['/activity', '.actpage'], ['/settings/appearance', '.tcard'], ['/admin', '.card']]) {
+  for (const [p, ready] of [['/resources', '.rcard'], ['/connections', '.row, .ccard, .card'], ['/activity', '.actpage'], ['/settings/appearance', '.tcard'], ['/admin', '#prevcard input']]) {
     await open(p, q(ready)); assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), p);
   }
+});
+
+await step('on a shared computer a preview stays inside webdesk, and is forgotten when it closes', async () => {
+  await size(1280, 800); await api('session/mode', 'POST', { publicMode: true });
+  await open(`/open/${inner.id}/shell/preview`, q('.pv-app')); await fill('.pv-bar input', '3000'); await js(`${q('.pv-bar')}.requestSubmit()`);
+  await until(`/allow-scripts/.test(${q('.pv-stage iframe')}?.sandbox) && !/downloads|popups/.test(${q('.pv-stage iframe')}.sandbox) && !${q('.pv-bar a')}`);
+  const link = await js(`${q('.pv-stage iframe')}.src`), shared = await js(`fetch(${JSON.stringify(link.replace('frame=1&', ''))}, { redirect: 'manual' }).then((r) => r.status)`);
+  assert.equal(shared, 403, 'no tab of its own');
+  const id = /previews\/(p\w+)/.exec(link)[1], live = () => api('previews/' + id).then(() => true, (e) => !/ended/.test(e.message));
+  assert.ok(await live()); await click('.capsule .end'); await until("[...document.querySelectorAll('body > iframe')].some((f) => /\\.webdesk\\/end/.test(f.src))"); await sleep(500);
+  assert.ok(!(await live()), 'closed with its tab');
 });
 
 console.log(failed ? `${failed} failed` : 'all passed');

@@ -12,6 +12,7 @@ server/             the gateway
   agents/             agent (MCP) access: tokens, tools, audit log
   assistant/          the in-app assistant: settings, subscriptions, tools, chat turns
   plugins/            loads plugins and gives them their API
+  previews/           serves previewed web apps, each at an address of its own
   services/           add-ons, updates, TURN relay, sandbox users, reachability checks, session import
   tests/              tests that start the whole gateway, or span several folders
 public/             the browser UI
@@ -39,6 +40,7 @@ dev/                browser tests, README screenshots, and local test targets (g
 - **Built-in plugins import the core as `#server/...`** (for example `#server/core/store.js`), never with `../../..`.
 - **The server decides.** Access checks happen in the API and sockets, never only in the UI.
 - **Secrets stay on the server.** Fields marked `secret` are encrypted at rest and never sent to a browser. Don't log them.
+- **Nothing foreign on webdesk's own address.** Pages from elsewhere go through `server/previews/`: a plugin calls `register()` with a way to reach the app.
 - **Text goes in as text.** Build DOM with `h()`; never use `innerHTML` with data.
 - **Modules may import each other in circles**, so don't use an import while a module is loading; use it inside functions.
 - **Only the owner writes.** Imported variables are read-only, so a module that owns changing state exports a function for it (`holdUrl`, `touch`).

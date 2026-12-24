@@ -9,6 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import otplib from 'otplib';
 import { startHost } from './host.mjs';
+import { startShopApp } from './shop-app.mjs';
 import { CDP } from '../../plugins/browser/server/cdp.js';
 
 export const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -17,7 +18,7 @@ const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'webdesk-demo-
 export const home = path.join(tmp, 'home');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const children = [];
-process.on('exit', () => { for (const c of children) c.kill('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
+process.on('exit', () => { for (const c of children) c.kill('SIGKILL'); try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Chrome may still be writing */ } });
 
 // ---------------- the made-up host: a small project with history, and a database ----------------
 export const shop = path.join(home, 'shop');
@@ -50,14 +51,16 @@ INSERT INTO orders(customer_id,total_cents,status,placed) VALUES(1,12960,'paid',
 
 // ---------------- webdesk ----------------
 const hostPort = 20000 + crypto.randomInt(10000), port = hostPort + 1;
-export const B = `http://127.0.0.1:${port}`;
-export const host = await startHost({ home, port: hostPort, label: 'deploy@web-1' });
+// Previews are on another site than webdesk, unless DEMO_HOST puts webdesk next to them (such as desk.preview.localhost).
+export const B = `http://${process.env.DEMO_HOST || '127.0.0.1'}:${port}`;
+const { port: appPort } = await startShopApp();
+export const host = await startHost({ home, port: hostPort, label: 'deploy@web-1', appPort });
 process.env.WEBREMOTE_DATA_DIR = data;
 const { Users } = await import('../../server/core/store.js');
 const { hashPassword } = await import('../../server/auth/sessions.js');
 const secret = otplib.authenticator.generateSecret(), password = crypto.randomBytes(18).toString('hex');
 Users.set('ann', { password: hashPassword(password), totp: secret, role: 'admin', createdAt: Date.now() });
-const srv = spawn(process.execPath, ['--import', new URL('preload.mjs', import.meta.url).href, path.join(root, 'server/index.js')], { env: { ...process.env, DEMO_PORT: String(hostPort), WEBREMOTE_PORT: String(port), WEBREMOTE_INSECURE_COOKIE: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const srv = spawn(process.execPath, ['--import', new URL('preload.mjs', import.meta.url).href, path.join(root, 'server/index.js')], { env: { ...process.env, DEMO_PORT: String(hostPort), WEBREMOTE_PORT: String(port), WEBREMOTE_PUBLIC_URL: B, WEBDESK_PREVIEW_URL: `http://*.preview.localhost:${port}`, WEBREMOTE_INSECURE_COOKIE: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
 children.push(srv);
 await new Promise((r) => srv.stdout.on('data', (d) => { if (String(d).includes('[webdesk] http')) r(); }));
 const login = await fetch(B + '/api/login', { method: 'POST', headers: { origin: B, 'Content-Type': 'application/json' }, body: JSON.stringify({ user: 'ann', password, totp: otplib.authenticator.generate(secret) }) });
@@ -69,9 +72,9 @@ await api('session/mode', 'POST', { publicMode: false, remember: false });
 export const ssh = (name, h, extra = {}) => api('upstreams', 'POST', { kind: 'ssh', name, values: { host: h + '.example.com', username: 'deploy', password: 'demo', hostKey: host.hostKey, ...extra } });
 
 // ---------------- Chrome ----------------
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--disable-gpu', '--hide-scrollbars', '--user-data-dir=' + path.join(tmp, 'chrome'), 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--disable-gpu', '--force-device-scale-factor=2', '--hide-scrollbars', '--user-data-dir=' + path.join(tmp, 'chrome'), 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 children.push(chrome);
-const cdp = CDP.fromPipe(chrome.stdio[3], chrome.stdio[4]);
+export const cdp = CDP.fromPipe(chrome.stdio[3], chrome.stdio[4]);
 const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
 export const page = await cdp.attach(targetId);
 await page.send('Page.enable'); await page.send('Runtime.enable');
@@ -79,7 +82,7 @@ export const pageErrors = [];
 page.on('Runtime.exceptionThrown', (e) => { pageErrors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text); console.warn('page error:', pageErrors.at(-1)); });
 export const js = async (expression) => { const r = await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
 export const until = async (expression, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (await js(`!!(${expression})`).catch(() => false)) return; throw new Error('timed out: ' + expression); };
-export const size = (width, height, mobile = false) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile });
+export const size = (width, height, mobile = false) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile });
 export const open = async (p, ready) => { await page.send('Page.navigate', { url: B + p }); await sleep(300); await until(ready); await sleep(1200); };
 export const look = (theme, more = {}) => api('prefs', 'PUT', { lang: 'en', look: { mode: 'fixed', theme, ...more } });
 export const type = async (s) => { await page.send('Input.insertText', { text: s }); await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(700); };

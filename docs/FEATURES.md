@@ -19,10 +19,15 @@ The [README](../README.md) has the short version. For setup, see [DEPLOYMENT.md]
     monitor and agents all use it. People you share a connection with go through it too, but can't see or change its settings.
   - A **live monitor** with CPU, memory, load, network, disks and processes. It reads what the system already reports,
     so nothing is installed on the host. For Linux and macOS; other systems show what they can.
+  - **App previews:** open a web app that only runs on the host, such as a development server on port 3000, inside
+    webdesk or in a tab of its own. webdesk lists the apps it finds, and you can type any address the host can reach.
+    Sign-ins, WebSockets and live reload work. An admin [sets up an address for them](DEPLOYMENT.md#app-previews) once.
 - **In every terminal:**
   - **Snippets:** save the commands you use often to your account, then put one at the prompt or run it. They are
     encrypted on the server. On a shared computer you can use them but not change them.
   - Errors, warnings, addresses and paths in plain output get a color. Turn it off under **Settings → Appearance**.
+
+  ![Snippets beside a terminal](images/snippets.webp)
 - **Code editor + git:** a CodeMirror editor for files on any SSH host, with:
   - a file tree, tabs, save-conflict detection and quick open;
   - a Git panel: status, diffs, stage, commit, branches, pull/push/fetch and clone.
@@ -162,5 +167,10 @@ Recordings are gzip-compressed and encrypted per recording with a key derived fr
   - Free UU accounts allow one remote session at a time, shared across everyone using that account.
   - Signing in registers the gateway as a Windows device on your account.
   - The soft keyboard on phones sends ASCII only for UU sessions.
+- **App previews:** a preview works for as long as its tab in webdesk is open.
+  - Pages are passed on unchanged. An app whose pages load from a second fixed address, such as an API on
+    `http://localhost:8000`, needs its development server to pass those requests on.
+  - If previews are on a different domain than webdesk, some browsers keep apps from signing you in inside webdesk. Open
+    the app in a new tab instead.
 - **Orca and similar tools:** Orca (stablyai/orca) has no public web client or documented protocol, so it is supported
   by running `orca` as an SSH **Agent**. The same goes for Claude Code, Codex, Goose and Aider.

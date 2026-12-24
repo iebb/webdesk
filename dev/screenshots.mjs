@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 process.env.DEMO_MONITOR = '1'; // a made-up server, not this computer
-const { api, B, db, js, look, open, page, root, shop, signIn, size, sleep, ssh, type, until } = await import('./demo/app.mjs');
+const { api, B, cdp, db, js, look, open, page, root, shop, signIn, size, sleep, ssh, type, until } = await import('./demo/app.mjs');
 
 const OUT = process.env.OUT || path.join(root, 'docs/images');
 const add = (kind, name, values) => api('upstreams', 'POST', { kind, name, values });
@@ -43,6 +43,10 @@ await sleep(9000);
 for (const [name, command] of [['Disk space', 'df -h'], ['Follow the app log', 'journalctl -fu app --since "10 min ago"'], ['Restart nginx', 'sudo nginx -t && sudo systemctl reload nginx'], ['Update packages', 'sudo apt update\nsudo apt upgrade']]) await api('snippets', 'POST', { name, command });
 await js("document.querySelector('.capsule .tools button').click()"); await sleep(3000); await shot('snippets');
 await open(`/open/${web.id}/shell/monitor`, "document.querySelectorAll('.mon-table tbody tr').length > 5"); await sleep(60000); await shot('monitor');
+await open(`/open/${web.id}/shell/preview`, "document.querySelectorAll('.pv-app').length > 3");
+await js("[...document.querySelectorAll('.pv-app')].find((b) => /:3000/.test(b.textContent)).click()"); await until("document.querySelector('.pv-stage iframe')"); await sleep(2500);
+const shopTab = await cdp.attach((await cdp.send('Target.getTargets')).targetInfos.find((x) => x.type === 'iframe').targetId);
+await shopTab.send('Runtime.evaluate', { expression: "document.querySelector('form').requestSubmit()" }); await sleep(4000); await shot('preview');
 await open(`/open/${web.id}/shell/editor`, "document.querySelector('.ed-row')");
 await js("(()=>{const i=document.querySelector('.ed-path');i.value='~/shop';i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");
 const row = (n) => `[...document.querySelectorAll('.ed-row')].find((r) => r.querySelector('.ed-name')?.textContent === '${n}')`;

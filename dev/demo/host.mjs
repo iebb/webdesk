@@ -7,10 +7,11 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import ssh2 from 'ssh2';
 import { fakeMonitor } from './fake-monitor.mjs';
+import { fakePorts } from './shop-app.mjs';
 
 const { STATUS_CODE: S } = ssh2.utils.sftp;
 
-export async function startHost({ home, port, label }) {
+export async function startHost({ home, port, label, appPort }) {
   const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
   const hostKey = 'SHA256:' + crypto.createHash('sha256').update(ssh2.utils.parseKey(privateKey).getPublicSSH()).digest('base64').replace(/=+$/, '');
   const rc = path.join(home, '.demorc');
@@ -19,8 +20,8 @@ export async function startHost({ home, port, label }) {
   const server = new ssh2.Server({ hostKeys: [privateKey] }, (client) => {
     client.on('error', () => {});
     client.on('authentication', (ctx) => (ctx.method === 'password' ? ctx.accept() : ctx.reject(['password'])));
-    // As a jump host, every address leads back here.
-    client.on('tcpip', (accept, reject) => { const s = net.connect(port, '127.0.0.1', () => { const c = accept(); c.on('error', () => {}); s.pipe(c).pipe(s); }).on('error', () => reject?.()); });
+    // Its own ports are this computer's, with the made-up app on 3000; as a jump host, every other address leads back here.
+    client.on('tcpip', (accept, reject, info) => { const s = net.connect(info.destIP === 'localhost' ? { host: 'localhost', port: info.destPort === 3000 ? appPort : info.destPort } : { host: '127.0.0.1', port }, () => { const c = accept(); c.on('error', () => {}); s.pipe(c).pipe(s); }).on('error', () => reject?.()); });
     client.on('session', (accept) => {
       const session = accept(); let pty = { rows: 24, cols: 80 };
       const run = (stream, cmd, args) => {
@@ -33,7 +34,8 @@ export async function startHost({ home, port, label }) {
       session.on('pty', (ok, no, info) => { pty = info; ok?.(); });
       session.on('window-change', (ok) => ok?.());
       session.on('shell', (ok) => run(ok(), 'python3', ['-c', 'import pty,sys; pty.spawn(sys.argv[1:])', 'sh', '-c', `stty rows ${pty.rows} cols ${pty.cols}; exec bash --noprofile --rcfile "${rc}" -i`]));
-      session.on('exec', (ok, no, info) => (process.env.DEMO_MONITOR && info.command.includes('webdesk-monitor') ? fakeMonitor(ok()) : run(ok(), 'sh', ['-c', info.command])));
+      const say = (stream, text) => { stream.write(text); stream.exit(0); stream.end(); };
+      session.on('exec', (ok, no, info) => (info.command.includes('webdesk-ports') ? say(ok(), fakePorts) : process.env.DEMO_MONITOR && info.command.includes('webdesk-monitor') ? fakeMonitor(ok()) : run(ok(), 'sh', ['-c', info.command])));
       session.on('sftp', (ok) => serveSftp(ok(), home));
     });
   });

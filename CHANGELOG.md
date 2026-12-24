@@ -2,7 +2,7 @@
 
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org): a new major version can need changes on your side, and says so here.
 
-## Unreleased
+## 1.1.3 (2026-12-25)
 
 ### Fixed
 - On phones, the session's own buttons covered others: Upload in the file browser, Refresh in the database console, and the open file's tab in the editor.

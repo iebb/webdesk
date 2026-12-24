@@ -90,7 +90,7 @@ test('mysql: schema, rows, read-only enforcement, writes', { skip: !my && 'WEBDE
   await assert.rejects(DRIVERS.mysql.query(conn, 'DROP TABLE orders'), /Only reading/);
   await assert.rejects(DRIVERS.mysql.query(conn, 'WITH x AS (SELECT 1) DELETE FROM orders'), /read only|READ ONLY|syntax|read-only/i, 'read-only transaction refuses it');
   assert.equal((await DRIVERS.mysql.query(conn, 'SELECT COUNT(*) n FROM orders')).rows[0][0], '2'); // BIGINT stays exact as a string
-  const many = 'FROM information_schema.columns a, information_schema.columns b, information_schema.columns c';
+  const ten = `(SELECT 1 n${' UNION ALL SELECT 1'.repeat(9)})`, many = 'FROM ' + [...'abcdefg'].map((x) => `${ten} ${x}`).join(', '); // ten million rows
   await bigAnswers((q, o) => DRIVERS.mysql.query(conn, q, o), { rows: `SELECT repeat('x', 500) ${many} LIMIT 3000000`, wide: `SELECT repeat('x', 5000000) ${many} LIMIT 40` });
   const all = await DRIVERS.mysql.query(conn, `SELECT 1 ${many} LIMIT 2000`, { write: true, limit: 100 }); assert.deepEqual([all.rows.length, all.truncated], [100, true]);
   await assert.rejects(DRIVERS.mysql.query(conn, 'KILL CONNECTION_ID()', { write: true })); // the server hangs up: an error, not a crash

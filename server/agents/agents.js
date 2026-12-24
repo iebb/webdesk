@@ -14,7 +14,7 @@ import * as record from '../core/record.js';
 import { VERSION } from '../services/updates.js';
 
 export const PERMS = { read: 'List connections, devices and status', exec: 'Run commands on hosts', files: 'Read and write files on hosts' };
-const tokens = new JsonFile('tokens.json', {});
+const tokens = new JsonFile('tokens.json', {}, { vital: true });
 for (const [k, r] of Object.entries(tokens.data)) if (r.ephemeral) delete tokens.data[k]; // left over from a crash mid-turn // sha256(token) -> { id, user, name, connections:[ids], perms:[...], created, expires, lastUsed }
 const audit = new JsonFile('audit.json', { entries: [] });
 const AUDIT_MAX = 2000;
@@ -57,7 +57,7 @@ function authenticate(req) {
 function log(e) {
   audit.data.entries.push({ at: Date.now(), ...e });
   if (audit.data.entries.length > AUDIT_MAX) audit.data.entries.splice(0, audit.data.entries.length - AUDIT_MAX);
-  audit.save();
+  audit.trySave();
 }
 export const auditFor = (user, n = 100) => audit.data.entries.filter((e) => (e.user === user || e.owner === user) && e.at >= Users.since(user)).slice(-n).reverse();
 
@@ -191,7 +191,7 @@ export async function mcpHandler(req, res, { readJson, publicOrigin }) {
   if (req.method !== 'POST') return send(405, rpcErr(null, -32000, 'Method not allowed'), { Allow: 'POST' });
   const rec = authenticate(req);
   if (!rec) return send(401, rpcErr(null, -32001, 'Missing or invalid webdesk token'), { 'WWW-Authenticate': 'Bearer realm="webdesk"' });
-  if (!rec.lastUsed || Date.now() - rec.lastUsed > 60_000) { rec.lastUsed = Date.now(); tokens.save(); } else rec.lastUsed = Date.now();
+  if (!rec.lastUsed || Date.now() - rec.lastUsed > 60_000) { rec.lastUsed = Date.now(); tokens.trySave(); } else rec.lastUsed = Date.now();
   const body = await readJson(req, 4 << 20);
   if (Array.isArray(body)) {
     const out = (await Promise.all(body.map((m) => handleRpc(rec, m, req)))).filter(Boolean);

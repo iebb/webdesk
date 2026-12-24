@@ -5,6 +5,8 @@ import * as hooks from '../core/hooks.js';
 import * as assistant from '../assistant/index.js';
 import * as auth from '../auth/sessions.js';
 import * as live from './live.js';
+import { urlOf } from './io.js';
+import { decode } from './router.js';
 import { idOf as previewOf } from '../previews/address.js';
 import { serveUpgrade } from '../previews/gateway.js';
 import { ctxFor } from '../core/connections.js';
@@ -20,11 +22,13 @@ export function attachSockets(server) {
 }
 
 function onUpgrade(req, socket, head) {
+  socket.on('error', () => socket.destroy()); // the line broke; without this it would stop webdesk
   if (previewOf(req) !== null) return serveUpgrade(req, socket, head);
-  const url = new URL(req.url, 'http://x');
+  const reject = (code, why) => { socket.end(`HTTP/1.1 ${code} ${why}\r\n\r\n`); };
+  const url = urlOf(req);
+  if (!url) return reject(400, 'Bad Request');
   const [, ws0, type, id, rest] = url.pathname.split('/');
   const s = auth.sessionOf(req);
-  const reject = (code, why) => { socket.end(`HTTP/1.1 ${code} ${why}\r\n\r\n`); };
   if (ws0 !== 'ws' || !['session', 'proxy', 'assistant'].includes(type)) return reject(404, 'Not Found');
   if (!s) return reject(401, 'Unauthorized');
   if (!auth.originOk(req)) return reject(403, 'Forbidden');
@@ -42,7 +46,7 @@ function onUpgrade(req, socket, head) {
     live.track(s, ws); ws._wrPlugin = a.plugin;
     let lastTouch = 0;
     ws.on('message', () => { if (Date.now() - lastTouch > 30_000) { lastTouch = Date.now(); auth.sessionOf(req); } }); // input keeps the web session alive
-    const name = decodeURIComponent(rest || '');
+    const name = decode(rest || '');
     const opts = type === 'session' ? { deviceId: name, query: url.searchParams, action: url.searchParams.get('mode') || a.defaultAction } : { name, query: url.searchParams };
     if (type === 'session') {
       const ev = { user: s.user, owner: u.owner, upstream: { id: u.id, kind: u.kind, name: u.name }, deviceId: name, action: opts.action };

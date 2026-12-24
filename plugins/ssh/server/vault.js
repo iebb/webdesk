@@ -8,7 +8,7 @@ import * as hooks from '#server/core/hooks.js';
 import { JsonFile, seal, unseal, Users } from '#server/core/store.js';
 import { inspectKey, generateKey } from './keys.js';
 
-const store = new JsonFile('sshkeys.json', {}); // user -> [{ id, name, type, bits, fingerprint, encrypted, publicKey, generated, createdAt, lastUsed, sealed }]
+const store = new JsonFile('sshkeys.json', {}, { vital: true }); // user -> [{ id, name, type, bits, fingerprint, encrypted, publicKey, generated, createdAt, lastUsed, sealed }]
 const MAX_KEYS = 50;
 const err = (status, message) => Object.assign(new Error(message), { status });
 const aad = (user, id) => `sshkey:${user}:${id}`;
@@ -74,6 +74,6 @@ export function remove(user, { id }) {
 export function secret(user, id) {
   const k = own(user).find((x) => x.id === id); if (!k) return null;
   const s = unseal(k.sealed, aad(user, k.id));
-  if (!k.lastUsed || Date.now() - k.lastUsed > 3_600_000) { k.lastUsed = Date.now(); store.save(); }
+  if (!k.lastUsed || Date.now() - k.lastUsed > 3_600_000) { k.lastUsed = Date.now(); store.trySave(); }
   return { privateKey: s.privateKey, passphrase: s.passphrase || undefined, info: view(k) };
 }

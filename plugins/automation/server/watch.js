@@ -43,7 +43,7 @@ function report(user, u, result) {
   const tell = (p, over) => hooks.emit('alert', { user, state: over ? 'over' : 'open', upstream: { id: u.id, kind: u.kind, name: u.name }, rule: p.rule, subject: p.subject, value: p.value, limit: p.limit, text: message(u.name, p, over) });
   for (const f of opened) { const p = { ...f, bad: undefined, connection: u.id, name: u.name, at: Date.now() }; d.open[`${u.id}|${f.key}`] = p; tell(p, false); }
   for (const k of closed) { const p = { ...mine[k], ended: Date.now() }; delete d.open[`${u.id}|${k}`]; d.history = [p, ...d.history].slice(0, MAX_HISTORY); tell(p, true); }
-  if (opened.length || closed.length) store.save(user);
+  if (opened.length || closed.length) store.note(user);
 }
 
 /** Stop watching: forget the open problems too. */

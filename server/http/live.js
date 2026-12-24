@@ -3,6 +3,10 @@ const live = new Map(); // sid -> Set<ws>
 
 export function track(s, ws) {
   ws._wrUser = s.user;
+  // What goes wrong on one socket ends that socket. Without this, a garbled message or a mistake in a handler would stop webdesk.
+  ws.on('error', (e) => console.warn('[ws] closed:', e.message));
+  const emit = ws.emit;
+  ws.emit = (...a) => { try { return emit.apply(ws, a); } catch (e) { console.error('[ws]', e); if (ws.readyState <= 1) ws.close(1011, 'Gateway error'); return true; } };
   if (!live.has(s.sid)) live.set(s.sid, new Set());
   live.get(s.sid).add(ws);
   ws.on('close', () => live.get(s.sid)?.delete(ws));

@@ -46,7 +46,8 @@ function verifyPassword(pw, stored) {
   const got = crypto.scryptSync(String(pw), Buffer.from(s || '', 'base64'), 32, { N: 1 << 15, r: 8, p: 1, maxmem: 64 << 20 });
   return want.length === 32 && crypto.timingSafeEqual(want, got);
 }
-export const checkTotp = (code, secret) => authenticator.check(String(code || ''), secret);
+/** Which 30 seconds a code belongs to, or null when it is wrong. */
+export function totpStep(code, secret) { const d = authenticator.checkDelta(String(code || ''), secret); return d === null ? null : Math.floor(Date.now() / 30_000) + d; }
 export const newTotpSecret = () => authenticator.generateSecret();
 export const totpUri = (user, secret) => authenticator.keyuri(user, 'webremote', secret);
 
@@ -63,7 +64,7 @@ const sessions = new Map(Object.entries(store.data)); // sha256(sid) -> { user, 
 const keyOf = (sid) => crypto.createHash('sha256').update(String(sid)).digest('base64url');
 let saveTimer = null;
 const persist = (now = false) => {
-  const write = () => { saveTimer = null; store.data = Object.fromEntries(sessions); store.save(); };
+  const write = () => { saveTimer = null; store.data = Object.fromEntries(sessions); if (!store.trySave()) persist(); }; // a full disk: again in 30 s
   if (now) { clearTimeout(saveTimer); write(); } else if (!saveTimer) saveTimer = setTimeout(write, 30_000).unref?.() || saveTimer;
 };
 const expired = (s) => { const { idleMs, maxMs } = limitsOf(s); return Date.now() - s.seen > idleMs || Date.now() - s.created > maxMs; };
@@ -80,8 +81,11 @@ export function login({ user, password, totp, publicMode }, ip, ua) {
   const rec = Users.get(String(user));
   const usable = rec?.password && rec?.totp;
   const ok = usable ? verifyPassword(password, rec.password) : (verifyPassword(password, DUMMY), false);
-  const totpOk = ok && authenticator.check(String(totp || ''), rec.totp);
-  if (!ok || !totpOk) { fail('u:' + user); fail('ip:' + ip); return { error: 'Invalid user, password or code.' }; }
+  const step = ok ? totpStep(totp, rec.totp) : null;
+  if (step === null) { fail('u:' + user); fail('ip:' + ip); return { error: 'Invalid user, password or code.' }; }
+  // A code works once: someone who watched it being typed can't sign in with it as well.
+  if (step <= (rec.totpUsed || 0)) { fail('ip:' + ip); return { error: 'This code was used already. Wait until your app shows the next one.' }; }
+  Users.note(String(user), (r) => { r.totpUsed = step; });
   return createSession(String(user), { publicMode, ip, ua, method: 'password' });
 }
 const DUMMY = hashPassword('timing-equalizer');
@@ -162,7 +166,7 @@ export function trustedDevice(req, user) {
   if (!d || !token || d.expires < Date.now()) return null;
   const a = Buffer.from(d.hash), b = Buffer.from(sha(token));
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  Users.update(user, (r) => { const x = r.devices.find((y) => y.id === id); if (x) x.lastUsed = Date.now(); });
+  Users.note(user, (r) => { const x = r.devices.find((y) => y.id === id); if (x) x.lastUsed = Date.now(); });
   return d;
 }
 export const currentDeviceId = (req) => (deviceCookie(req) || '').split('.')[0] || null;

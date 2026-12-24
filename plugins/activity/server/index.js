@@ -5,6 +5,7 @@
 //   webdesk.recorder(sink)  receives terminal output, desktop streams and agent-run events from the core
 //   webdesk.page(...)       the Activity page (public/page.js)
 //   webdesk.tool(...)       recent_activity, so agents can read what earlier runs did
+import { pipeline } from 'node:stream';
 import * as rec from './recorder.js';
 
 const LABELS = { en: 'Activity', 'zh-CN': '活动', 'zh-TW': '活動', ja: 'アクティビティ', ko: '활동', es: 'Actividad' };
@@ -50,7 +51,7 @@ export default function setup(webdesk) {
     const name = `${String(m.title || m.kind).replace(/[^\w.@-]+/g, '-').slice(0, 60)}-${new Date(m.started).toISOString().slice(0, 16).replace(/[:T]/g, '')}.${ext}`;
     res.writeHead(200, { 'Content-Type': q.download ? 'application/octet-stream' : o.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
       ...(q.download ? { 'Content-Disposition': `attachment; filename="${name}"` } : {}) });
-    o.stream.pipe(res);
+    pipeline(o.stream, res, () => {});
   });
 
   webdesk.tool({

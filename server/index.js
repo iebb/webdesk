@@ -14,7 +14,7 @@ import * as plugins from './plugins/host.js';
 import { api } from './api/index.js';
 import { signInApi } from './api/sign-in.js';
 import { ctxFor, resolveConnection } from './core/connections.js';
-import { json, readJson } from './http/io.js';
+import { json, readJson, urlOf } from './http/io.js';
 import { secHeaders, TLS } from './http/security.js';
 import { serveStatic } from './http/static.js';
 import { attachSockets } from './http/sockets.js';
@@ -22,10 +22,11 @@ import { idOf as previewOf } from './previews/address.js';
 import * as previews from './previews/gateway.js';
 
 async function handler(req, res) {
-  if (previewOf(req) !== null) return previews.serve(req, res); // an app's own address: nothing of webdesk is served there
-  const url = new URL(req.url, 'http://x');
-  secHeaders(res, url.pathname);
   try {
+    if (previewOf(req) !== null) return previews.serve(req, res); // an app's own address: nothing of webdesk is served there
+    const url = urlOf(req);
+    if (!url) { res.writeHead(400); return res.end(); }
+    secHeaders(res, url.pathname);
     // For proxies that fetch certificates on demand: may this name have one?
     if (url.pathname === '/.webdesk/cert') { res.writeHead(previews.isLive(String(url.searchParams.get('domain'))) ? 200 : 404); return res.end(); }
     if (url.pathname === '/mcp') return await agents.mcpHandler(req, res, { readJson, publicOrigin: originOf });
@@ -39,6 +40,7 @@ async function handler(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
     return serveStatic(req, res, url);
   } catch (e) {
+    if (e.code === 'ENOSPC') Object.assign(e, { status: 507, message: "The server's disk is full, so this could not be saved. Free some space and try again." });
     if (!e.status) console.error('[http]', e);
     if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Internal error', ...(e.status ? e.extra : {}) });
   }
@@ -46,6 +48,9 @@ async function handler(req, res) {
 
 const server = TLS ? https.createServer({ cert: fs.readFileSync(process.env.WEBREMOTE_TLS_CERT), key: fs.readFileSync(process.env.WEBREMOTE_TLS_KEY) }, handler) : http.createServer(handler);
 attachSockets(server);
+
+// A mistake in one request or session must not end everybody else's. (An error outside a promise still stops webdesk.)
+process.on('unhandledRejection', (e) => console.error('[webdesk] unhandled:', e));
 
 const PORT = Number(process.env.WEBREMOTE_PORT || 8443);
 const BIND = process.env.WEBREMOTE_BIND || '127.0.0.1';

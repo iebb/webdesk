@@ -46,7 +46,7 @@ export const sqlite = {
     const t0 = Date.now();
     // Read queries are wrapped with a LIMIT so a huge table never overflows the SSH output cap.
     const body = text.trim().replace(/;\s*$/, '');
-    const wrapped = /^\s*(select|with|values)\b/i.test(stripSql(body)) ? `SELECT * FROM (${body}) LIMIT ${limit + 1};` : body + ';';
+    const wrapped = /^\s*(select|with|values)\b/i.test(stripSql(body, 'sqlite')) ? `SELECT * FROM (${body}\n) LIMIT ${limit + 1};` : body + ';';
     const r = await sqliteRun(conn, write ? `${body};\nSELECT changes() AS changed_rows;` : wrapped, { write });
     if (r.exit_code) throw sqliteErr(r);
     const sets = parseConcatJson(r.stdout);

@@ -12,7 +12,8 @@ import { json, readJson } from './io.js';
 
 export function route(method, pattern, handler, opts = {}) { return { method, segs: pattern.split('/').filter(Boolean), handler, ...opts }; }
 
-const decode = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
+/** Decode a part of an address; one that can't be decoded stays as it is. */
+export const decode = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
 export function match(r, method, parts) {
   if (r.method !== method) return null;
   const params = {};

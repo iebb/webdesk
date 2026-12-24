@@ -2,6 +2,23 @@
 
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org): a new major version can need changes on your side, and says so here.
 
+## 1.1.2 (2026-12-24)
+
+A security release. Please update.
+
+### Security
+- A malformed web address, or a connection that broke at the wrong moment, stopped webdesk for everyone, without signing in. So did a garbled or too large message from someone signed in. Now these only end that one request or session.
+- Read-only queries on PostgreSQL could change data, because the check misread some quotes and comments. Now the database itself refuses a second statement. On MySQL, a read-only query could write a file on the database server, if its user was allowed to.
+- A code from the authenticator app could be used twice. Now each code works once. To sign in again right away, wait for the next one.
+
+### Fixed
+- A query with a very large answer could use up the memory and stop webdesk. Now only the rows that are shown are read, and answers over 64 MB are refused.
+- webdesk stopped when the disk filled up during a recorded session. Now it goes on, and you can still sign in.
+- webdesk didn't start after a power cut that damaged one of its files. Accounts, connections, keys and settings are now written twice, and the good copy is used. If both are damaged, the log says which file to restore.
+- An upload replaced files with the same name without asking. Now you choose: replace, skip or cancel.
+- In the file browser, files below the edge of the screen could not be reached.
+- A SQLite query that ended with a comment failed.
+
 ## 1.1.1 (2026-12-24)
 
 ### Fixed

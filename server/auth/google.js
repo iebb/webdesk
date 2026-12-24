@@ -103,7 +103,7 @@ export async function googleRoute(req, res, url) {
       }
       const found = Users.findBy((rec) => (rec.google || []).some((x) => x.sub === c.sub));
       if (!found) { auth.noteFailure(ip); return fail(`${c.email} is not linked to any user here. Sign in another way and link it under Security.`); }
-      Users.update(found.name, (rec) => { const x = rec.google.find((y) => y.sub === c.sub); x.email = c.email; x.lastUsed = Date.now(); });
+      Users.note(found.name, (rec) => { const x = rec.google.find((y) => y.sub === c.sub); x.email = c.email; x.lastUsed = Date.now(); });
       const { sid } = auth.createSession(found.name, { publicMode: st.publicMode, ip, ua: req.headers['user-agent'], method: 'google' });
       return landing(res, '', [clear, auth.cookieFor(sid)]);
     } catch (e) {

@@ -1,6 +1,7 @@
 // The UI's static files, and the browser files of plugins.
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as plugins from '../plugins/host.js';
@@ -27,7 +28,7 @@ function pack(file, st) {
   return e;
 }
 export function serveStatic(req, res, url) {
-  let p = decodeURIComponent(url.pathname);
+  let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end('Bad address'); }
   if (p === '/') p = '/index.html';
   let file;
   const pm = /^\/plugins\/([a-z0-9-]+)\/(.+)$/.exec(p);
@@ -45,5 +46,5 @@ export function serveStatic(req, res, url) {
   if (e.gz && /\bgzip\b/.test(ae)) { res.writeHead(200, { ...head, 'Content-Encoding': 'gzip', 'Content-Length': e.gz.length }); return res.end(req.method === 'HEAD' ? undefined : e.gz); }
   res.writeHead(200, { ...head, 'Content-Length': st.size });
   if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(file).pipe(res);
+  pipeline(fs.createReadStream(file), res, () => {}); // it also ends well when the file or the browser goes away
 }

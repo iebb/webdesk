@@ -70,7 +70,7 @@ export async function mount(container, { device, wsUrl, publicMode = true, onSta
   const splitPath = (full) => { const i = Math.max(full.lastIndexOf('/'), full.lastIndexOf('\\')); return [i <= 0 ? full.slice(0, i + 1) : (/^[A-Za-z]:$/.test(full.slice(0, i)) ? full.slice(0, i + 1) : full.slice(0, i)), full.slice(i + 1)]; };
   const nice = (e) => { const m = e && e.message; return m === 'too large' ? tr('uu.tooLarge') : m === 'too many' ? tr('uu.tooMany') : m; };
   const provider = {
-    home: '', paths, downloadFolders: true,
+    home: '', paths, downloadFolders: true, ignoreCase: true, // Windows and macOS
     list: async (p) => (await client.list(p)).map((x) => ({ name: x.name, path: x.path || joinRemote(p, x.name), size: x.size, mtime: x.modified * 1000, dir: x.kind !== KIND.FILE })),
     mkdir: (p) => client.mkdir(p),
     rename: (from, to) => client.rename(from, splitPath(to)[1]),

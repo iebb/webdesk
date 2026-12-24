@@ -1,5 +1,6 @@
-// Database drivers. SQLite always runs (a local shell stands in for SSH). MySQL and MongoDB run when
-// WEBDESK_TEST_MYSQL (host:port:user:password:db) / WEBDESK_TEST_MONGO (a mongodb:// URI) are set.
+// Database drivers. SQLite always runs (a local shell stands in for SSH). The others run when their database is given:
+// WEBDESK_TEST_MYSQL and WEBDESK_TEST_PG (host:port:user:password:db), WEBDESK_TEST_MONGO and WEBDESK_TEST_REDIS (an address).
+// CI runs them all (.github/workflows/ci.yml).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,6 +26,29 @@ test('read-only SQL checks see through comments and strings', () => {
   assert.deepEqual(parseConcatJson('[{"a":"]["}]\n[{"b":2}]'), [[{ a: '][' }], [{ b: 2 }]]);
 });
 
+test('each database reads quotes and comments its own way, and nothing can hide in the difference', () => {
+  const hidden = {
+    postgres: ["SELECT '\\'; COMMIT; DELETE FROM t; --'", 'SELECT 1 # 2; COMMIT; DELETE FROM t', "SELECT $$'$$; COMMIT; DELETE FROM t; --'", "SELECT $a$ $$ ' $a$; DELETE FROM t --'", "/* /* */ SELECT 1 */ COPY t TO PROGRAM 'x'", "-- \rCOPY (\nSELECT 1) TO PROGRAM 'x'", 'SELECT "a\\"; DELETE FROM t; --"'],
+    mysql: ["SELECT 1 /*! INTO OUTFILE '/tmp/x' */", "SELECT 1 /*M!100000 INTO OUTFILE '/tmp/x' */", "SELECT 1 --1 INTO OUTFILE '/tmp/x'", "SELECT \"a\\\" INTO OUTFILE '/tmp/x' -- \"", "SELECT 1 INTO/**/OUTFILE '/tmp/x'", '/*! DELETE FROM t */', "SELECT `a\\` INTO DUMPFILE '/tmp/x' -- `"],
+    sqlite: ["SELECT '\\'; DELETE FROM t; --'", 'SELECT 1 AS [a\'b]; DELETE FROM t; --\''],
+  };
+  for (const [db, list] of Object.entries(hidden)) for (const q of list) assert.throws(() => assertReadOnlySql(q, db), { status: 400 }, `${db}: ${q}`);
+  const fine = {
+    postgres: ["SELECT E'it\\'s; ok'", "SELECT $x$ it's; ok $x$, 'a''b;'", "SELECT a->>'k' FROM t WHERE b @> '{1}' -- it's; ok", 'SELECT 5 # 3', "SELECT '\\', 'x;y'", 'SELECT a[1] FROM t', 'SELECT $1$2', 'select 1 /* a /* b; */ c; */'],
+    mysql: ["SELECT 'it\\'s; ok'", 'SELECT "a;b", `c;d`', "SELECT 5--3 # it's; ok", "SELECT * FROM logs WHERE text LIKE '%into outfile%'", 'SELECT /*+ MAX_EXECUTION_TIME(1000) */ 1', "SELECT 1 -- it's; ok"],
+    sqlite: ['SELECT [a;b] FROM t', "SELECT '\\', 'x;y'", "WITH x AS (SELECT 1) SELECT * FROM x -- it's; ok"],
+  };
+  for (const [db, list] of Object.entries(fine)) for (const q of list) assert.doesNotThrow(() => assertReadOnlySql(q, db), `${db}: ${q}`);
+});
+
+/** A huge answer: only the rows that are shown are kept, and reading stops there. */
+async function bigAnswers(query, { rows, wide }) {
+  const at = process.memoryUsage().rss, t = Date.now(), r = await query(rows, { limit: 500 });
+  assert.deepEqual([r.rows.length, r.truncated], [500, true]); assert.ok(Date.now() - t < 20_000, `${Date.now() - t} ms`);
+  assert.ok(process.memoryUsage().rss - at < 200 << 20, `${(process.memoryUsage().rss - at) >> 20} MB more memory`);
+  await assert.rejects(query(wide), /larger than 64 MB/);
+}
+
 const hasSqlite = spawnSync('sqlite3', ['-safe', ':memory:', 'select 1'], { encoding: 'utf8' }).status === 0;
 test('sqlite: schema, read-only queries, writes, and no dot-commands', { skip: !hasSqlite && 'sqlite3 3.37+ not installed' }, async () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wd-sqlite-')), 'app.db');
@@ -43,6 +67,7 @@ test('sqlite: schema, read-only queries, writes, and no dot-commands', { skip: !
   assert.deepEqual(r.columns, ['id', 'name', 'note']); assert.deepEqual(r.rows, [[1, 'ann', 'x'], [2, 'bob', null]]); assert.equal(r.truncated, true);
   await assert.rejects(DRIVERS.sqlite.query(conn, "DELETE FROM users"), /Only reading/);
   await assert.rejects(DRIVERS.sqlite.query(conn, "WITH x AS (SELECT 1) DELETE FROM users"), /readonly|read-only|syntax/i, 'the engine refuses writes too');
+  assert.deepEqual((await DRIVERS.sqlite.query(conn, 'SELECT 7 AS n -- a comment at the end')).rows, [[7]]);
   await assert.rejects(DRIVERS.sqlite.query(conn, '.shell echo pwned', { write: true }), /Dot-commands/);
   await assert.rejects(DRIVERS.sqlite.query(conn, "ATTACH DATABASE '/tmp/wd-evil.db' AS e", { write: true }), /prohibited|not authorized|safe/i);
   const w = await DRIVERS.sqlite.query(conn, "UPDATE users SET note = 'y' WHERE name = 'bob'", { write: true });
@@ -65,6 +90,10 @@ test('mysql: schema, rows, read-only enforcement, writes', { skip: !my && 'WEBDE
   await assert.rejects(DRIVERS.mysql.query(conn, 'DROP TABLE orders'), /Only reading/);
   await assert.rejects(DRIVERS.mysql.query(conn, 'WITH x AS (SELECT 1) DELETE FROM orders'), /read only|READ ONLY|syntax|read-only/i, 'read-only transaction refuses it');
   assert.equal((await DRIVERS.mysql.query(conn, 'SELECT COUNT(*) n FROM orders')).rows[0][0], '2'); // BIGINT stays exact as a string
+  const many = 'FROM information_schema.columns a, information_schema.columns b, information_schema.columns c';
+  await bigAnswers((q, o) => DRIVERS.mysql.query(conn, q, o), { rows: `SELECT repeat('x', 500) ${many} LIMIT 3000000`, wide: `SELECT repeat('x', 5000000) ${many} LIMIT 40` });
+  const all = await DRIVERS.mysql.query(conn, `SELECT 1 ${many} LIMIT 2000`, { write: true, limit: 100 }); assert.deepEqual([all.rows.length, all.truncated], [100, true]);
+  await assert.rejects(DRIVERS.mysql.query(conn, 'KILL CONNECTION_ID()', { write: true })); // the server hangs up: an error, not a crash
   await DRIVERS.mysql.query(conn, 'DROP TABLE orders', { write: true });
 });
 
@@ -116,6 +145,15 @@ test('postgres: schema, rows, read-only transaction, writes', { skip: !pgUrl && 
   await assert.rejects(DRIVERS.postgres.query(conn, 'DELETE FROM items'), /Only reading/);
   await assert.rejects(DRIVERS.postgres.query(conn, 'WITH d AS (DELETE FROM items RETURNING *) SELECT * FROM d'), /Read-only/, 'the read-only transaction refuses it');
   assert.equal((await DRIVERS.postgres.query(conn, 'SELECT count(*) FROM items')).rows[0][0], '2');
+  // What that check would miss, such as a very long quote mark, the database refuses: one statement only, in a read-only transaction.
+  const mark = `$${'a'.repeat(90)}$`, sly = `SELECT ${mark}'${mark}; COMMIT; DELETE FROM items; --'`; assert.doesNotThrow(() => assertReadOnlySql(sly, 'postgres'));
+  await assert.rejects(DRIVERS.postgres.query(conn, sly), /one statement at a time/);
+  await assert.rejects(DRIVERS.postgres.query(conn, "SELECT set_config('transaction_read_only', 'off', false)"), /read-write mode/);
+  await bigAnswers((q, o) => DRIVERS.postgres.query(conn, q, o), { rows: "SELECT repeat('x', 500) FROM generate_series(1, 3000000)", wide: "SELECT repeat('x', 100000000)" });
+  const all = await DRIVERS.postgres.query(conn, 'SELECT 0; SELECT generate_series(1, 2000)', { write: true, limit: 100 }); assert.deepEqual([all.rows.length, all.rows[0][0], all.truncated], [100, 1, true]);
+  assert.deepEqual((await DRIVERS.postgres.query(conn, 'SELECT 1; UPDATE items SET price = 2', { write: true })).affected, 2);
+  await assert.rejects(DRIVERS.postgres.query(conn, 'SELECT pg_terminate_backend(pg_backend_pid())')); // the server hangs up: an error, not a crash
+  assert.equal((await DRIVERS.postgres.query(conn, 'SELECT count(*) FROM items')).rows[0][0], '2');
   await assert.rejects(DRIVERS.postgres.query({ ...conn, secrets: { password: 'wrong' } }, 'SELECT 1'), /refused/);
   await DRIVERS.postgres.query(conn, 'DROP TABLE items; DROP SCHEMA app CASCADE', { write: true });
 });
@@ -135,5 +173,7 @@ test('redis: keys, typed reads, read-only, writes', { skip: !redisUrl && 'WEBDES
   const multi = await DRIVERS.redis.query(conn, 'GET wd:s\nTTL wd:s'); assert.deepEqual(multi.columns, ['command', 'result']); assert.equal(multi.rows[1][1], -1);
   await assert.rejects(DRIVERS.redis.query(conn, 'DEL wd:s'), /changes data/);
   await assert.rejects(DRIVERS.redis.query({ ...conn, secrets: { url: redisUrl.replace(/:[^:@]*@/, ':wrong@') } }, 'PING'), /refused/);
+  await DRIVERS.redis.query(conn, 'SETRANGE wd:big 5000000 x', { write: true });
+  await assert.rejects(DRIVERS.redis.query(conn, 'MGET' + ' wd:big'.repeat(20)), /larger than 64 MB/); await DRIVERS.redis.query(conn, 'DEL wd:big', { write: true });
   const d = await DRIVERS.redis.query(conn, 'DEL wd:s wd:h wd:z wd:l', { write: true }); assert.equal(d.affected, 4);
 });

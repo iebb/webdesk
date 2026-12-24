@@ -78,4 +78,4 @@ route('PUT', '/things/:id', async ({ user, params, body }) => {
 
 `npm run check` runs the linter and all tests; CI runs the same before building an image. Unit tests sit next to the code. `server/tests/modules.test.js` checks every import, since no bundler does.
 
-`npm run test:browser` walks through the real app in headless Chrome, with made-up data and a stand-in SSH host (`dev/demo/`). CI runs it as a separate job. Set `OUT` to a folder to get a screenshot of each failed step.
+`npm run test:browser` walks through the real app in headless Chrome, with made-up data and a stand-in SSH host (`dev/demo/`). CI runs it as a separate job. The database drivers have one too, with real servers (plugins/databases/server/drivers.test.js). Set `OUT` to a folder to get a screenshot of each failed step.

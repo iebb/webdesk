@@ -48,7 +48,7 @@ export function runNow(user, id) {
 function note(user, t, result) {
   if (!store.has(user, t)) return; // removed meanwhile
   t.runs = [result, ...t.runs].slice(0, KEEP_RUNS);
-  store.save(user);
+  store.note(user);
 }
 async function run(user, t) {
   const abort = new AbortController(); running.set(t.id, { user, abort });
@@ -77,8 +77,8 @@ export function tick(now = Date.now()) {
     const skip = wasOff || !may(user);
     if (!late && !skip && running.size >= AT_ONCE) continue; // its turn comes
     t.next = next(t.when, now);
-    if (skip) { store.save(user); continue; }
-    if (late) note(user, t, { at: now, ms: 0, status: 'missed', text: '', report: '', run: null }); else { store.save(user); run(user, t); }
+    if (skip) { store.note(user); continue; }
+    if (late) note(user, t, { at: now, ms: 0, status: 'missed', text: '', report: '', run: null }); else { store.note(user); run(user, t); }
   }
 }
 export function start(webdesk) {

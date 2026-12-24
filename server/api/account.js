@@ -88,8 +88,9 @@ export default [
     const st = take(body.flow);
     if (!st || st.user !== user) throw httpError(400, 'Setup expired. Start again.');
     if (String(body.password || '').length < 12) throw httpError(400, 'Use at least 12 characters.');
-    if (!auth.checkTotp(body.code, st.secret)) { restore(body.flow, st); throw httpError(400, 'That code is not right. Check the time on your phone and try again.'); }
-    Users.update(user, (r) => { r.password = auth.hashPassword(String(body.password)); r.totp = st.secret; });
+    const step = auth.totpStep(body.code, st.secret);
+    if (step === null) { restore(body.flow, st); throw httpError(400, 'That code is not right. Check the time on your phone and try again.'); }
+    Users.update(user, (r) => { r.password = auth.hashPassword(String(body.password)); r.totp = st.secret; r.totpUsed = step; });
     return accountView(user);
   }),
   change('DELETE', '/account/password', ({ user }) => drop(user, (r) => { delete r.password; delete r.totp; })),

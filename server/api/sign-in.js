@@ -49,7 +49,7 @@ const routes = [
         credential: { id: key.id, publicKey: fromB64u(key.publicKey), counter: key.counter || 0, transports: key.transports } });
     } catch (e) { v = { verified: false }; console.warn('[auth] passkey verify:', e.message); }
     if (!v.verified) throw refuse(ip, 'Passkey could not be verified.');
-    Users.update(found.name, (r) => { const k = r.passkeys.find((x) => x.id === credId); k.counter = v.authenticationInfo.newCounter; k.lastUsed = Date.now(); });
+    Users.note(found.name, (r) => { const k = r.passkeys.find((x) => x.id === credId); k.counter = v.authenticationInfo.newCounter; k.lastUsed = Date.now(); });
     signIn(c, found.name, 'passkey', body.publicMode);
   }),
 
@@ -62,7 +62,7 @@ const routes = [
     if (!d) throw refuse(ip, 'No signed-in identity was found for this method.');
     const found = Users.findBy((r) => (r.ext || []).some((x) => x.provider === key && x.subject === d.subject));
     if (!found) throw refuse(ip, `${d.label} is not linked to any user here. Sign in another way and link it under Settings → Account.`);
-    Users.update(found.name, (r) => { const x = r.ext.find((y) => y.provider === key && y.subject === d.subject); x.lastUsed = Date.now(); x.label = d.label; });
+    Users.note(found.name, (r) => { const x = r.ext.find((y) => y.provider === key && y.subject === d.subject); x.lastUsed = Date.now(); x.label = d.label; });
     signIn(c, found.name, key, body.publicMode);
   }),
 

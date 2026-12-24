@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { api, B, cdp, db, js, look, open, page, pageErrors, shop, signIn, size, sleep, ssh, type, until } from './demo/app.mjs';
+import { api, B, cdp, db, home, js, look, open, page, pageErrors, shop, signIn, size, sleep, ssh, type, until } from './demo/app.mjs';
 
 // Accessibility problems on the page: controls without a name, text that is hard to read, wrong roles.
 // Cards and tabs are buttons that hold more buttons, which axe reports: known, and usable with the keyboard.
@@ -159,6 +159,34 @@ await step('the editor opens and saves a file on the host', async () => {
   for (let i = 0; i < 50 && !/edited/.test(fs.readFileSync(path.join(shop, 'README.md'), 'utf8')); i++) await sleep(100);
   assert.match(fs.readFileSync(path.join(shop, 'README.md'), 'utf8'), /edited/);
   await until("[...document.querySelectorAll('.ed-root *')].some((e) => !e.children.length && e.textContent === 'Saved')"); // else leaving asks about unsaved changes
+});
+
+await step('files: an upload asks before it replaces something, also inside folders, and a long folder scrolls', async () => {
+  const read = (f) => fs.readFileSync(path.join(home, f), 'utf8'), bar = q('.fb-question'), status = q('.fb-status') + '.textContent';
+  fs.mkdirSync(path.join(home, 'site/img'), { recursive: true }); for (const f of ['notes.txt', 'site/index.html', 'site/img/a.svg']) fs.writeFileSync(path.join(home, f), 'old');
+  await open(`/open/${inner.id}/shell/files`, q('.fb-row[tabindex]'));
+  // Chosen files, or a chosen folder: names with a slash.
+  const upload = (names) => js(`(() => { const dir = ${names[0].includes('/')}, i = [...document.querySelectorAll('.fb input[type=file]')].find((x) => x.hasAttribute('webkitdirectory') === dir), d = new DataTransfer();
+    for (const n of ${JSON.stringify(names)}) { const f = new File(['new'], n.split('/').pop()); if (dir) Object.defineProperty(f, 'webkitRelativePath', { value: n }); d.items.add(f); }
+    Object.defineProperty(i, 'files', { value: dir ? ${JSON.stringify(names)}.map((n) => { const f = new File(['new'], n.split('/').pop()); Object.defineProperty(f, 'webkitRelativePath', { value: n }); return f; }) : [...d.files], configurable: true }); i.dispatchEvent(new Event('change')); delete i.files; })()`);
+  const answer = async (label) => { await until(bar); const text = await js(bar + '.textContent'); assert.deepEqual(await problems(), []); await js(`[...${bar}.querySelectorAll('button')].find((b) => b.textContent === '${label}').click()`); return text; };
+
+  await upload(['fresh.txt']); await until(`/Uploaded fresh/.test(${status})`); assert.equal(read('fresh.txt'), 'new'); assert.equal(await js(`!!${bar}`), false, 'nothing to ask');
+  await upload(['notes.txt']); assert.match(await answer('Cancel'), /^notes\.txt already exists\. Replace it\?ReplaceCancel$/); await sleep(500); assert.equal(read('notes.txt'), 'old');
+  await upload(['notes.txt', 'more.txt']); await answer('Skip'); await until(`/Uploaded more/.test(${status})`); assert.deepEqual([read('notes.txt'), read('more.txt')], ['old', 'new']);
+  await upload(['notes.txt']); await answer('Replace'); await until(`/Uploaded notes/.test(${status})`); assert.equal(read('notes.txt'), 'new');
+  await upload(['site/index.html', 'site/img/a.svg', 'site/img/b.svg', 'site/css/x.css']); assert.match(await answer('Skip'), /^2 files already exist, such as site\/index\.html/); await until(`/Uploaded 2 files/.test(${status})`);
+  assert.deepEqual(['site/index.html', 'site/img/a.svg', 'site/img/b.svg', 'site/css/x.css'].map(read), ['old', 'old', 'new', 'new']);
+  // On a phone every answer is on the screen too.
+  await size(390, 844, true); await upload(['notes.txt', 'z.txt']); await until(bar);
+  if (process.env.SHOW) { const { data } = await page.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(process.env.SHOW, Buffer.from(data, 'base64')); }
+  assert.deepEqual(await js(`[...${bar}.querySelectorAll('button')].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent, r.width > 30 && r.left >= 0 && r.right <= innerWidth]; })`), [['Replace', true], ['Skip', true], ['Cancel', true]]);
+  await answer('Cancel'); await size(1280, 800);
+  // A long folder scrolls to its last file.
+  for (let n = 0; n < 60; n++) fs.writeFileSync(path.join(home, `z-${n}.log`), '');
+  await open(`/open/${inner.id}/shell/files`, `document.querySelectorAll('.fb-row').length > 60`); await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 600, y: 400, deltaX: 0, deltaY: 9000 });
+  await until("[...document.querySelectorAll('.fb-row')].at(-1).getBoundingClientRect().bottom <= innerHeight");
+  for (let n = 0; n < 60; n++) fs.unlinkSync(path.join(home, `z-${n}.log`));
 });
 
 await step('a database query returns rows', async () => {

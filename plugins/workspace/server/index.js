@@ -118,6 +118,7 @@ const adapter = {
     const out = (d) => { rec?.output(d); if (ws.readyState === 1) ws.send(d, { binary: true }); };
     child.on('close', () => rec?.close());
     child.stdout.on('data', out); child.stderr.on('data', out);
+    child.stdin.on('error', () => {}); // typed just as it ended
     child.on('error', (e) => { send({ t: 'error', message: 'Could not start the workspace: ' + e.message }); ws.close(1000); });
     child.on('close', () => { if (ws.readyState <= 1) ws.close(1000); });
     let size = [Number(query.get('cols')) || 100, Number(query.get('rows')) || 30];

@@ -25,6 +25,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: failed-screens, path: failed, if-no-files-found: ignore }
+  databases:
+    runs-on: ubuntu-latest
+    services:
+      postgres: { image: 'postgres:17-alpine', env: { POSTGRES_PASSWORD: throwaway }, ports: ['5432:5432'], options: '--health-cmd pg_isready --health-interval 3s --health-retries 20' }
+      mysql: { image: 'mysql:8.4', env: { MYSQL_ROOT_PASSWORD: throwaway, MYSQL_DATABASE: wd }, ports: ['3306:3306'], options: '--health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 3s --health-retries 40' }
+      mongo: { image: 'mongo:8', ports: ['27017:27017'] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: docker run -d -p 6379:6379 redis:7-alpine redis-server --requirepass throwaway # a service can't be given arguments
+      - run: node --test plugins/databases/server/drivers.test.js
+        env:
+          WEBDESK_TEST_PG: 127.0.0.1:5432:postgres:throwaway:postgres
+          WEBDESK_TEST_MYSQL: 127.0.0.1:3306:root:throwaway:wd
+          WEBDESK_TEST_MONGO: mongodb://127.0.0.1:27017
+          WEBDESK_TEST_REDIS: redis://:throwaway@127.0.0.1:6379
   image:
     needs: test
     if: github.event_name == 'push'

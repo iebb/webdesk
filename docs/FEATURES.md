@@ -18,7 +18,7 @@ The [README](../README.md) has the short version. For setup, see [DEPLOYMENT.md]
     - They end after 24 hours without a browser (an admin can change that under **Admin → Plugins → SSH**), when you
       sign out everywhere, and when webdesk restarts or updates.
     - If you typed a password to connect, only the same sign-in can return to the terminal, and signing out ends it.
-  - An **SFTP file browser**.
+  - An **SFTP file browser**. Uploads ask before they replace a file.
   - Host keys pinned on first use.
   - Optional per-session password and 2FA prompts.
   - **Jump hosts:** connect through another of your SSH connections (up to four in a row). Terminal, files, editor,

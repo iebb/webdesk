@@ -4,7 +4,7 @@
 //     upload(filePath, File, onProgress), mkdir(path), rename(from, to), remove(path, isDir) }
 // Optional: provider.paths = { join(dir, name), parent(path) -> path | null, crumbs(path) -> [{label, path}] }
 // for hosts whose paths are not POSIX (Windows drives and backslashes); entries may carry their own
-// full `path` (used instead of joining).
+// full `path` (used instead of joining). provider.ignoreCase = true when Report.txt and report.txt are the same file there.
 // provider.downloadFolders = true: folders can be downloaded too; download(path, onProgress(n, total), { dir: true })
 // then returns the folder as a zip Blob, saved as <name>.zip.
 // Works with touch (tap to open, ⋯ for the menu), right-click menus, and drag-and-drop uploads of
@@ -45,7 +45,8 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
       tool(t('sdk.files.uploadFolder'), () => dirInput.click()),
       tool(t('sdk.files.upload'), () => fileInput.click(), 'primary')));
   const selBar = el('div', { className: 'fb-sel', hidden: true });
-  const root = el('div', { className: 'fb' }, bar, selBar, list, status, fileInput, dirInput);
+  const askBar = el('div', { className: 'fb-sel fb-ask', hidden: true });
+  const root = el('div', { className: 'fb' }, bar, askBar, selBar, list, status, fileInput, dirInput);
   container.append(root);
 
   const setStatus = (t, bad = false) => { status.textContent = t || ''; status.className = 'fb-status' + (bad ? ' bad' : '') + (t ? ' on' : ''); };
@@ -193,14 +194,45 @@ export function createFileBrowser(container, provider, { title = '' } = {}) {
       setStatus(t('sdk.files.downloaded', { name: fname }));
     } catch (e) { setStatus(e.message, true); }
   }
+  // A question in a bar above the list. -> the key of the answer, or '' for Cancel, Esc and another question.
+  let settle = null;
+  function ask(text, answers) {
+    settle?.('');
+    return new Promise((resolve) => {
+      settle = (v) => { settle = null; askBar.hidden = true; askBar.replaceChildren(); resolve(v); };
+      const buttons = [...answers, ['', t('sdk.prompt.cancel')]].map(([key, label, cls]) => tool(label, () => settle(key), cls));
+      askBar.replaceChildren(el('div', { className: 'fb-question', role: 'alertdialog', 'aria-label': text, onkeydown: (e) => { if (e.key === 'Escape') settle(''); } },
+        el('span', { className: 'fb-selcount', textContent: text }), el('div', { className: 'fb-tools' }, ...buttons)));
+      askBar.hidden = false; buttons[buttons.length - 1].focus();
+    });
+  }
+  /** The files of an upload that are there already. Only looks into folders that exist. */
+  async function taken(items, base, pathOf) {
+    const same = (n) => (provider.ignoreCase ? n.toLowerCase() : n), up = (rel) => rel.slice(0, Math.max(0, rel.lastIndexOf('/'))), last = (rel) => rel.slice(rel.lastIndexOf('/') + 1);
+    const names = new Map(); // folder of the upload -> the names in it
+    const namesIn = async (dir) => {
+      if (!names.has(dir)) names.set(dir, new Set(!dir || (await namesIn(up(dir))).has(same(last(dir))) ? (await provider.list(dir ? pathOf(dir) : base)).map((x) => same(x.name)) : []));
+      return names.get(dir);
+    };
+    const out = [];
+    for (const x of items) if ((await namesIn(up(x.rel))).has(same(last(x.rel)))) out.push(x);
+    return out;
+  }
   // items: [{ file, rel }] where rel is "name" or "folder/sub/name". Folders are created first (an
   // existing folder is fine), then the files are uploaded one by one into them.
   async function uploadFiles(items) {
     items = items.filter((x) => x.rel && !x.rel.split('/').some((p) => !p || p === '.' || p === '..'));
     if (!items.length) return;
     const base = cwd, dirs = new Set();
-    for (const { rel } of items) { const parts = rel.split('/'); for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/')); }
     const pathOf = (rel) => rel.split('/').reduce((acc, part) => join(acc, part), base);
+    let there; try { there = await taken(items, base, pathOf); } catch (e) { return setStatus(e.message, true); }
+    if (there.length) {
+      const answer = await ask(there.length > 1 ? t('sdk.files.existN', { n: there.length, name: there[0].rel }) : t('sdk.files.exists', { name: there[0].rel }),
+        [['replace', t('sdk.files.replace'), 'danger'], items.length > there.length && ['skip', t('sdk.files.skip')]].filter(Boolean));
+      if (!answer) return;
+      if (answer === 'skip') items = items.filter((x) => !there.includes(x));
+    }
+    for (const { rel } of items) { const parts = rel.split('/'); for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/')); }
     for (const d of [...dirs].sort((a, b) => a.split('/').length - b.split('/').length)) {
       try { await provider.mkdir(pathOf(d)); } catch { /* already there, or the upload below reports it */ }
     }

@@ -19,7 +19,7 @@ import { JsonFile, Settings, DATA, subKey, Users } from '#server/core/store.js';
 
 const DIR = path.join(DATA, 'recordings');
 fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
-const index = new JsonFile('recordings.json', {}); // id -> meta
+const index = new JsonFile('recordings.json', {}, { vital: true }); // id -> meta
 const EXT = { agent: 'jsonl', terminal: 'cast', desktop: 'guac' };
 const fileOf = (id, kind) => path.join(DIR, `${id}.${EXT[kind]}.gz.sealed`);
 const live = new Map(); // id -> Recorder
@@ -61,8 +61,12 @@ class Recorder {
     const c = crypto.createCipheriv('aes-256-gcm', this.key, iv); c.setAAD(aad);
     const ct = Buffer.concat([c.update(data), c.final()]);
     const head = Buffer.alloc(4); head.writeUInt32BE(ct.length);
-    fs.writeSync(this.fd, Buffer.concat([head, iv, c.getAuthTag(), ct]));
-    this.bytes += 32 + ct.length;
+    try { fs.writeSync(this.fd, Buffer.concat([head, iv, c.getAuthTag(), ct])); this.bytes += 32 + ct.length; } catch (e) { this.fail(e); }
+  }
+  /** The disk is full, or gone: what was recorded so far stays, and the session goes on without being recorded. */
+  fail(e) {
+    console.error(`[recorder] stopped recording ${this.id}: ${e.message}`);
+    try { fs.closeSync(this.fd); } catch { /* closed */ } this.fd = null; this.close({ interrupted: true });
   }
   write(s) {
     if (this.closed) return;
@@ -76,9 +80,9 @@ class Recorder {
     this.closed = true; clearInterval(this.flushTimer); live.delete(this.id);
     this.gz.once('end', () => { // readable side done: every compressed byte has been emitted
       this.drain();
-      try { fs.closeSync(this.fd); } catch {} this.fd = null;
+      if (this.fd != null) { try { fs.closeSync(this.fd); } catch { /* closed */ } this.fd = null; }
       const m = index.data[this.id];
-      if (m) { Object.assign(m, extra, { ended: Date.now(), bytes: this.bytes, events: this.meta.events || 0 }); index.save(); }
+      if (m) { Object.assign(m, extra, { ended: Date.now(), bytes: this.bytes, events: this.meta.events || 0 }); index.trySave(); }
     });
     this.gz.end();
   }
@@ -88,8 +92,8 @@ function start(kind, meta) {
   if (!wanted(kind)) return null;
   const id = crypto.randomBytes(9).toString('base64url');
   const m = { id, kind, started: Date.now(), ended: null, bytes: 0, events: 0, ...meta };
-  index.data[id] = m; index.save();
-  try { return new Recorder(m); } catch (e) { delete index.data[id]; index.save(); console.error('[recorder]', e.message); return null; }
+  index.data[id] = m; index.trySave();
+  try { return new Recorder(m); } catch (e) { delete index.data[id]; index.trySave(); console.error('[recorder]', e.message); return null; }
 }
 const who = (ctx) => ({ user: ctx.session.user, viaAgent: ctx.session.viaAgent || null, owner: ctx.owner, connection: { id: ctx.upstream.id, name: ctx.upstream.name, kind: ctx.upstream.kind } });
 
@@ -205,7 +209,7 @@ export async function readText(id, max = 4 << 20) {
 export function remove(id) {
   const m = get(id); if (!m || live.has(id)) return false;
   try { fs.unlinkSync(fileOf(id, m.kind)); } catch {}
-  delete index.data[id]; index.save(); return true;
+  delete index.data[id]; index.trySave(); return true;
 }
 
 // ---- retention ----
@@ -219,7 +223,7 @@ export function prune(now = Date.now()) {
   }
   // Recordings left open by a crash: mark them ended so they show as finished.
   for (const m of Object.values(index.data)) if (!m.ended && !live.has(m.id)) { m.ended = m.started; m.interrupted = true; }
-  index.save();
+  index.trySave();
 }
 prune();
 setInterval(prune, 3_600_000).unref();

@@ -112,6 +112,7 @@ Run `sudo sh deploy/backup/install.sh` on the docker host once. Every night it s
 - **Keep the passphrase elsewhere.** It is created in `/opt/webdesk/backup/passphrase`. Without it the backups can't be read, and anyone with it and a backup can read your saved secrets.
 - **Copy backups off the server.** Set `RSYNC_TARGET` or `RCLONE_TARGET` in `/opt/webdesk/backup/backup.conf`. A backup on the same disk doesn't survive losing that disk.
 - **Restore** with `sudo /opt/webdesk/backup/restore.sh <file>`. It saves the current state first, then replaces it.
+- **When to restore:** webdesk keeps two copies of accounts, connections, keys and settings, and uses the good one if the other is damaged. If both are, it doesn't start, and its log names the file.
 
 ## Updating from the web
 

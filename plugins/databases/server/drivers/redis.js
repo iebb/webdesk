@@ -1,5 +1,5 @@
 // Redis (ioredis).
-import { TIMEOUT_MS, cell, err } from './common.js';
+import { TIMEOUT_MS, cell, err, limitBytes, tooLarge } from './common.js';
 
 // One command per line, written like redis-cli: GET user:1, HGETALL session:abc, SCAN 0 MATCH user:* COUNT 100.
 // Redis has no read-only mode of its own, so the read path uses an allowlist of reading commands (and a
@@ -48,6 +48,7 @@ async function redisClient({ config, secrets }) {
     ...(config.db !== undefined && config.db !== '' ? { db: Number(config.db) || 0 } : {}), ...(url.startsWith('rediss:') && config.verifyTls === false ? { tls: { rejectUnauthorized: false } } : {}) });
   c.on('error', () => {});
   try { await c.connect(); } catch (e) { c.disconnect(); throw err(/WRONGPASS|NOAUTH|Connection is closed/.test(e.message) ? 'Redis refused the connection: check the user name, password and address.' : e.message); }
+  limitBytes(c.stream, () => { c.tooLarge = true; c.disconnect(); });
   return c;
 }
 const PAIRS = new Set(['hgetall', 'config']);
@@ -82,14 +83,14 @@ export const redis = {
     try {
       if (cmds.length === 1) {
         const [cmd, ...args] = cmds[0];
-        const v = await c.call(cmd, ...args).catch((e) => { throw err(e.message); });
+        const v = await c.call(cmd, ...args).catch((e) => { throw c.tooLarge ? tooLarge() : err(e.message); });
         const r = redisShape(cmd.toLowerCase(), args, v);
         return { ...r, rows: r.rows.slice(0, limit), truncated: r.rows.length > limit, affected: typeof v === 'number' && !REDIS_READ.has(cmd.toLowerCase()) ? v : undefined, ms: Date.now() - t0 };
       }
       const rows = [];
       for (const [cmd, ...args] of cmds) {
         try { rows.push([[cmd, ...args].join(' ').slice(0, 200), cell(await c.call(cmd, ...args))]); }
-        catch (e) { rows.push([[cmd, ...args].join(' ').slice(0, 200), 'ERR ' + e.message]); }
+        catch (e) { if (c.tooLarge) throw tooLarge(); rows.push([[cmd, ...args].join(' ').slice(0, 200), 'ERR ' + e.message]); }
       }
       return { columns: ['command', 'result'], rows, ms: Date.now() - t0 };
     } finally { c.disconnect(); }

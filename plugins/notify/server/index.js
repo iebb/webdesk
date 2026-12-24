@@ -51,7 +51,7 @@ export default function setup(webdesk) {
   const box = outbox({
     deliver: (text, event) => deliver(text, event).catch((e) => { throw Object.assign(new Error(reason(e)), { refused: e.refused, after: e.after }); }),
     load: () => { try { return file.data.waiting && webdesk.enabled() ? unseal(file.data.waiting, 'notify').list || [] : []; } catch { return []; } },
-    save: (list) => { file.data = list.length ? { waiting: seal({ list }, 'notify') } : {}; file.save(); },
+    save: (list) => { file.data = list.length ? { waiting: seal({ list }, 'notify') } : {}; file.trySave(); },
     log: webdesk.log, base: Number(process.env.WEBDESK_NOTIFY_RETRY_MS) || 5000,
   });
   const post = (text, event) => { if (ADDRESS.test(cfg().url || '')) box.push(text, event); };

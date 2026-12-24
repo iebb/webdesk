@@ -92,7 +92,7 @@ export default function setup(webdesk) {
   for (const [kind, k] of Object.entries(KINDS)) {
     const p = k.tool;
     webdesk.protocol({
-      kind, label: k.label, category: 'database', monogram: k.monogram, shortLabel: k.shortLabel, single: true, order: 50 + Object.keys(KINDS).indexOf(kind), icon: ICONS[kind],
+      kind, label: k.label, category: 'database', monogram: k.monogram, shortLabel: k.shortLabel, single: true, probes: ['mysql', 'postgres', 'redis'].includes(kind), order: 50 + Object.keys(KINDS).indexOf(kind), icon: ICONS[kind],
       description: kind === 'sqlite' ? 'Query a SQLite file on one of your SSH hosts.' : kind === 'redis' ? 'Browse keys and run Redis commands; let agents read them.' : `Browse and query ${k.label} databases; let agents read them.`,
       actions: { query: { viewer: 'console.js', label: 'Query', icon: 'code' } },
       fields: FIELDS[kind],

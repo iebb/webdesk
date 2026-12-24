@@ -1,0 +1,8 @@
+{
+  "id": "automation",
+  "name": "Alerts & scheduled tasks",
+  "version": "1.0.0",
+  "description": "Watches your servers and tells you when one goes down, fills up or runs out of memory, and runs agent tasks on a schedule. Messages go out through the Notifications plugin.",
+  "server": "server/index.js",
+  "license": "MIT"
+}

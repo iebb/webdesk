@@ -2,7 +2,7 @@
   "id": "notify",
   "name": "Notifications",
   "version": "1.0.0",
-  "description": "Post to Slack, Discord or any webhook when an agent waits for your approval, when agent runs finish or fail, and on sign-ins.",
+  "description": "Post to Slack, Discord, a phone (ntfy) or any webhook when an agent waits for your approval or finishes, when a server has a problem, when a scheduled task has something to report, and on sign-ins.",
   "server": "server/index.js",
   "license": "MIT",
   "defaultEnabled": false
